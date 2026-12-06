@@ -2443,6 +2443,10 @@ impl RustCord {
                     }
                 }
                 super::ctx_separator(ui, &t);
+                if self.rencord.enabled(rencord::plugins::ui_plugins::COPY_USER_URLS_ID).is_some()
+                    && row(ui, "Copy User URL", false, None) {
+                    pick = Some(Pick::Copy(rencord::plugins::ui_plugins::user_url(user.id), "User URL copied."));
+                }
                 row(ui, "Copy User Info", false, Some(MoreSub::Copy));
             });
         });

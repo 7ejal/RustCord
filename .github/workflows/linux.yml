@@ -5,7 +5,7 @@ name: Linux build
 
 on:
   push:
-    branches: [main, linux, prototype/native-vencord-stateful]
+    branches: [main, linux, prototype/native-vencord-stores]
   pull_request:
   release:
     types: [published]

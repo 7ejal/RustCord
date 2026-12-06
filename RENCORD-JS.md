@@ -53,3 +53,6 @@ Supported native subset:
 - Promise-based computation that settles within 128 local jobs and a 25 ms deadline per evaluation. External asynchronous operations are unavailable.
 
 The native import slots have a local JS/MJS file picker (while disabled), structural validation and runtime status. Review code before enabling. A failing module leaves the original outgoing message untouched, discards its session and does not retry until settings or enablement change. Validation does not guarantee that runtime code works. Unsupported upstream patches and desktop APIs remain unsupported.
+
+## Selected native store bridge
+`@webpack/common` additionally exports ChannelStore, GuildStore, SelectedChannelStore and SelectedGuildStore with bounded access to the actual selected channel/guild only, and UserStore with basic current-user fields. Lookup of other IDs returns undefined. Guild channel snapshots require known VIEW_CHANNEL permission; channels flagged hidden are excluded. No arbitrary message history or hidden channel metadata is exposed. Snapshot refresh precedes message hooks and follows channel selection. Live sessions receive CHANNEL_SELECT on selected context changes; new sessions can read the latest snapshot at start. Store snapshots are unavailable during top-level module evaluation. This is not Discord's full store API.

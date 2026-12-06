@@ -2,9 +2,9 @@
 
 Snapshot: official catalog asset 838534036 (174 entries). This is a planning inventory, not a guarantee of parity or successful execution. Native entries have registered Rust implementations; live UI tests remain necessary. Core and desktop-specific entries are included in the inventory even when not user-selectable.
 
-23 native implementations; 114 remaining patch-dependent entries; 29 remaining non-patch entries requiring source/API audit; 8 remaining host-specific entries. The 4 import slots are a capability, not 4 additional upstream plugin ports.
+24 native implementations; 114 remaining patch-dependent entries; 28 remaining non-patch entries requiring source/API audit; 8 remaining host-specific entries. The 4 import slots are a capability, not 4 additional upstream plugin ports.
 
-New ports: CharacterCounter (chat and forum count/color, selection count not implemented), ReplyTimestamp (loaded chat reply previews, native date formatting), NoTypingAnimation (static typing dots).
+New ports: CopyUserURLs (native profile, friend, member and voice menus); CharacterCounter (chat and forum count/color, selection count not implemented), ReplyTimestamp (loaded chat reply previews, native date formatting), NoTypingAnimation (static typing dots).
 
 | Plugin | Target | Core | Upstream patches | Native status |
 |---|---|---|---|---|
@@ -37,7 +37,7 @@ New ports: CharacterCounter (chat and forum count/color, selection count not imp
 | ConsoleShortcuts | any | no | yes | Native patch port needed |
 | CopyEmojiMarkdown | any | no | no | Plugin source and API audit needed |
 | CopyFileContents | any | no | yes | Native patch port needed |
-| CopyUserURLs | any | no | no | Plugin source and API audit needed |
+| CopyUserURLs | any | no | no | Native implementation |
 | CrashHandler | any | no | yes | Native patch port needed |
 | CustomCommands | any | no | no | Plugin source and API audit needed |
 | CustomIdle | any | no | yes | Native patch port needed |

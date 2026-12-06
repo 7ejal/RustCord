@@ -65,6 +65,7 @@ pub fn builtin() -> Vec<Box<dyn Plugin>> {
         Box::new(TypingIndicator),
         Box::new(CallTimer),
         Box::new(ui_plugins::CharacterCounter),
+        Box::new(ui_plugins::CopyUserURLs),
         Box::new(ui_plugins::ReplyTimestamp),
         Box::new(ui_plugins::NoTypingAnimation),
         Box::new(AlwaysTrust),
@@ -87,10 +88,10 @@ mod compatibility_tests {
         let entries = builtin();
         let catalog = crate::vencord_catalog::catalog();
         let names: std::collections::HashSet<_> = entries.iter().filter_map(|e|e.meta().vencord_equivalent).collect();
-        assert_eq!(names.len(),23);
+        assert_eq!(names.len(),24);
         assert!(names.iter().all(|name|catalog.iter().any(|row|row.name.as_str()==*name)));
         assert_eq!(entries.iter().filter(|e|e.meta().vencord_equivalent.is_some()).count(),names.len());
-        for name in ["CharacterCounter","ReplyTimestamp","NoTypingAnimation"] {
+        for name in ["CharacterCounter","ReplyTimestamp","NoTypingAnimation","CopyUserURLs"] {
             assert!(entries.iter().any(|e|e.meta().id==name && !e.meta().default_enabled));
         }
     }

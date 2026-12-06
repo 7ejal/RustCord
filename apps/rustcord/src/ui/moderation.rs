@@ -127,6 +127,7 @@ enum Pick {
     Kick,
     Ban,
     CopyId,
+    CopyUserUrl,
 }
 
 /// The menu's rows in groups, with Discord's separators between the groups
@@ -736,6 +737,9 @@ impl RustCord {
                 }
                 rows.group();
                 rows.item(ui, Some(icon::ID), "Copy User ID", false, Pick::CopyId);
+                if self.rencord.enabled(rencord::plugins::ui_plugins::COPY_USER_URLS_ID).is_some() {
+                    rows.item(ui, Some(icon::LINK), "Copy User URL", false, Pick::CopyUserUrl);
+                }
             });
         });
         ctx.move_to_top(area.response.layer_id);
@@ -865,6 +869,7 @@ impl RustCord {
             Pick::Kick => self.moderation.dialog = Some(Dialog::Kick { guild: g, user, reason: String::new() }),
             Pick::Ban => self.moderation.dialog = Some(Dialog::Ban { guild: g, user, reason: None, other: String::new(), history: 3600, history_open: false, error: false }),
             Pick::CopyId => self.ctx.copy_text(uid.to_string()),
+            Pick::CopyUserUrl => self.ctx.copy_text(rencord::plugins::ui_plugins::user_url(uid)),
         }
     }
 

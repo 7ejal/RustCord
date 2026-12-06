@@ -61,6 +61,7 @@ pub struct VencordModulePlugin {
     slot: usize,
     session: Option<Session>,
     failed: bool,
+    snapshot: serde_json::Value,
 }
 impl VencordModulePlugin {
     pub fn new(slot: usize) -> Self {
@@ -68,6 +69,7 @@ impl VencordModulePlugin {
             slot,
             session: None,
             failed: false,
+            snapshot: json!({}),
         }
     }
     fn reset(&mut self, stop: bool) {
@@ -90,6 +92,7 @@ impl VencordModulePlugin {
             }
             let result = Session::new(&source, &cx.settings.text("overrides"), Some(me.0))
                 .and_then(|mut s| {
+                    s.set_context(&self.snapshot)?;
                     s.start()?;
                     Ok(s)
                 });
@@ -205,6 +208,32 @@ impl Plugin for VencordModulePlugin {
     }
     fn account_changed(&mut self, _: &Cx) {
         self.reset(false);
+        self.snapshot = json!({});
+    }
+    fn native_context(&mut self, _: &Cx, snapshot: &serde_json::Value) {
+        if &self.snapshot == snapshot {
+            return;
+        }
+        let changed = self.snapshot["channel"]["id"] != snapshot["channel"]["id"]
+            || self.snapshot["guild"]["id"] != snapshot["guild"]["id"];
+        self.snapshot = snapshot.clone();
+        if let Some(session) = self.session.as_mut() {
+            let result = session.set_context(snapshot).and_then(|_| {
+                if changed {
+                    session.dispatch(
+                        "CHANNEL_SELECT",
+                        json!({
+                            "channelId":snapshot["channel"]["id"],
+                            "guildId":snapshot["guild"]["id"]
+                        }),
+                    )?;
+                }
+                Ok(())
+            });
+            if result.is_err() {
+                self.reject();
+            }
+        }
     }
     fn settings_changed(&mut self, _: &Cx) {
         self.reset(true);

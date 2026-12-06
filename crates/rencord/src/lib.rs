@@ -76,6 +76,7 @@ pub trait Plugin: Send {
     fn stop(&mut self, _cx: &Cx) {}
     fn account_changed(&mut self, _cx: &Cx) {}
     fn settings_changed(&mut self, _cx: &Cx) {}
+    fn native_context(&mut self, _cx: &Cx, _snapshot: &serde_json::Value) {}
     fn runtime_status(&self) -> Option<String> { None }
 
     /// Called before a message is sent. Mutate it, or return `false` to cancel.
@@ -258,6 +259,14 @@ impl Rencord {
             }
         }
         self.me = me;
+    }
+
+    /// Forward selected, permission-checked native data only.
+    pub fn set_native_context(&mut self, snapshot: &serde_json::Value) {
+        let me = self.me;
+        for e in &mut self.entries {
+            e.guarded(me, (), |p, cx| p.native_context(cx, snapshot));
+        }
     }
 
     pub fn entries(&self) -> &[Entry] {

@@ -99,6 +99,17 @@ pub fn call_time(secs: u64, words: bool) -> String {
 }
 
 
+pub const COPY_USER_URLS_ID: &str = "CopyUserURLs";
+pub struct CopyUserURLs;
+impl Plugin for CopyUserURLs {
+    fn meta(&self) -> PluginMeta {
+        meta(COPY_USER_URLS_ID, "Adds Copy User URL to profile, friend, member and voice user menus.")
+    }
+}
+pub fn user_url(id: discord::model::Id) -> String {
+    format!("<https://discord.com/users/{}>", id.0)
+}
+
 pub const CHARACTER_COUNTER_ID: &str = "CharacterCounter";
 pub const REPLY_TIMESTAMP_ID: &str = "ReplyTimestamp";
 pub const NO_TYPING_ANIMATION_ID: &str = "NoTypingAnimation";
@@ -159,6 +170,10 @@ pub fn animate_typing_dots(motion_allowed: bool, plugin_enabled: bool) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn user_url_matches_discord_markup() {
+        assert_eq!(user_url(discord::model::Id(u64::MAX)), "<https://discord.com/users/18446744073709551615>");
+    }
     #[test]
     fn character_counter_counts_utf16() {
         assert_eq!(character_count("a😀"), 3);

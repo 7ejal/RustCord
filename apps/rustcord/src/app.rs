@@ -1932,6 +1932,7 @@ impl RustCord {
                     self.store.remember_member(g, &m);
                 }
                 let Ok(mut msg) = Message::deserialize(&d) else { return };
+                self.refresh_plugin_context();
                 self.rencord.message_create(&mut msg);
                 let channel = msg.channel_id;
                 let author = msg.author.id;
@@ -2051,6 +2052,7 @@ impl RustCord {
                 let Some(old) = self.store.message(channel, id).cloned() else { return };
                 let mut new = old.clone();
                 new.apply_partial(&d);
+                self.refresh_plugin_context();
                 self.rencord.message_update(&old, &mut new);
                 if let Some(slot) = self.store.message_mut(channel, id) {
                     *slot = new;
@@ -2072,6 +2074,7 @@ impl RustCord {
     }
 
     fn delete_message_locally(&mut self, channel: Id, id: Id) {
+        self.refresh_plugin_context();
         let action = match self.store.message_mut(channel, id) {
             Some(msg) => self.rencord.message_delete(msg),
             None => return,
@@ -2153,6 +2156,36 @@ impl RustCord {
         self.accounts.update(&me);
     }
 
+    fn refresh_plugin_context(&mut self) {
+        let Some(me) = self.store.me.as_ref() else {
+            self.rencord.set_native_context(&serde_json::json!({}));
+            return;
+        };
+        let user = serde_json::json!({
+            "id":me.id.to_string(),"username":me.username,
+            "globalName":me.global_name,"premiumType":me.premium_type,
+        });
+        let channel = self.current_channel.and_then(|id| self.store.channels.get(&id))
+            .filter(|ch| ch.guild_id.is_none() || self.store.channel_perms(ch)
+                .is_some_and(|p| p & discord::model::permissions::VIEW_CHANNEL != 0))
+            .filter(|ch| ch.flags & 131072 == 0);
+        let guild = channel.and_then(|ch|ch.guild_id)
+            .and_then(|id|self.store.guilds.get(&id));
+        let snapshot = serde_json::json!({
+            "user":user,
+            "channel":channel.map(|ch| serde_json::json!({
+                "id":ch.id.to_string(),"name":ch.name,"type":ch.kind,
+                "guild_id":ch.guild_id.map(|id|id.to_string()),
+                "parent_id":ch.parent_id.map(|id|id.to_string()),"nsfw":ch.nsfw
+            })),
+            "guild":guild.map(|g|serde_json::json!({
+                "id":g.guild.id.to_string(),"name":g.guild.name,
+                "ownerId":g.guild.owner_id.map(|id|id.to_string())
+            }))
+        });
+        self.rencord.set_native_context(&snapshot);
+    }
+
     pub fn select_channel(&mut self, channel: Option<Id>) {
         if self.current_channel != channel {
             // Back where you were in that chat, if you'd scrolled up in it.
@@ -2174,6 +2207,7 @@ impl RustCord {
             }
         }
         self.current_channel = channel;
+        self.refresh_plugin_context();
         if let Some(c) = channel {
             // Remembered as this server's (or Home's / Favourites') last channel
             // only if it's one of its own.
@@ -3180,6 +3214,7 @@ impl RustCord {
             ..Default::default()
         };
 
+        self.refresh_plugin_context();
         if !self.rencord.before_send(&mut out) {
             self.toast("A Rencord plugin blocked this message.", false);
             return;
@@ -3273,6 +3308,7 @@ impl RustCord {
             }
             return;
         }
+        self.refresh_plugin_context();
         if !self.rencord.before_edit_with_id(e.channel, e.msg, &mut e.text) {
             self.toast("A Rencord plugin blocked this edit.", false);
             return;

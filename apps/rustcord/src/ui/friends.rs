@@ -628,6 +628,9 @@ impl RustCord {
                             row(ui, icon::EDIT, label, false, 6);
                         }
                         row(ui, icon::ID, "Copy User ID", false, 5);
+                        if self.rencord.enabled(rencord::plugins::ui_plugins::COPY_USER_URLS_ID).is_some() {
+                            row(ui, icon::LINK, "Copy User URL", false, 7);
+                        }
                         ui.add_space(4.0);
                         let y = ui.cursor().top();
                         ui.painter().hline(ui.max_rect().x_range().shrink(4.0), y, Stroke::new(1.0_f32, t.border_subtle));
@@ -660,6 +663,10 @@ impl RustCord {
             Some(5) => {
                 self.friend_menu = None;
                 ctx.copy_text(user.to_string());
+            }
+            Some(7) => {
+                self.friend_menu = None;
+                ctx.copy_text(rencord::plugins::ui_plugins::user_url(user));
             }
             Some(6) => {
                 self.friend_menu = None;

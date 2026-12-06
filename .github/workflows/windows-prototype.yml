@@ -2,7 +2,7 @@ name: Windows prototype
 on:
   workflow_dispatch:
   push:
-    branches: [main, prototype/native-vencord-stateful]
+    branches: [main, prototype/native-vencord-stores]
   pull_request:
 permissions:
   contents: read
@@ -35,5 +35,5 @@ jobs:
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: rustcord-native-stateful-windows-x64
+          name: rustcord-native-stores-windows-x64
           path: dist/

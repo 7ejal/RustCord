@@ -17,7 +17,16 @@ export function addMessagePreEditListener(f){if(typeof f!=='function')throw Type
 export function removeMessagePreEditListener(f){return globalThis.__rcEdit.delete(f);}
 "#;
 const STORES: &str = r#"
-export const UserStore=Object.freeze({getCurrentUser(){return globalThis.__rcMe===null?null:Object.freeze({id:globalThis.__rcMe});}});
+const snapshot=()=>globalThis.__rcContext??{};
+const copy=v=>v==null?null:JSON.parse(JSON.stringify(v));
+export const UserStore=Object.freeze({
+    getCurrentUser(){return copy(snapshot().user)??(globalThis.__rcMe===null?null:{id:globalThis.__rcMe});},
+    getUser(id){const u=this.getCurrentUser();return u?.id===id?u:undefined;}
+});
+export const ChannelStore=Object.freeze({getChannel(id){const c=snapshot().channel;return c?.id===id?copy(c):undefined;}});
+export const GuildStore=Object.freeze({getGuild(id){const g=snapshot().guild;return g?.id===id?copy(g):undefined;}});
+export const SelectedChannelStore=Object.freeze({getChannelId(){return snapshot().channel?.id;}});
+export const SelectedGuildStore=Object.freeze({getGuildId(){return snapshot().guild?.id;}});
 "#;
 fn source_for(name: &str) -> Option<&'static str> {
     match name {
@@ -45,7 +54,7 @@ impl Loader for Api {
         )
     }
 }
-const INIT: &str = "globalThis.__rcSend = new Set(); globalThis.__rcEdit = new Set();";
+const INIT: &str = "globalThis.__rcSend = new Set(); globalThis.__rcEdit = new Set(); globalThis.__rcContext = {};";
 const VALIDATE: &str = r#"(() => {
     const p=globalThis.__rcPlugin;
     if(!p||typeof p!=='object'||typeof p.name!=='string'||!p.name.trim()||p.name.length>128)throw Error('Invalid plugin');
@@ -55,7 +64,7 @@ const VALIDATE: &str = r#"(() => {
     for(const k of ['start','stop','onBeforeMessageSend','onBeforeMessageEdit'])if(k in p&&typeof p[k]!=='function')throw Error('Invalid '+k);
     const flux=p.flux??{};
     if(typeof flux!=='object'||Array.isArray(flux))throw Error('Invalid flux');
-    for(const [k,v] of Object.entries(flux))if(!['MESSAGE_CREATE','MESSAGE_UPDATE','MESSAGE_DELETE'].includes(k)||typeof v!=='function')throw Error('Unsupported flux event');
+    for(const [k,v] of Object.entries(flux))if(!['MESSAGE_CREATE','MESSAGE_UPDATE','MESSAGE_DELETE','CHANNEL_SELECT'].includes(k)||typeof v!=='function')throw Error('Unsupported flux event');
     const report={name:p.name,send:typeof p.onBeforeMessageSend==='function',edit:typeof p.onBeforeMessageEdit==='function',start:typeof p.start==='function',stop:typeof p.stop==='function',flux:Object.keys(flux)};
     if(!report.send&&!report.edit&&!report.start&&!report.flux.length&&!globalThis.__rcSend.size&&!globalThis.__rcEdit.size)throw Error('No supported hook');
     return JSON.stringify(report);
@@ -197,6 +206,20 @@ impl Session {
         }
         Ok(())
     }
+    /// A bounded, host-selected snapshot; no arbitrary access to account data.
+    pub fn set_context(&mut self, snapshot: &Json) -> Result<(), String> {
+        let encoded = snapshot.to_string();
+        if encoded.len() > 16384 || !snapshot.is_object() {
+            return Err("Invalid native context".into());
+        }
+        deadline(&self.rt);
+        self.cx.with(|ctx| {
+            let value: Value = ctx.json_parse(encoded).map_err(|_| ERROR)?;
+            ctx.globals()
+                .set("__rcContext", value)
+                .map_err(|_| ERROR.into())
+        })
+    }
     pub fn has_event(&self, event: &str) -> bool {
         self.report["flux"]
             .as_array()
@@ -211,7 +234,7 @@ impl Session {
         }
         if !matches!(
             event,
-            "MESSAGE_CREATE" | "MESSAGE_UPDATE" | "MESSAGE_DELETE"
+            "MESSAGE_CREATE" | "MESSAGE_UPDATE" | "MESSAGE_DELETE" | "CHANNEL_SELECT"
         ) {
             return Err("Unsupported event".into());
         }
@@ -223,6 +246,9 @@ impl Session {
             value["id"] = message["id"].clone();
             value["channelId"] = message["channel_id"].clone();
             value["guildId"] = message["guild_id"].clone();
+        } else if event == "CHANNEL_SELECT" {
+            value["channelId"] = message["channelId"].clone();
+            value["guildId"] = message["guildId"].clone();
         } else {
             value["message"] = message;
         }
@@ -283,6 +309,38 @@ mod tests {
         let mut s = Session::new(&src, "", Some(123)).unwrap();
         s.start().unwrap();
         s
+    }
+    #[test]
+    fn selected_context_stores_and_navigation() {
+        let source = "import {UserStore,ChannelStore,GuildStore,SelectedChannelStore,SelectedGuildStore} from '@webpack/common';export default {name:'Stores',n:0,flux:{CHANNEL_SELECT(e){this.n++;this.last=e.channelId}},onBeforeMessageSend(_,m){const c=ChannelStore.getChannel(SelectedChannelStore.getChannelId());const g=GuildStore.getGuild(SelectedGuildStore.getGuildId());m.content=[UserStore.getCurrentUser().username,c.name,g.name,this.n,this.last,typeof ChannelStore.getChannel('unknown')].join(':')}}";
+        let mut s = Session::new(source, "", Some(1)).unwrap();
+        s.set_context(&json!({"user":{"id":"1","username":"Alice"},"channel":{"id":"2","name":"chat","guild_id":"3"},"guild":{"id":"3","name":"server"}})).unwrap();
+        s.start().unwrap();
+        s.dispatch("CHANNEL_SELECT", json!({"channelId":"2","guildId":"3"}))
+            .unwrap();
+        assert_eq!(
+            s.execute(2, None, "x"),
+            Ok(HookResult::Replace(
+                "Alice:chat:server:1:2:undefined".into()
+            ))
+        );
+    }
+    #[test]
+    fn context_updates_and_copies_are_isolated() {
+        let src="import {ChannelStore,SelectedChannelStore} from '@webpack/common';export default {name:'Store',onBeforeMessageSend(_,m){const c=ChannelStore.getChannel(SelectedChannelStore.getChannelId());if(!c){m.content='none';return;}c.name='changed';m.content=ChannelStore.getChannel(c.id).name}}";
+        let mut s = Session::new(src, "", Some(1)).unwrap();
+        s.start().unwrap();
+        s.set_context(&json!({"channel":{"id":"2","name":"original"}}))
+            .unwrap();
+        assert_eq!(
+            s.execute(2, None, "x"),
+            Ok(HookResult::Replace("original".into()))
+        );
+        s.set_context(&json!({})).unwrap();
+        assert_eq!(
+            s.execute(2, None, "x"),
+            Ok(HookResult::Replace("none".into()))
+        );
     }
     #[test]
     fn persistent_state() {
@@ -359,7 +417,7 @@ mod tests {
     #[test]
     fn deny_unsupported() {
         for code in [
-            "import {ChannelStore} from '@webpack/common';",
+            "import {MessageStore} from '@webpack/common';",
             "import fs from 'node:fs';",
         ] {
             let src = format!("{code}export default {{name:'Test',start(){{}}}};");

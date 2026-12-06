@@ -11,6 +11,7 @@
 pub mod plugins;
 pub mod settings;
 pub mod theme;
+pub use rencord_js::catalog as vencord_catalog;
 
 pub use settings::{PluginSettings, SettingDef, SettingKind, SettingValue};
 

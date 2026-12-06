@@ -1,5 +1,7 @@
 //! Minimal opt-in native JavaScript adapter. No filesystem, network, IPC,
 //! token, DOM, module loader or arbitrary native capability is exported.
+pub mod catalog;
+
 use rquickjs::{Context, Runtime};
 use serde_json::Value;
 use std::time::{Duration, Instant};

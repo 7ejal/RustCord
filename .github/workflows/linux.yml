@@ -5,7 +5,7 @@ name: Linux build
 
 on:
   push:
-    branches: [main, linux, prototype/rencord-native-js]
+    branches: [main, linux, prototype/vencord-full-catalog]
   pull_request:
   release:
     types: [published]

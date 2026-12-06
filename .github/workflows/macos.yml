@@ -7,7 +7,7 @@ name: macOS build
 
 on:
   push:
-    branches: [main, macos, prototype/rencord-native-js]
+    branches: [main, macos, prototype/vencord-full-catalog]
   pull_request:
   release:
     types: [published]

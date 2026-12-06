@@ -31,3 +31,6 @@ Windows artifact: see the branch's Windows prototype GitHub Actions job.
 Do not install an unsigned prototype over upstream RustCord. Full Vencord
 plugin coverage, live-account behavior, and the upstream license permission
 remain unverified. No official Vencord JavaScript assets are bundled here.
+
+## Full Vencord catalog
+Settings > Rencord Plugins includes all 174 entries from the verified official Vencord devbuild metadata snapshot (asset 838534036), including core and target-specific plugins. The catalog is searchable and filterable; only exact native Rencord port matches have working toggles. Web candidates are untested and cannot be enabled in native mode. Desktop-specific targets are marked unsupported. This is a static snapshot, not a live plugin marketplace or a claim of native parity.

@@ -3009,6 +3009,58 @@ impl RustCord {
         });
         ui.add_space(12.0);
 
+        // Catalog and actual native hooks are intentionally distinct.
+        // Upstream names are listed even when no native implementation exists.
+        let mut catalog_toggles = Vec::new();
+        let records = rencord::vencord_catalog::catalog();
+        let native_count = records.iter().filter(|p| self.rencord.entries().iter()
+            .any(|e| e.meta.vencord_equivalent == Some(p.name.as_str()))).count();
+        ui.heading(format!("All Vencord plugins ({})", records.len()));
+        ui.label(RichText::new(format!("{} native ports matched. Remaining entries are not enabled in native mode. Web candidates have not been verified.", native_count)).color(t.text_muted));
+        let search_id = ui.id().with("vencord_catalog_search");
+        let mut query = ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default();
+        ui.add(TextEdit::singleline(&mut query).hint_text("Search all Vencord plugins…").desired_width(f32::INFINITY));
+        ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
+        let filter_id = ui.id().with("vencord_catalog_filter");
+        let mut filter = ui.data(|d| d.get_temp::<u8>(filter_id)).unwrap_or(0);
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut filter, 0, "All");
+            ui.selectable_value(&mut filter, 1, "Native ports");
+            ui.selectable_value(&mut filter, 2, "Web candidates");
+            ui.selectable_value(&mut filter, 3, "Unsupported targets");
+        });
+        ui.data_mut(|d| d.insert_temp(filter_id, filter));
+        use rencord::vencord_catalog::Compatibility;
+        let mut shown = 0usize;
+        egui::ScrollArea::vertical().id_salt("full_vencord_catalog").max_height(360.0).show(ui, |ui| {
+            for p in records.iter().filter(|p| p.matches(&query)) {
+                let native = self.rencord.entries().iter().enumerate()
+                    .find(|(_, e)| e.meta.vencord_equivalent == Some(p.name.as_str()));
+                let status = p.compatibility(native.is_some());
+                if filter != 0 && !matches!((filter, status),
+                    (1, Compatibility::NativePort) | (2, Compatibility::WebCandidate) | (3, Compatibility::TargetSpecific)) { continue; }
+                shown += 1;
+                ui.horizontal(|ui| {
+                    ui.label(bold(p.name.as_str()).color(t.header_primary));
+                    if let Some((i, e)) = native {
+                        let mut enabled = e.enabled;
+                        if toggle_switch(ui, &mut enabled, t).changed() {
+                            catalog_toggles.push((i, enabled));
+                        }
+                    }
+                });
+                ui.label(RichText::new(format!("{} • target: {}{}{}", status.label(), p.target,
+                    if p.required { " • core" } else { "" },
+                    if p.patches { " • upstream patch" } else { "" })).size(12.0).color(t.text_muted));
+                ui.separator();
+            }
+            if shown == 0 { ui.label("No matching plugins."); }
+        });
+        ui.label(format!("{shown} of {} catalog entries shown", records.len()));
+        for (i, on) in catalog_toggles { self.rencord.set_enabled(i, on); }
+        ui.add_space(12.0);
+        heading(ui, t, "Native Rencord plugin settings");
+
         let mut toggles = Vec::new();
         let mut changes = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {

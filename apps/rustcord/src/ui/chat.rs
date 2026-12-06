@@ -4197,6 +4197,31 @@ impl RustCord {
                 }
             }
         }
+        let selection = if ui.memory(|m| m.has_focus(id)) {
+            TextEdit::load_state(ui.ctx(), id).and_then(|state| state.cursor.char_range()).and_then(|range| {
+                let a = char_to_byte(&draft, range.primary.index.min(range.secondary.index));
+                let b = char_to_byte(&draft, range.primary.index.max(range.secondary.index));
+                draft.get(a..b).filter(|text| !text.is_empty())
+            })
+        } else { None };
+        let max_chars = if self.store.me.as_ref().and_then(|me| me.premium_type) == Some(2) { 4000 } else { 2000 };
+        let labels = self.rencord.composer_labels(rencord::services::ComposerView {
+            text: &draft, selected: selection, limit: max_chars,
+        });
+        if !labels.is_empty() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                for label in labels {
+                    let color = match label.tone {
+                        rencord::services::Tone::Muted => t.text_muted,
+                        rencord::services::Tone::Normal => t.text_normal,
+                        rencord::services::Tone::Caution => Color32::from_rgb(224, 172, 53),
+                        rencord::services::Tone::Warning => Color32::from_rgb(240, 128, 48),
+                        rencord::services::Tone::Danger => t.danger,
+                    };
+                    ui.label(RichText::new(label.text).size(12.0).color(color));
+                }
+            });
+        }
         let send = send || send_clicked;
         if send && self.compose.command.as_ref().is_some_and(|d| d.channel == ch) {
             self.submit_command(ch);
@@ -4207,9 +4232,8 @@ impl RustCord {
                     draft.clear();
                     self.send_scheduled(ch, text);
                 }
-            } else if !text.is_empty() || has_uploads {
+            } else if (!text.is_empty() || has_uploads) && self.try_send_message(ch, text) {
                 draft.clear();
-                self.send_message(ch, text);
             }
         }
         self.drafts.insert(ch, draft);

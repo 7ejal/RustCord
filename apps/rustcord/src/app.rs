@@ -3170,7 +3170,11 @@ impl RustCord {
     // ---- sending ------------------------------------------------------------
 
     pub fn send_message(&mut self, channel: Id, content: String) {
-        let Some(me) = self.store.me.clone() else { return };
+        self.try_send_message(channel, content);
+    }
+
+    pub fn try_send_message(&mut self, channel: Id, content: String) -> bool {
+        let Some(me) = self.store.me.clone() else { return false };
         // Talking in a channel catches you up (no more bar or NEW line).
         if self.new_since.is_some_and(|n| n.channel == channel) {
             self.new_since = None;
@@ -3202,10 +3206,10 @@ impl RustCord {
 
         if !self.rencord.before_send(&mut out) {
             self.toast("A Rencord plugin blocked this message.", false);
-            return;
+            return false;
         }
         if out.content.trim().is_empty() && out.uploads.is_empty() {
-            return;
+            return false;
         }
         // Consume composer state only once the plugin pipeline accepts the send.
         self.uploads.remove(&channel);
@@ -3236,6 +3240,7 @@ impl RustCord {
         // (Counts towards Frequently Used, as Discord counts emoji you send.)
         self.track_emoji(crate::ui::emoji_frecency::keys_in_text(&out.content), false);
         self.backend.send(Command::Send(out));
+        true
     }
 
     pub fn maybe_send_typing(&mut self, channel: Id) {
@@ -3315,7 +3320,17 @@ impl RustCord {
         match outcome {
             rencord::ActionOutcome::RemoveMessage => self.store.remove_message(channel, msg),
             rencord::ActionOutcome::OpenUrl(url) if url.starts_with("https://") => self.ctx.open_url(egui::OpenUrl::new_tab(url)),
+            rencord::ActionOutcome::Denied(message) => self.toast(message, true),
             _ => {}
+        }
+    }
+
+    pub fn run_plugin_user_command(&mut self, user: Id, guild: Option<Id>, index: usize, account: u64, activation: u64, command: &str) {
+        let Some(target) = crate::plugin_host::user_target(&self.store, user, guild) else { return };
+        match self.rencord.run_user_command(index, account, activation, command, target) {
+            Some(rencord::services::HostAction::CopyText(text)) => self.ctx.copy_text(text),
+            Some(rencord::services::HostAction::OpenUrl(url)) => self.ctx.open_url(egui::OpenUrl::new_tab(url)),
+            None => self.toast("Plugin action is no longer available.", true),
         }
     }
 

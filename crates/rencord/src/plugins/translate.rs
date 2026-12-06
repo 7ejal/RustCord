@@ -8,6 +8,8 @@ use discord::model::Message;
 pub struct Translate;
 
 impl Plugin for Translate {
+    fn capabilities(&self) -> &'static [crate::services::Capability] { &[crate::services::Capability::ExternalBrowser] }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "Translate",

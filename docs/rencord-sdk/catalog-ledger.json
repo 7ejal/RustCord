@@ -393,19 +393,58 @@
       "name": "CharacterCounter",
       "inventory_target": "any",
       "inventory_declares_patches": true,
-      "native_plugin": null,
-      "status": "unsupported",
-      "audit_status": "unreviewed",
-      "source_commit": null,
-      "source_paths": [],
-      "features": [],
-      "settings": [],
+      "native_plugin": "CharacterCounter",
+      "status": "partial_unverified",
+      "audit_status": "source_reviewed_partial",
+      "source_commit": "cc016948815d3eec824860949d1a53d7d428a807",
+      "source_paths": [
+        "src/plugins/characterCounter/index.tsx"
+      ],
+      "features": [
+        {
+          "name": "UTF-16 draft and selected text count",
+          "status": "library_tested_app_unverified"
+        },
+        {
+          "name": "Color thresholds and toggle",
+          "status": "library_tested_app_unverified"
+        },
+        {
+          "name": "Editor-specific limits, forum/editor surfaces",
+          "status": "unverified"
+        },
+        {
+          "name": "Upstream premium upsell tooltip patch",
+          "status": "native_app_behavior_requires_audit"
+        }
+      ],
+      "settings": [
+        {
+          "key": "colorEffects",
+          "kind": "bool",
+          "default": true
+        }
+      ],
       "dependencies": [],
-      "required_apis": [],
-      "implementation_refs": [],
-      "verification_evidence": [],
+      "required_apis": [
+        "ComposerView",
+        "ComposerLabel",
+        "native composer rendering"
+      ],
+      "implementation_refs": [
+        "apps/rustcord/src/ui/chat.rs",
+        "crates/rencord/src/plugins/native_ui.rs"
+      ],
+      "verification_evidence": [
+        {
+          "environment": "main-server",
+          "tests": "service_tests in crates/rencord/src/lib.rs",
+          "result": "passed",
+          "scope": "SDK behavior only"
+        }
+      ],
       "exceptions": [],
-      "notes": "Not implemented in clean branch."
+      "notes": "Native chat composer only; exact upstream placement and forum/other editor behavior unverified. Account tier determines displayed limit, never changes entitlements."
     },
     {
       "name": "ClearURLs",
@@ -555,19 +594,46 @@
       "name": "CopyUserURLs",
       "inventory_target": "any",
       "inventory_declares_patches": false,
-      "native_plugin": null,
-      "status": "unsupported",
-      "audit_status": "unreviewed",
-      "source_commit": null,
-      "source_paths": [],
-      "features": [],
+      "native_plugin": "CopyUserURLs",
+      "status": "partial_unverified",
+      "audit_status": "source_reviewed_partial",
+      "source_commit": "cc016948815d3eec824860949d1a53d7d428a807",
+      "source_paths": [
+        "src/plugins/copyUserURLs/index.tsx"
+      ],
+      "features": [
+        {
+          "name": "Copy angle-bracketed Discord profile URL for visible user",
+          "status": "library_tested_app_unverified"
+        },
+        {
+          "name": "All applicable user context menus",
+          "status": "partial"
+        }
+      ],
       "settings": [],
       "dependencies": [],
-      "required_apis": [],
-      "implementation_refs": [],
-      "verification_evidence": [],
+      "required_apis": [
+        "UserTarget",
+        "UserCommand",
+        "Capability::ClipboardWrite",
+        "native member/friend context menus"
+      ],
+      "implementation_refs": [
+        "apps/rustcord/src/ui/moderation.rs",
+        "apps/rustcord/src/ui/friends.rs",
+        "crates/rencord/src/plugins/native_ui.rs"
+      ],
+      "verification_evidence": [
+        {
+          "environment": "main-server",
+          "tests": "service_tests in crates/rencord/src/lib.rs",
+          "result": "passed",
+          "scope": "SDK behavior only"
+        }
+      ],
       "exceptions": [],
-      "notes": "Not implemented in clean branch."
+      "notes": "Member and friend menus integrated in source; other user/voice/profile menus and actual clipboard behavior unverified. Explicit clipboard grant is required."
     },
     {
       "name": "CrashHandler",
@@ -3161,5 +3227,13 @@
       "exceptions": [],
       "notes": "Not implemented in clean branch."
     }
-  ]
+  ],
+  "current": {
+    "registered_native_plugins": 24,
+    "declared_catalog_mappings": 22,
+    "verified_catalog_entries": 0,
+    "partial_unverified": 22,
+    "unsupported": 152,
+    "justified_exceptions": 0
+  }
 }

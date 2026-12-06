@@ -2997,10 +2997,19 @@ impl RustCord {
         if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
             ui.colored_label(t.danger, error);
         }
+        let search_id = ui.id().with("native_plugin_search");
+        let mut search = ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default();
+        if ui.add(egui::TextEdit::singleline(&mut search).hint_text("Search native plugins")).changed() {
+            ui.data_mut(|d| d.insert_temp(search_id, search.clone()));
+        }
+        let query = search.trim().to_lowercase();
         let mut toggles = Vec::new();
+        let mut grants = Vec::new();
         let mut restarts = Vec::new();
         let mut changes = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {
+            if !query.is_empty() && !e.meta.name.to_lowercase().contains(&query)
+                && !e.meta.description.to_lowercase().contains(&query) { continue; }
             Frame::none().fill(t.bg_secondary).rounding(8.0).inner_margin(14.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
@@ -3023,6 +3032,15 @@ impl RustCord {
                     ui.colored_label(t.danger, c);
                 }
                 ui.label(RichText::new(format!("by {}", e.meta.authors.join(" & "))).size(11.5).color(t.text_muted));
+                if !e.plugin.capabilities().is_empty() {
+                    ui.label(RichText::new("Permissions").color(t.header_secondary));
+                    for &capability in e.plugin.capabilities() {
+                        let mut granted = self.rencord.granted(i, capability);
+                        if ui.checkbox(&mut granted, capability.label()).changed() {
+                            grants.push((i, capability, granted));
+                        }
+                    }
+                }
                 if !e.settings.defs().is_empty() {
                     CollapsingHeader::new(RichText::new("Settings").color(t.header_secondary)).id_salt(("plugin_settings", i)).show(ui, |ui| {
                         for def in e.settings.defs() {
@@ -3034,6 +3052,12 @@ impl RustCord {
                 }
             });
             ui.add_space(8.0);
+        }
+        for (i, capability, granted) in grants {
+            match self.rencord.set_grant(i, capability, granted) {
+                Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
+                Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
+            }
         }
         for (i, on) in toggles {
             match self.rencord.set_enabled(i, on) {

@@ -39,6 +39,30 @@ impl<'a> View<'a> {
     }
 }
 
+/// Resolve a target from a native friend/member context menu without arbitrary
+/// user lookup. Rechecked at execution after any account or membership change.
+pub fn user_target(
+    store: &Store,
+    user: Id,
+    guild: Option<Id>,
+) -> Option<rencord::services::UserTarget> {
+    let me = store.me_id()?;
+    if user.0 == 0 {
+        return None;
+    }
+    let allowed = match guild {
+        Some(g) => {
+            store
+                .guilds
+                .get(&g)
+                .is_some_and(|state| !state.guild.unavailable)
+                && (user == me || store.members.contains_key(&(g, user)))
+        }
+        None => user == me || store.relationships.get(&user).is_some_and(|r| r.kind == 1),
+    };
+    allowed.then_some(rencord::services::UserTarget { user, guild })
+}
+
 impl StoreView for View<'_> {
     fn current_user(&self) -> Option<UserView<'_>> {
         let me = self.store.me.as_ref()?;

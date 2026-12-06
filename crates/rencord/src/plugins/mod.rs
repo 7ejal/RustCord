@@ -20,6 +20,7 @@ mod text_replace;
 mod translate;
 pub mod ui_plugins;
 mod unindent;
+mod native_ui;
 
 pub use always_trust::AlwaysTrust;
 pub use anonymise_file_names::AnonymiseFileNames;
@@ -67,5 +68,7 @@ pub fn builtin() -> Vec<Box<dyn Plugin>> {
         Box::new(NoBlockedMessages),
         Box::new(BetterNsfwTag),
         Box::new(GameActivityToggle),
+        Box::new(native_ui::CharacterCounter),
+        Box::new(native_ui::CopyUserUrls),
     ]
 }

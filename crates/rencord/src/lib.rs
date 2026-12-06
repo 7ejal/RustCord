@@ -12,13 +12,15 @@ pub mod dependencies;
 pub mod events;
 pub mod plugins;
 pub mod settings;
+pub mod services;
 pub mod theme;
 
 pub use settings::{PluginSettings, SettingDef, SettingError, SettingKind, SettingValue};
 
 use discord::model::{Id, Message, OutgoingMessage};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use services::{Capability, ComposerLabel, ComposerView, HostAction, UserCommand, UserTarget};
 use dependencies::{DependencyError, Requirements};
 use events::{Event, EventContext, EventMask, StoreView};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -64,6 +66,7 @@ pub enum ActionOutcome {
     RemoveMessage,
     /// Open this address in the browser (the client opens https ones only).
     OpenUrl(String),
+    Denied(String),
 }
 
 /// A Rencord plugin. Every hook has a no-op default, so a plugin only
@@ -84,6 +87,11 @@ pub trait Plugin: Send {
     /// Optional native message header name contribution. First provider wins.
     fn message_header_names(&self, _cx: &Cx, _nick: &str, _username: &str)
         -> Option<(String, Option<String>)> { None }
+
+    fn capabilities(&self) -> &'static [Capability] { &[] }
+    fn user_commands(&self) -> &'static [UserCommand] { &[] }
+    fn run_user_command(&mut self, _cx: &Cx, _command: &str, _target: UserTarget) -> Option<HostAction> { None }
+    fn composer_label(&self, _cx: &Cx, _view: ComposerView<'_>) -> Option<ComposerLabel> { None }
 
     fn start(&mut self, _cx: &Cx) {}
     fn stop(&mut self, _cx: &Cx) {}
@@ -136,6 +144,8 @@ pub struct Entry {
     pub meta: PluginMeta,
     pub enabled: bool,
     pub settings: PluginSettings,
+    grants: BTreeSet<Capability>,
+    generation: u64,
     /// Set if the plugin panicked; it is disabled until restart.
     pub crashed: Option<String>,
 }
@@ -145,6 +155,10 @@ pub struct PluginConfig {
     pub enabled: bool,
     #[serde(default)]
     pub settings: BTreeMap<String, SettingValue>,
+    #[serde(default)]
+    pub grants: BTreeSet<Capability>,
+    #[serde(default)]
+    pub account_data: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -172,6 +186,7 @@ pub struct Rencord {
     entries: Vec<Entry>,
     by_id: BTreeMap<&'static str, usize>,
     unknown_plugins: BTreeMap<String, PluginConfig>,
+    account_data: BTreeMap<String, BTreeMap<String, BTreeMap<String, serde_json::Value>>>,
     config_read_error: Option<String>,
     path: Option<PathBuf>,
     me: Option<Id>,
@@ -183,6 +198,7 @@ pub struct Rencord {
 
 impl Entry {
     fn activate(&mut self, me: Option<Id>) -> Result<(), String> {
+        self.generation = self.generation.wrapping_add(1);
         self.enabled = true;
         self.crashed = None;
         self.guarded(me, (), |p, cx| p.start(cx));
@@ -190,6 +206,7 @@ impl Entry {
     }
 
     fn deactivate(&mut self, me: Option<Id>) -> Result<(), String> {
+        self.generation = self.generation.wrapping_add(1);
         self.enabled = false;
         let cx = Cx { me, settings: &self.settings };
         if catch_unwind(AssertUnwindSafe(|| self.plugin.stop(&cx))).is_err() {
@@ -241,6 +258,7 @@ impl Rencord {
         };
         let mut entries = Vec::new();
         let mut by_id = BTreeMap::new();
+        let mut account_data = BTreeMap::new();
         for plugin in plugins {
             let meta = plugin.meta();
             if by_id.contains_key(meta.id) {
@@ -249,12 +267,17 @@ impl Rencord {
             }
             let saved = file.plugins.remove(meta.id);
             let enabled = saved.as_ref().map(|s| s.enabled).unwrap_or(meta.default_enabled);
-            let settings = PluginSettings::new(plugin.settings(), saved.map(|s| s.settings).unwrap_or_default());
+            let saved = saved.unwrap_or_default();
+            let settings = PluginSettings::new(plugin.settings(), saved.settings);
+            let grants = saved.grants;
+            if !saved.account_data.is_empty() {
+                account_data.insert(meta.id.to_string(), saved.account_data);
+            }
             by_id.insert(meta.id, entries.len());
-            entries.push(Entry { plugin, meta, enabled, settings, crashed: None });
+            entries.push(Entry { plugin, meta, enabled, settings, grants, generation: 0, crashed: None });
         }
         let mut r = Self {
-            entries, by_id, unknown_plugins: file.plugins, config_read_error,
+            entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error,
             path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, theme: file.theme,
         };
         let desired: Vec<usize> = r.entries.iter().enumerate().filter(|(_, e)| e.enabled).map(|(i, _)| i).collect();
@@ -301,6 +324,8 @@ impl Rencord {
             plugins.insert(e.meta.id.to_string(), PluginConfig {
                 enabled: e.enabled,
                 settings: e.settings.values().clone(),
+                grants: e.grants.clone(),
+                account_data: self.account_data.get(e.meta.id).cloned().unwrap_or_default(),
             });
         }
         let file = ConfigFile { plugins, theme: self.theme.clone() };
@@ -477,6 +502,87 @@ impl Rencord {
         self.activate_checked(index)
     }
 
+    pub fn granted(&self, index: usize, capability: Capability) -> bool {
+        self.entries.get(index).is_some_and(|e| e.plugin.capabilities().contains(&capability) && e.grants.contains(&capability))
+    }
+
+    pub fn set_grant(&mut self, index: usize, capability: Capability, allowed: bool) -> Result<(), String> {
+        let entry = self.entries.get_mut(index).ok_or("Unknown plugin")?;
+        if !entry.plugin.capabilities().contains(&capability) {
+            return Err("Capability not declared by plugin".into());
+        }
+        let previous = entry.grants.clone();
+        if allowed { entry.grants.insert(capability); } else { entry.grants.remove(&capability); }
+        if let Err(err) = self.try_save() {
+            self.entries[index].grants = previous;
+            return Err(err.to_string());
+        }
+        Ok(())
+    }
+
+    /// Commands are namespaced by plugin, account generation and activation.
+    /// The host must only pass a user from its visible native menu.
+    pub fn user_commands(&self, target: UserTarget) -> Vec<(usize, u64, u64, UserCommand)> {
+        if self.me.is_none() || target.user.0 == 0 { return Vec::new(); }
+        self.entries.iter().enumerate().filter(|(_, e)| e.enabled)
+            .flat_map(|(i, e)| e.plugin.user_commands().iter().filter(move |c| self.granted(i, c.capability))
+                .take(16).cloned().map(move |c| (i, self.account_generation, e.generation, c)))
+            .take(32).collect()
+    }
+
+    pub fn run_user_command(&mut self, index: usize, account: u64, activation: u64,
+        command: &str, target: UserTarget) -> Option<HostAction> {
+        if self.me.is_none() || self.account_generation != account || target.user.0 == 0 { return None; }
+        let entry = self.entries.get(index)?;
+        if !entry.enabled || entry.generation != activation { return None; }
+        let cap = entry.plugin.user_commands().iter().find(|c| c.id == command)?.capability;
+        if !self.granted(index, cap) { return None; }
+        let result = self.entries[index].guarded(self.me, None, |p, cx| p.run_user_command(cx, command, target));
+        self.reconcile_dependencies();
+        result.filter(|action| action.capability() == cap && action.validate() && self.granted(index, cap))
+    }
+
+    pub fn composer_labels(&self, view: ComposerView<'_>) -> Vec<ComposerLabel> {
+        self.entries.iter().filter(|e| e.enabled).filter_map(|e| {
+            let cx = Cx { me: self.me, settings: &e.settings };
+            catch_unwind(AssertUnwindSafe(|| e.plugin.composer_label(&cx, view))).ok().flatten()
+        }).filter(|label| label.text.len() <= 256).take(8).collect()
+    }
+
+    /// Bounded account-specific SDK storage. No filesystem paths are exposed.
+    /// Callers must identify their own plugin; this is a trusted-code API.
+    pub fn storage_get(&self, index: usize, key: &str) -> Option<&serde_json::Value> {
+        let account = self.me?.to_string();
+        let entry = self.entries.get(index)?;
+        if !entry.enabled || !self.granted(index, Capability::AccountStorage) { return None; }
+        self.account_data.get(entry.meta.id)?.get(&account)?.get(key)
+    }
+
+    pub fn storage_set(&mut self, index: usize, key: &str, value: Option<serde_json::Value>) -> Result<(), String> {
+        let account = self.me.ok_or("Account storage requires a signed-in account")?.to_string();
+        let entry = self.entries.get(index).ok_or("Unknown plugin")?;
+        if !entry.enabled || !self.granted(index, Capability::AccountStorage) { return Err("Account storage is not granted".into()); }
+        if key.is_empty() || key.len() > 64 || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
+            return Err("Invalid storage key".into());
+        }
+        let id = entry.meta.id.to_string();
+        let previous = self.account_data.get(&id).cloned();
+        let mut candidate = previous.clone().unwrap_or_default();
+        let data = candidate.entry(account.clone()).or_default();
+        if let Some(value) = value { data.insert(key.to_owned(), value); } else { data.remove(key); }
+        if data.len() > 128 || serde_json::to_vec(data).map_err(|e| e.to_string())?.len() > 64 * 1024 {
+            return Err("Plugin account storage quota exceeded".into());
+        }
+        if data.is_empty() { candidate.remove(&account); }
+        if candidate.len() > 16 { return Err("Plugin account quota exceeded".into()); }
+        self.account_data.insert(id.clone(), candidate);
+        if let Err(err) = self.try_save() {
+            match previous { Some(data) => { self.account_data.insert(id, data); }, None => { self.account_data.remove(&id); } }
+            return Err(err.to_string());
+        }
+        Ok(())
+    }
+
     /// Invalid writes leave both the current settings and config unchanged.
     /// Persistence failures also restore the in-memory setting.
     pub fn set_setting(&mut self, index: usize, key: &str, value: SettingValue) -> Result<(), String> {
@@ -587,7 +693,14 @@ impl Rencord {
             _ => ActionOutcome::Nothing,
         };
         self.reconcile_dependencies();
-        outcome
+        match outcome {
+            ActionOutcome::OpenUrl(url) => {
+                if self.granted(index, Capability::ExternalBrowser) && HostAction::OpenUrl(url.clone()).validate() {
+                    ActionOutcome::OpenUrl(url)
+                } else { ActionOutcome::Denied("Allow external browser access in Rencord settings first.".into()) }
+            }
+            other => other,
+        }
     }
 }
 
@@ -617,10 +730,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 mod sdk_foundation_tests {
     use super::*;
     #[test]
-    fn baseline_registry_contains_22_unique_ids() {
+    fn registry_contains_24_unique_ids() {
         let r = Rencord::load(None);
-        assert_eq!(r.entries().len(), 22);
-        assert_eq!(r.by_id.len(), 22);
+        assert_eq!(r.entries().len(), 24);
+        assert_eq!(r.by_id.len(), 24);
         for e in r.entries() {
             assert_eq!(r.entry(e.meta.id).unwrap().meta.id, e.meta.id);
         }
@@ -708,7 +821,7 @@ mod lifecycle_tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let p = Box::new(Probe { events: events.clone(), panic_start, panic_hook });
         let meta = p.meta();
-        r.entries.push(Entry { plugin: p, meta, enabled: false, settings: PluginSettings::default(), crashed: None });
+        r.entries.push(Entry { plugin: p, meta, enabled: false, settings: PluginSettings::default(), grants: BTreeSet::new(), generation: 0, crashed: None });
         r.by_id.insert("Probe", i);
         (r, i, events)
     }
@@ -889,5 +1002,110 @@ mod extension_tests {
         assert_eq!(r.message_header_names("Nick","user"),("user".into(),None));
         r.set_enabled(idx,false).unwrap();
         assert_eq!(r.message_header_names("Nick","user"),("Nick".into(),None));
+    }
+}
+
+#[cfg(test)]
+mod service_tests {
+    use super::*;
+    use crate::services::{ComposerView, Tone};
+    #[test]
+    fn character_counter_uses_utf16_selection_limits_and_color_setting() {
+        let mut r = Rencord::load(None);
+        let index = r.by_id["CharacterCounter"];
+        let view = ComposerView { text: "a😃", selected: Some("😃"), limit: 4 };
+        assert!(r.composer_labels(view).is_empty());
+        r.set_enabled(index, true).unwrap();
+        let labels = r.composer_labels(view);
+        assert_eq!(labels.len(), 1);
+        assert_eq!(labels[0].text, "2/3/4");
+        assert_eq!(labels[0].tone, Tone::Warning);
+        r.set_setting(index, "colorEffects", SettingValue::Bool(false)).unwrap();
+        assert_eq!(r.composer_labels(view)[0].tone, Tone::Normal);
+        assert!(r.composer_labels(ComposerView { text: "", selected: None, limit: 2000 }).is_empty());
+        r.set_enabled(index, false).unwrap();
+        assert!(r.composer_labels(view).is_empty());
+    }
+
+    #[test]
+    fn copy_command_checks_grant_account_generation_and_activation() {
+        let mut r = Rencord::load(None);
+        let index = r.by_id["CopyUserURLs"];
+        let target = UserTarget { user: Id(123), guild: None };
+        r.set_me(Some(Id(1)));
+        r.set_enabled(index, true).unwrap();
+        assert!(r.user_commands(target).is_empty());
+        assert!(r.set_grant(index, Capability::AccountStorage, true).is_err());
+        r.set_grant(index, Capability::ClipboardWrite, true).unwrap();
+        let (i, account, activation, cmd) = r.user_commands(target).pop().unwrap();
+        assert_eq!(i, index);
+        assert_eq!(r.run_user_command(i, account, activation, cmd.id, target),
+            Some(HostAction::CopyText("<https://discord.com/users/123>".into())));
+        r.set_grant(index, Capability::ClipboardWrite, false).unwrap();
+        assert!(r.run_user_command(i, account, activation, cmd.id, target).is_none());
+        r.set_grant(index, Capability::ClipboardWrite, true).unwrap();
+        r.restart(index).unwrap();
+        assert!(r.run_user_command(i, account, activation, cmd.id, target).is_none());
+        let (_, account2, activation2, _) = r.user_commands(target).pop().unwrap();
+        r.set_me(Some(Id(2)));
+        assert!(r.run_user_command(i, account2, activation2, cmd.id, target).is_none());
+    }
+
+    #[test]
+    fn external_url_requires_explicit_grant_and_persists_preference() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rencord.json");
+        let mut r = Rencord::load(Some(path.clone()));
+        let index = r.by_id["Translate"];
+        r.set_enabled(index, true).unwrap();
+        let mut msg = Message { content:"test text".into(), ..Default::default() };
+        assert!(matches!(r.run_message_action(index, "translate", &mut msg), ActionOutcome::Denied(_)));
+        r.set_grant(index, Capability::ExternalBrowser, true).unwrap();
+        assert!(matches!(r.run_message_action(index, "translate", &mut msg), ActionOutcome::OpenUrl(_)));
+        drop(r);
+        let mut r = Rencord::load(Some(path));
+        let index = r.by_id["Translate"];
+        assert!(r.granted(index, Capability::ExternalBrowser));
+        r.set_grant(index, Capability::ExternalBrowser, false).unwrap();
+        assert!(matches!(r.run_message_action(index, "translate", &mut msg), ActionOutcome::Denied(_)));
+    }
+
+    struct StorageProbe;
+    impl Plugin for StorageProbe {
+        fn meta(&self) -> PluginMeta {
+            PluginMeta { id:"StorageProbe", name:"StorageProbe", description:"", authors:&[], vencord_equivalent:None, default_enabled:false }
+        }
+        fn capabilities(&self) -> &'static [Capability] { &[Capability::AccountStorage] }
+    }
+    #[test]
+    fn account_storage_is_scoped_bounded_and_persistent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut r = Rencord::load_with(Some(path.clone()),vec![Box::new(StorageProbe)]);
+        r.set_enabled(0,true).unwrap();
+        r.set_me(Some(Id(1)));
+        assert!(r.storage_set(0,"key",Some(serde_json::json!(7))).is_err());
+        r.set_grant(0,Capability::AccountStorage,true).unwrap();
+        assert!(r.storage_set(0,"../key",Some(serde_json::json!(7))).is_err());
+        r.storage_set(0,"key",Some(serde_json::json!(7))).unwrap();
+        assert_eq!(r.storage_get(0,"key"),Some(&serde_json::json!(7)));
+        assert!(r.storage_set(0,"key",Some(serde_json::json!("x".repeat(65536)))).is_err());
+        assert_eq!(r.storage_get(0,"key"),Some(&serde_json::json!(7)));
+        r.set_me(Some(Id(2)));
+        assert!(r.storage_get(0,"key").is_none());
+        r.storage_set(0,"key",Some(serde_json::json!(8))).unwrap();
+        r.set_me(None);
+        assert!(r.storage_get(0,"key").is_none());
+        drop(r);
+        let mut r = Rencord::load_with(Some(path),vec![Box::new(StorageProbe)]);
+        r.set_me(Some(Id(1)));
+        assert_eq!(r.storage_get(0,"key"),Some(&serde_json::json!(7)));
+        r.set_grant(0,Capability::AccountStorage,false).unwrap();
+        assert!(r.storage_get(0,"key").is_none());
+        r.set_grant(0,Capability::AccountStorage,true).unwrap();
+        r.storage_set(0,"key",None).unwrap();
+        assert!(r.storage_get(0,"key").is_none());
+        r.set_me(Some(Id(2)));
+        assert_eq!(r.storage_get(0,"key"),Some(&serde_json::json!(8)));
     }
 }

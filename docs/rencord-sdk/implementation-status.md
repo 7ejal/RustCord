@@ -39,3 +39,19 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   workflow now manual-only until SDK implementation is complete.
 - Remaining: broader events/views, UI and command slots, capabilities/storage,
   managed task services, diagnostics, all native application verification.
+
+## Capabilities, user commands, scoped storage, native composer slice
+- Default-denied persisted grants for clipboard writes, external browser actions
+  and account storage; Translate/ReverseImageSearch now require a browser grant.
+- User commands scoped to activation/account generations, current host target
+  and declared capability. Member/friend menu adapters and native clipboard
+  action integrated; new CopyUserURLs port is unverified at UI level.
+- Composer label API used by CharacterCounter; UTF-16 counts, selection, tone
+  thresholds, setting and native chat composer source integration.
+- Account storage in atomically written JSON, per plugin/account keys, quotas
+  (128 entries/64 KiB per account, 16 accounts), current-account and grant checks.
+  This is an initial manager API, not a complete task-aware plugin storage service.
+- Plugin manager search and permission controls. Draft is preserved on plugin
+  send cancellation. Rencord 76/76, Discord 57/57 locally; app/Windows pending.
+- Catalog: 24 registered native plugins (22 declared catalog mappings),
+  152 unsupported, zero fully verified; no stable release.

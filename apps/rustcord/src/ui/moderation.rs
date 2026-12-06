@@ -127,6 +127,7 @@ enum Pick {
     Kick,
     Ban,
     CopyId,
+    Plugin(usize, u64, u64, &'static str),
 }
 
 /// The menu's rows in groups, with Discord's separators between the groups
@@ -648,6 +649,8 @@ impl RustCord {
             Vec::new()
         };
 
+        let plugin_commands = crate::plugin_host::user_target(&self.store, uid, Some(g))
+            .map(|target| self.rencord.user_commands(target)).unwrap_or_default();
         let mut rows = Rows { t: &t, pick: None, other_hovered: false, any: false, new_group: false };
         let mut roles_row: Option<Response> = None;
         let area = egui::Area::new(egui::Id::new("member_menu")).order(Order::Foreground).fixed_pos(pos).constrain(true).show(ctx, |ui| {
@@ -736,6 +739,9 @@ impl RustCord {
                 }
                 rows.group();
                 rows.item(ui, Some(icon::ID), "Copy User ID", false, Pick::CopyId);
+                for (index, account, activation, command) in &plugin_commands {
+                    rows.item(ui, None, command.label, false, Pick::Plugin(*index, *account, *activation, command.id));
+                }
             });
         });
         ctx.move_to_top(area.response.layer_id);
@@ -865,6 +871,7 @@ impl RustCord {
             Pick::Kick => self.moderation.dialog = Some(Dialog::Kick { guild: g, user, reason: String::new() }),
             Pick::Ban => self.moderation.dialog = Some(Dialog::Ban { guild: g, user, reason: None, other: String::new(), history: 3600, history_open: false, error: false }),
             Pick::CopyId => self.ctx.copy_text(uid.to_string()),
+            Pick::Plugin(index, account, activation, command) => self.run_plugin_user_command(uid, Some(g), index, account, activation, command),
         }
     }
 

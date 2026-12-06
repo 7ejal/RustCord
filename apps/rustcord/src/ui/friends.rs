@@ -574,6 +574,9 @@ impl RustCord {
         let nickname_row = self.friend_nickname_row(user);
         // 0 profile, 1 message, 2 remove (asks), 3 confirmed remove, 4 cancel, 5 copy id, 6 friend nickname
         let mut pick: Option<u8> = None;
+        let plugin_commands = crate::plugin_host::user_target(&self.store, user, None)
+            .map(|target| self.rencord.user_commands(target)).unwrap_or_default();
+        let mut plugin_pick = None;
         let area = egui::Area::new(egui::Id::new("friend_menu"))
             .order(Order::Foreground)
             .fixed_pos(pos)
@@ -633,8 +636,18 @@ impl RustCord {
                         ui.painter().hline(ui.max_rect().x_range().shrink(4.0), y, Stroke::new(1.0_f32, t.border_subtle));
                         ui.add_space(4.0);
                         row(ui, icon::CLOSE, "Remove Friend", true, 2);
+                        for (index, account, activation, command) in &plugin_commands {
+                            if super::ctx_row(ui, &t, None, command.label, None, false, true).clicked() {
+                                plugin_pick = Some((*index, *account, *activation, command.id));
+                            }
+                        }
                     });
             });
+        if let Some((index, account, activation, command)) = plugin_pick {
+            self.friend_menu = None;
+            self.run_plugin_user_command(user, None, index, account, activation, command);
+            return;
+        }
         match pick {
             None => {
                 let outside = area.response.clicked_elsewhere() && ctx.cumulative_pass_nr() > opened + 1;

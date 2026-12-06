@@ -17,6 +17,8 @@ const ENGINES: &[(&str, &str, &str)] = &[
 ];
 
 impl Plugin for ReverseImageSearch {
+    fn capabilities(&self) -> &'static [crate::services::Capability] { &[crate::services::Capability::ExternalBrowser] }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "ReverseImageSearch",

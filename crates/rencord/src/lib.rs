@@ -244,7 +244,7 @@ impl Rencord {
                 if let Some(dir) = path.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }
-                if let Err(e) = std::fs::write(path, json) {
+                if let Err(e) = atomic_save(path, json.as_bytes()) {
                     log::error!("couldn't save Rencord config: {e}");
                 }
             }
@@ -295,6 +295,12 @@ impl Rencord {
             e.guarded(me, (), |p, cx| p.stop(cx));
         }
         self.save();
+    }
+
+    pub fn restart_plugin(&mut self, index: usize) {
+        if !self.entries.get(index).is_some_and(|e| e.enabled) { return; }
+        self.set_enabled(index, false);
+        self.set_enabled(index, true);
     }
 
     pub fn set_setting(&mut self, index: usize, key: &str, value: SettingValue) {
@@ -389,5 +395,44 @@ impl Rencord {
             Some(e) if e.enabled => e.guarded(me, ActionOutcome::Nothing, |p, cx| p.run_message_action(cx, action, msg)),
             _ => ActionOutcome::Nothing,
         }
+    }
+}
+
+/// Write and sync before replacing the old config; a failed write leaves it intact.
+fn atomic_save(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| std::path::Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(data)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+    #[test]
+    fn config_roundtrip_replaces_atomically_and_keeps_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rencord.json");
+        let mut r = Rencord::load(Some(path.clone()));
+        let i = r.entries().iter().position(|e| e.meta.id == "SilentTyping").unwrap();
+        r.set_enabled(i, true);
+        r.set_setting(i, "ignoreChannels", SettingValue::Text("42".into()));
+        r.restart_plugin(i);
+        let mut loaded = Rencord::load(Some(path));
+        assert!(loaded.enabled("SilentTyping").is_some());
+        assert!(loaded.typing(Id(42)));
+        assert!(!loaded.typing(Id(43)));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(),1);
+    }
+    #[test]
+    fn failed_replace_does_not_destroy_existing_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("existing");
+        std::fs::create_dir(&target).unwrap();
+        std::fs::write(target.join("keep"), b"original").unwrap();
+        assert!(atomic_save(&target,b"new").is_err());
+        assert_eq!(std::fs::read(target.join("keep")).unwrap(),b"original");
     }
 }

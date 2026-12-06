@@ -8,6 +8,7 @@ pub struct PluginRecord {
     pub target: String,
     pub patches: bool,
     pub required: bool,
+    pub tags: Vec<String>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Compatibility {
@@ -18,8 +19,8 @@ pub enum Compatibility {
 impl Compatibility {
     pub fn label(self) -> &'static str {
         match self {
-            Self::NativePort => "Native Rencord port",
-            Self::WebCandidate => "Web candidate (untested)",
+            Self::NativePort => "Native implementation (parity unverified)",
+            Self::WebCandidate => "Native implementation needed",
             Self::TargetSpecific => "Target-specific / not supported",
         }
     }
@@ -47,9 +48,8 @@ impl PluginRecord {
         }
     }
     pub fn matches(&self, query: &str) -> bool {
-        self.name
-            .to_lowercase()
-            .contains(&query.trim().to_lowercase())
+        let q = query.trim().to_lowercase();
+        self.name.to_lowercase().contains(&q) || self.tags.iter().any(|tag| tag.to_lowercase().contains(&q))
     }
 }
 pub fn catalog() -> &'static [PluginRecord] {
@@ -58,8 +58,11 @@ pub fn catalog() -> &'static [PluginRecord] {
         let rows: Vec<(String, String, bool, bool)> =
             serde_json::from_str(include_str!("catalog.json"))
                 .expect("validated embedded Vencord metadata");
+        let categories: std::collections::HashMap<String, Vec<String>> =
+            serde_json::from_str(include_str!("catalog_categories.json")).expect("validated catalog tags");
         rows.into_iter()
             .map(|(name, target, patches, required)| PluginRecord {
+                tags: categories.get(&name).cloned().unwrap_or_default(),
                 name,
                 target,
                 patches,

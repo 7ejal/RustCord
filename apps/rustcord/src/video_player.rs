@@ -346,7 +346,7 @@ impl VideoPlayer {
 
 /// Where downloaded copies go when a video can't be streamed.
 fn temp_dir() -> Option<std::path::PathBuf> {
-    Some(directories::ProjectDirs::from("dev", "RustCord", "RustCord")?.cache_dir().join("video-tmp"))
+    Some(crate::accounts::project_dirs()?.cache_dir().join("video-tmp"))
 }
 
 /// Remove leftover downloaded copies (at start, and before a new one).

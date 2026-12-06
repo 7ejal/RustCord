@@ -41,6 +41,9 @@ mod style;
 mod system_fonts;
 mod ui;
 mod updater;
+// Preserve historical bootstrap fixture tests; no legacy web-client entrypoint is built into releases.
+#[cfg(test)]
+#[allow(dead_code)]
 mod vencord_engine;
 mod video;
 mod window_frame;
@@ -70,9 +73,11 @@ fn app_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
-    // Web mode is a separate UI path; no native backend or account store starts.
-    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--vencord")) {
-        return vencord_engine::run();
+    let demo = accounts::demo_mode();
+    // The obsolete --vencord argument never launches another web client.
+    if std::env::args_os().any(|a| a == "--vencord") {
+        eprintln!("Legacy web-client mode is removed; use native Plugins settings.");
+        return Ok(());
     }
     // Before anything (the log, the saved accounts) is written there.
     cache::make_folders_private();
@@ -80,7 +85,7 @@ fn main() -> eframe::Result<()> {
     linux::prefer_x11();
     // The uninstaller's "delete my saved login": end every saved session at
     // Discord and forget it, with no window.
-    if std::env::args().any(|a| a == "--logout-all") {
+    if !demo && std::env::args().any(|a| a == "--logout-all") {
         accounts::log_out_all();
         return Ok(());
     }
@@ -88,9 +93,8 @@ fn main() -> eframe::Result<()> {
     diagnostics::init();
     #[cfg(target_os = "linux")]
     linux::init();
-    diagnostics::close_other_instances();
+    if !demo { diagnostics::close_other_instances(); }
     diagnostics::idle::start();
-    let demo = std::env::args().any(|a| a == "--demo");
     // The network thread and the saved login's session start now, while the
     // window, its GPU context and the fonts are being set up.
     let backend = backend::Backend::spawn(demo);
@@ -132,6 +136,5 @@ fn main() -> eframe::Result<()> {
         Ok(()) => log::info!("RustCord exited normally (window closed)"),
         Err(e) => log::error!("RustCord exited with an error: {e}"),
     }
-    if result.is_ok() { vencord_engine::restart_if_requested(); }
     result
 }

@@ -175,7 +175,7 @@ impl Cue {
 
     /// Where the downloaded sound is kept.
     fn file(self) -> Option<std::path::PathBuf> {
-        directories::ProjectDirs::from("dev", "RustCord", "RustCord").map(|d| d.cache_dir().join("sounds").join(format!("{}.mp3", self.asset().0)))
+        crate::accounts::project_dirs().map(|d| d.cache_dir().join("sounds").join(format!("{}.mp3", self.asset().0)))
     }
 }
 

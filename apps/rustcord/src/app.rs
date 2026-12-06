@@ -68,6 +68,7 @@ pub enum SettingsTab {
     About,
 }
 
+#[derive(Clone)]
 pub struct ReplyTarget {
     pub channel: Id,
     pub msg: Id,
@@ -586,7 +587,7 @@ impl RustCord {
         style::use_system_scroll_speed(&cc.egui_ctx);
         crate::spellcheck::install(&cc.egui_ctx);
 
-        let config_dir = directories::ProjectDirs::from("dev", "RustCord", "RustCord")
+        let config_dir = crate::accounts::project_dirs()
             .map(|d| d.config_dir().to_path_buf());
         let rencord = Rencord::load(config_dir.as_ref().map(|d| d.join("rencord.json")));
         let frequent = crate::features::load_frequent(config_dir.as_deref());
@@ -602,7 +603,7 @@ impl RustCord {
         let (self_mute, self_deaf) = (prefs.self_mute, prefs.self_deaf);
         let Launch { accounts, session } = launch;
         let nav = crate::features::load_nav(crate::features::nav_file(session.as_ref().map(|(id, _)| *id)).as_deref());
-        let tray = crate::tray::start(cc.egui_ctx.clone());
+        let tray = if demo { None } else { crate::tray::start(cc.egui_ctx.clone()) };
         let tray_usable = tray.is_some();
         let window_file = crate::window_place::file(demo);
         let window_place = crate::window_place::load(window_file.as_deref());
@@ -819,7 +820,7 @@ impl RustCord {
             laid_out_at: None,
             window_file,
             window_place,
-            updater: crate::updater::Updater::start(&cc.egui_ctx),
+            updater: if demo { None } else { crate::updater::Updater::start(&cc.egui_ctx) },
             update_confirm: false,
             corners_rounded: false,
             native_frame,
@@ -1160,7 +1161,7 @@ impl RustCord {
                     for ended in self.logout_everywhere() {
                         let _ = ended.recv_timeout(deadline.saturating_duration_since(Instant::now()));
                     }
-                    if let Some(d) = directories::ProjectDirs::from("dev", "RustCord", "RustCord") {
+                    if let Some(d) = crate::accounts::project_dirs() {
                         if let Ok(entries) = std::fs::read_dir(d.config_dir()) {
                             for e in entries.flatten() {
                                 let p = e.path();
@@ -3199,7 +3200,7 @@ impl RustCord {
         let content = self.expand_shortcodes(&content, channel);
         let content = self.resolve_mentions(&content, channel);
 
-        let reply = self.reply.take().filter(|r| r.channel == channel);
+        let reply = self.reply.clone().filter(|r| r.channel == channel);
         let mut out = OutgoingMessage {
             channel_id: channel,
             content,
@@ -3214,21 +3215,22 @@ impl RustCord {
             ..Default::default()
         };
 
+        // All outgoing fields must be present before any native plugin runs.
+        // Clone the descriptors (in-memory uploads share Arc bytes) so a cancelled
+        // message does not consume the original queue or reply.
+        out.uploads = self.uploads.get(&channel).into_iter().flatten()
+            .map(|u| discord::model::Upload { filename: u.name.clone(), data: u.data.clone() })
+            .collect();
         self.refresh_plugin_context();
         if !self.rencord.before_send(&mut out) {
             self.toast("A Rencord plugin blocked this message.", false);
             return;
         }
-        out.uploads = self
-            .uploads
-            .remove(&channel)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|u| discord::model::Upload { filename: u.name, data: u.data })
-            .collect();
         if out.content.trim().is_empty() && out.uploads.is_empty() {
             return;
         }
+        self.uploads.remove(&channel);
+        if reply.is_some() { self.reply = None; }
         let uploading = out.uploads.len();
 
         let referenced = reply

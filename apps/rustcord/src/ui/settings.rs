@@ -2993,25 +2993,14 @@ impl RustCord {
         ui.data_mut(|d| d.insert_temp(mode_id, catalog_mode));
         ui.add_space(12.0);
         if catalog_mode {
-        ui.group(|ui| {
-            ui.label(bold("Vencord plugin manager").color(t.header_primary));
-            ui.label(RichText::new("Open the original Vencord manager inside RustCord. Assets install automatically; the separate web profile retains sign-in and plugin settings. Switching ends active calls.").color(t.text_muted));
-            if ui.button("Open Vencord Plugins").clicked() {
-                crate::vencord_engine::request_switch();
-                self.quit(ui.ctx());
-            }
-        });
-        ui.add_space(12.0);
-
-        // Catalog and actual native hooks are intentionally distinct.
-        // Upstream names are listed even when no native implementation exists.
+        ui.label("All plugin entries are shown here. Only registered native implementations can be enabled; feature parity is not yet certified.");
         let mut catalog_toggles = Vec::new();
-        let mut open_web = false;
+        let mut open_native = false;
         let records = rencord::vencord_catalog::catalog();
         let native_count = records.iter().filter(|p| self.rencord.entries().iter()
             .any(|e| e.meta.vencord_equivalent == Some(p.name.as_str()))).count();
         ui.heading(format!("All Vencord plugins ({})", records.len()));
-        ui.label(RichText::new(format!("{} native ports matched. Remaining entries are not enabled in native mode. Web candidates have not been verified.", native_count)).color(t.text_muted));
+        ui.label(RichText::new(format!("{} native ports matched. Remaining entries need native implementations. Full parity is unverified.", native_count)).color(t.text_muted));
         let search_id = ui.id().with("vencord_catalog_search");
         let mut query = ui.data(|d| d.get_temp::<String>(search_id)).unwrap_or_default();
         ui.add(TextEdit::singleline(&mut query).hint_text("Search all Vencord plugins…").desired_width(f32::INFINITY));
@@ -3021,14 +3010,22 @@ impl RustCord {
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut filter, 0, "All");
             ui.selectable_value(&mut filter, 1, "Native ports");
-            ui.selectable_value(&mut filter, 2, "Web candidates");
+            ui.selectable_value(&mut filter, 2, "Missing native ports");
             ui.selectable_value(&mut filter, 3, "Unsupported targets");
         });
         ui.data_mut(|d| d.insert_temp(filter_id, filter));
+        let category_id = ui.id().with("vencord_catalog_category");
+        let mut category = ui.data(|d| d.get_temp::<String>(category_id)).unwrap_or_default();
+        let tags: std::collections::BTreeSet<&str> = records.iter().flat_map(|p| p.tags.iter().map(String::as_str)).collect();
+        egui::ComboBox::from_id_salt(category_id).selected_text(if category.is_empty() {"All categories"} else {category.as_str()}).show_ui(ui, |ui| {
+            ui.selectable_value(&mut category, String::new(), "All categories");
+            for tag in tags { ui.selectable_value(&mut category, tag.to_string(), tag); }
+        });
+        ui.data_mut(|d| d.insert_temp(category_id, category.clone()));
         use rencord::vencord_catalog::Compatibility;
         let mut shown = 0usize;
         egui::ScrollArea::vertical().id_salt("full_vencord_catalog").max_height(360.0).show(ui, |ui| {
-            for p in records.iter().filter(|p| p.matches(&query)) {
+            for p in records.iter().filter(|p| p.matches(&query) && (category.is_empty() || p.tags.contains(&category))) {
                 let native = self.rencord.entries().iter().enumerate()
                     .find(|(_, e)| e.meta.vencord_equivalent == Some(p.name.as_str()));
                 let status = p.compatibility(native.is_some());
@@ -3042,10 +3039,11 @@ impl RustCord {
                         if toggle_switch(ui, &mut enabled, t).changed() {
                             catalog_toggles.push((i, enabled));
                         }
-                    } else if status == Compatibility::WebCandidate {
-                        if ui.small_button("Open in Vencord").clicked() { open_web = true; }
+                        if ui.small_button("Settings").clicked() { open_native = true; }
                     }
                 });
+                if let Some((_, e)) = native { ui.label(e.meta.description); }
+                if !p.tags.is_empty() { ui.label(RichText::new(p.tags.join(" · ")).size(11.0).color(t.text_muted)); }
                 ui.label(RichText::new(format!("{} • {}", status.label(), p.native_requirement(native.is_some()))).size(12.0).color(t.text_muted));
                 ui.label(RichText::new(format!("Target: {}{}{}", p.target,
                     if p.required { " • core" } else { "" },
@@ -3056,16 +3054,23 @@ impl RustCord {
         });
         ui.label(format!("{shown} of {} catalog entries shown", records.len()));
         for (i, on) in catalog_toggles { self.rencord.set_enabled(i, on); }
-        if open_web { crate::vencord_engine::request_switch(); self.quit(ui.ctx()); }
+        if open_native { ui.data_mut(|d| d.insert_temp(mode_id, false)); }
         ui.add_space(12.0);
         return;
         }
         heading(ui, t, "Native Rencord plugin settings");
         ui.label("Four Vencord module slots can run supported imported JavaScript directly in this interface. Unsupported plugins still need native ports.");
 
+        let native_search_id = ui.id().with("native_plugin_search");
+        let mut native_query = ui.data(|d| d.get_temp::<String>(native_search_id)).unwrap_or_default();
+        ui.add(TextEdit::singleline(&mut native_query).hint_text("Search native plugins…").desired_width(f32::INFINITY));
+        ui.data_mut(|d| d.insert_temp(native_search_id, native_query.clone()));
         let mut toggles = Vec::new();
         let mut changes = Vec::new();
+        let mut reloads = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {
+            let q = native_query.to_lowercase();
+            if !e.meta.name.to_lowercase().contains(&q) && !e.meta.description.to_lowercase().contains(&q) { continue; }
             Frame::none().fill(t.bg_secondary).rounding(8.0).inner_margin(14.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
@@ -3081,6 +3086,7 @@ impl RustCord {
                     });
                 });
                 ui.label(RichText::new(e.meta.description).color(t.text_normal));
+                if e.enabled && ui.small_button("Restart plugin").clicked() { reloads.push(i); }
                 if let Some(c) = &e.crashed {
                     ui.colored_label(t.danger, c);
                 }
@@ -3135,12 +3141,14 @@ impl RustCord {
             });
             ui.add_space(8.0);
         }
-        for (i, on) in toggles {
-            self.rencord.set_enabled(i, on);
-        }
+        // Save edits before starting/restarting an enabled module.
         for (i, key, value) in changes {
             self.rencord.set_setting(i, key, value);
         }
+        for (i, on) in toggles {
+            self.rencord.set_enabled(i, on);
+        }
+        for i in reloads { self.rencord.restart_plugin(i); }
     }
 
     fn themes_tab(&mut self, ui: &mut Ui, t: &Theme) {

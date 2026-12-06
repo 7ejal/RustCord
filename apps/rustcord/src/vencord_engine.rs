@@ -41,7 +41,7 @@ fn read_asset(path: &Path, max: u64, expected: &str) -> Result<String, String> {
 }
 
 fn private_dir() -> Result<PathBuf, String> {
-    directories::ProjectDirs::from("dev", "RustCord", "RustCord")
+    crate::accounts::project_dirs()
         .map(|d| d.config_dir().join("vencord-web"))
         .ok_or_else(|| "Cannot locate RustCord's user configuration folder".into())
 }

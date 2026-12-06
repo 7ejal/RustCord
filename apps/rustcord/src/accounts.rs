@@ -45,8 +45,16 @@ pub struct Saved {
     pub active: Option<Id>,
 }
 
+/// Demo data must never share an application directory with real accounts.
+pub fn demo_mode() -> bool {
+    std::env::args_os().any(|a| a == "--demo")
+}
+pub fn project_dirs() -> Option<directories::ProjectDirs> {
+    directories::ProjectDirs::from("dev", "RustCord", if demo_mode() { "RustCord-Demo" } else { "RustCord" })
+}
+
 pub fn config_dir() -> Option<PathBuf> {
-    directories::ProjectDirs::from("dev", "RustCord", "RustCord").map(|d| d.config_dir().to_path_buf())
+    crate::accounts::project_dirs().map(|d| d.config_dir().to_path_buf())
 }
 
 /// The account's own config folder (its place in the app, its last status).

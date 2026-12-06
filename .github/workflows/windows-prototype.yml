@@ -2,7 +2,7 @@ name: Windows prototype
 on:
   workflow_dispatch:
   push:
-    branches: [main, prototype/native-vencord-stores]
+    branches: [main, implementation/native-parity]
   pull_request:
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - name: Native build
         run: cargo build --locked --release -p rustcord
       - name: Engine tests
-        run: cargo test --locked --release -p rustcord vencord_engine::tests
+        run: cargo test --locked --release -p rustcord --bin rustcord
       - name: Package portable prototype
         run: |
           New-Item -ItemType Directory -Force dist
-          Copy-Item target/release/rustcord.exe,LICENSE,THIRD_PARTY_NOTICES.md,VENCORD-INTEGRATION.md,RENCORD-JS.md,VENCORD-NATIVE-COMPATIBILITY.md,prototype/fetch-vencord-assets.py,prototype/strip-vencord-types.cjs dist/
+          Copy-Item target/release/rustcord.exe,LICENSE,THIRD_PARTY_NOTICES.md,VENCORD-INTEGRATION.md,RENCORD-JS.md,VENCORD-NATIVE-COMPATIBILITY.md,docs/native-plugin-audit.md,docs/native-plugin-ledger.json,prototype/strip-vencord-types.cjs dist/
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: rustcord-native-stores-windows-x64
+          name: rustcord-native-parity-windows-x64
           path: dist/

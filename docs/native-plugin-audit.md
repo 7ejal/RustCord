@@ -52,3 +52,13 @@ Matching setting names are only a diagnostic, not proof of equivalent behavior; 
 | Translate | 10 | 1 | autoTranslate, deeplApiKey, kagiSession, manageTranslateSettings, receivedInput, receivedOutput, sentInput, sentOutput, service, showAutoTranslateTooltip |
 | TypingIndicator | 5 | 2 | includeBlockedUsers, includeIgnoredUsers, indicatorMode |
 | Unindent | 0 | 0 | — |
+
+## Implementation batch 1 — native-only manager and lifecycle foundations
+
+- Release main entrypoint no longer launches the old Vencord web client; old web bootstrap fixture tests remain in test-only code. Login/captcha/embed functionality is unchanged.
+- Native catalog search includes categories, shows only actual native enable switches, and offers plugin restart. Configuration writes use same-directory synced atomic replacement.
+- Demo uses separate RustCord-Demo application directories, does not close real client windows, and does not start tray or update services. Live Windows verification of this change is pending CI.
+- Outgoing uploads are supplied to plugin hooks before send; cancellation no longer consumes the upload queue or reply target. This repairs a native AnonymiseFileNames integration bug. UI regression evidence pending.
+- One catalog deserialization test initially failed because the categories file was encoded as pairs rather than an object; fixed the data format without changing the test. Retest: 61 Rencord + 45 rencord-js passed, plus 6 JavaScript checks.
+
+No parity certification is granted by this batch. The ledger retains 0 verified complete / 24 partial / 150 unsupported.

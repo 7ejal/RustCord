@@ -90,6 +90,12 @@ Coverage remains 0/174 verified complete, 29 partial/unverified, 145 unsupported
 
 ## Native relative timestamp rounding
 
-DontRoundMyTimestamps now uses a single native rounding mode for chat and embed timestamp chips, relative edit timestamps, and the server member table. Upstream changes Moment's relative rounding globally. RustCord applies the toggle to its own formatter and preserves existing defaults when disabled. Tests cover past and future values, singular durations, and enable/disable across config reloads. The formatter uses RustCord's existing English strings and approximate month and year lengths. Windows rendering and exact Moment parity remain unverified.
+DontRoundMyTimestamps now uses a single native rounding mode for chat and embed timestamp chips, relative edit timestamps, and the server member table. RustCord applies the toggle to its own formatter and preserves existing defaults when disabled. Tests cover past and future values, singular durations, and enable/disable across config reloads. The formatter uses RustCord's existing English strings and approximate month and year lengths. Exact upstream locale and threshold parity remain unverified. [Pinned upstream source](https://github.com/Vendicated/Vencord/blob/cc016948815d3eec824860949d1a53d7d428a807/src/plugins/dontRoundMyTimestamps/index.ts)
 
 Windows library tests passed with Rust 1.99.1 (69 Rencord and 54 rencord-js). The ledger contains 0 verified complete, 30 partial/unverified and 144 unsupported entries.
+
+## Candidate verification
+
+- Windows demo at `20baa2e` delivered `CHANNEL_SELECT` to an imported subscriber. The first selection recorded channel 13. After the callback unsubscribed itself, the current channel switched to 12 and the recorded subscription result remained 13. [Windows run](https://github.com/7ejal/RustCord/actions/runs/47710386836)
+- Windows demo at `e4568e0` re-rendered the same synthetic chat timestamp from 8 years ago to 7 years ago when DontRoundMyTimestamps was enabled, then returned to 8 years ago on disable. The artifact checksum matched. Windows CI passed 199 app tests with two ignored, in addition to 123 library tests and four bootstrap fixture checks. Linux and macOS CI passed at the same code revision. [Windows](https://github.com/7ejal/RustCord/actions/runs/47711058175) · [Linux](https://github.com/7ejal/RustCord/actions/runs/47711058249) · [macOS](https://github.com/7ejal/RustCord/actions/runs/47711058161)
+- Linux CI's 75-second virtual-screen demo measured process RSS of 217 MB at 5 seconds and 231 MB at 75 seconds, with a 234 MB reported peak. This short sample does not establish long-running stability. [Linux memory check](https://github.com/7ejal/RustCord/actions/runs/47711058249)

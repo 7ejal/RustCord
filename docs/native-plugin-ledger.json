@@ -5350,8 +5350,14 @@
           "type": "native_unit_and_code_review",
           "test": "crates/rencord/src/plugins/appearance.rs::relative_timestamp_rounding_modes; relative_timestamp_toggle_persists_and_can_be_disabled",
           "integration": "apps/rustcord/src/ui/mod.rs; apps/rustcord/src/ui/chat.rs; apps/rustcord/src/ui/ss_members.rs",
-          "limitations": "Native formatter retains its English strings and approximate month and year lengths. Exact upstream locale and threshold parity and live Windows rendering are unverified.",
+          "limitations": "Native formatter retains its English strings and approximate month and year lengths. Exact upstream locale and threshold parity, other timestamp surfaces, and live Discord behavior are unverified.",
           "result": "pass_unit_only"
+        },
+        {
+          "type": "windows_demo_ui",
+          "commit": "e4568e01cb263cfe9ff1fae08187a7976fb179b0",
+          "ci_run": 47711058175,
+          "result": "The same synthetic chat timestamp rendered 8 years ago with the toggle off, 7 years ago with it on, then 8 years ago after disabling it."
         }
       ],
       "live_evidence": []
@@ -24203,6 +24209,23 @@
     "typescript": "Oxc 0.161.0 native TS/TSX syntax transformation; TS executes in QuickJS in test. React JSX runtime is not implemented.",
     "timers": "Bounded per-session timer queue, native UI polling, cleanup on stop; no external asynchronous I/O.",
     "flux_subscriptions": "Local @webpack/common FluxDispatcher subscribe and unsubscribe for MESSAGE_CREATE, MESSAGE_UPDATE, MESSAGE_DELETE and CHANNEL_SELECT. Duplicate callbacks are deduplicated, subscriptions are bounded and cleared on stop, and unused events are skipped before message serialization. Plugin-originated dispatch and waitFor are unsupported.",
+    "flux_windows_demo": {
+      "commit": "20baa2ee0dd776f83dc0e2b1f12581df7b574a9a",
+      "ci_run": 47710386836,
+      "exe_sha256": "60cbe1d131798a65a891cfba7f3e93fa3903a5c9c7685ad98f8ca982a1843eb4",
+      "result": "A local module subscribed to CHANNEL_SELECT and unsubscribed in its first callback. The first demo message showed event=13 current=13; after switching channels the next message showed event=13 current=12. Test source was cleared and the slot disabled."
+    },
+    "candidate_ci": {
+      "commit": "e4568e01cb263cfe9ff1fae08187a7976fb179b0",
+      "windows_run": 47711058175,
+      "linux_run": 47711058249,
+      "macos_run": 47711058161,
+      "exe_sha256": "d6b3119af483476af2871fce1c026e6cd3db161c279e345988f24cb61db243e9",
+      "exe_size_bytes": 52912640,
+      "windows_app_tests_passed": 199,
+      "windows_app_tests_ignored": 2,
+      "result": "All three workflows passed. The Windows executable matched the packaged checksum and was exercised with the isolated demo profile."
+    },
     "windows_baseline": {
       "commit": "98163c1f3276503c3ef8763c6aec16ce9fc91a54",
       "ci_run": 47707143329,

@@ -1,6 +1,7 @@
 // The official userscript gets its own lexical scope, not native IPC.
 // This adapter deliberately does not bypass the web engine's CORS policy.
 if (window.top === window && location.origin === "https://discord.com") {
+    (() => {
     const unsafeWindow = window;
     function GM_xmlhttpRequest(options) {
         const controller = new AbortController();
@@ -37,4 +38,5 @@ if (window.top === window && location.origin === "https://discord.com") {
     }
     window._vcUserScriptRendererCss = __RUSTCORD_VENCORD_CSS__;
     __RUSTCORD_VENCORD_SCRIPT__
+    })();
 }

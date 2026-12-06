@@ -524,3 +524,7 @@ artwork and fonts belong to Discord Inc. and its licensors and aren't covered by
 <div align="center">
 <sub>Made with 🦀 and Rust. Not affiliated with Discord Inc.</sub>
 </div>
+
+### Experimental integrated Vencord web mode
+
+See [VENCORD-INTEGRATION.md](VENCORD-INTEGRATION.md) for setup, compatibility limits and testing status. The native Rencord experience remains the default.

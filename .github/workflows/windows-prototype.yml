@@ -15,6 +15,8 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: rustup show
+      - name: Bootstrap fixture tests
+        run: node prototype/test-vencord-bootstrap.cjs
       - name: Native build
         run: cargo build --locked --release -p rustcord
       - name: Engine tests
@@ -22,7 +24,7 @@ jobs:
       - name: Package portable prototype
         run: |
           New-Item -ItemType Directory -Force dist
-          Copy-Item target/release/rustcord.exe,LICENSE,THIRD_PARTY_NOTICES.md,VENCORD-INTEGRATION.md dist/
+          Copy-Item target/release/rustcord.exe,LICENSE,THIRD_PARTY_NOTICES.md,VENCORD-INTEGRATION.md,prototype/fetch-vencord-assets.py dist/
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:

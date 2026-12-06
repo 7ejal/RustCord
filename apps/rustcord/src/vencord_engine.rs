@@ -113,7 +113,7 @@ impl eframe::App for WebMode {
                 }
                 if ui.button("Reload").clicked() {
                     if let Some(view) = &self.view {
-                        let _ = view.reload();
+                        let _ = view.evaluate_script("location.reload()");
                     }
                 }
                 ui.label("Vencord web mode • experimental • session-only");

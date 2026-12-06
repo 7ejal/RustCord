@@ -23,3 +23,19 @@ authorized store views, general native UI slots, permissions, managed async,
 storage, per-plugin parity and native/live application verification remain open.
 All 174 ledger entries retain their baseline status: 20 declared mappings,
 154 unsupported, zero verified; two RustCord-only plugins remain registered.
+
+## Dependency, event and UI extension slice
+- Required dependency graph checks missing prerequisites, cycles and conflicts.
+  The user explicitly enables prerequisites; disabling a required running
+  dependency is rejected. Start/stop and account transitions use dependency order.
+- Typed account, selection, and loaded/authorized message events with explicit
+  event interests, sequence and account generation. Host adapter denies unknown
+  permissions, hidden/private channels and stale cached or retained deleted
+  messages; no raw credentials or gateway payload.
+- Generic message-header contribution used by ShowMeYourName in actual app code.
+- Rencord 71/71 and Discord 57/57 on main-server. Full application compilation
+  and the new adapter integration test not yet run (local GUI prerequisites
+  unavailable). Initial CI run 47715783090 cancelled at user's request;
+  workflow now manual-only until SDK implementation is complete.
+- Remaining: broader events/views, UI and command slots, capabilities/storage,
+  managed task services, diagnostics, all native application verification.

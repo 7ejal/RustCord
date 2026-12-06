@@ -8,6 +8,8 @@
 //! deletions, typing and message context menus), so Vencord plugins can be
 //! ported natively. Settings are declarative and rendered by the client.
 
+pub mod dependencies;
+pub mod events;
 pub mod plugins;
 pub mod settings;
 pub mod theme;
@@ -17,6 +19,8 @@ pub use settings::{PluginSettings, SettingDef, SettingError, SettingKind, Settin
 use discord::model::{Id, Message, OutgoingMessage};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use dependencies::{DependencyError, Requirements};
+use events::{Event, EventContext, EventMask, StoreView};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::io::{self, Write};
@@ -70,6 +74,16 @@ pub trait Plugin: Send {
     fn settings(&self) -> Vec<SettingDef> {
         Vec::new()
     }
+
+    /// Required dependencies and incompatible built-ins, using stable IDs.
+    fn requirements(&self) -> Requirements { Requirements::default() }
+    /// Explicit subscription interests. Disabled plugins receive no events.
+    fn event_mask(&self) -> EventMask { EventMask::NONE }
+    fn on_event(&mut self, _cx: &EventContext<'_>, _event: Event) {}
+
+    /// Optional native message header name contribution. First provider wins.
+    fn message_header_names(&self, _cx: &Cx, _nick: &str, _username: &str)
+        -> Option<(String, Option<String>)> { None }
 
     fn start(&mut self, _cx: &Cx) {}
     fn stop(&mut self, _cx: &Cx) {}
@@ -162,6 +176,8 @@ pub struct Rencord {
     path: Option<PathBuf>,
     me: Option<Id>,
     account_generation: u64,
+    event_sequence: u64,
+    last_selection: Option<(Option<Id>, Option<Id>)>,
     pub theme: ThemeConfig,
 }
 
@@ -207,6 +223,11 @@ impl Entry {
 impl Rencord {
     /// Load built-in plugins and saved settings from `path` (if any).
     pub fn load(path: Option<PathBuf>) -> Self {
+        Self::load_with(path, plugins::builtin())
+    }
+
+    /// Compose a reviewed, statically linked registry. Not a binary/source loader.
+    pub fn load_with(path: Option<PathBuf>, plugins: Vec<Box<dyn Plugin>>) -> Self {
         let (mut file, config_read_error) = match path.as_deref() {
             Some(path) => match std::fs::read_to_string(path) {
                 Ok(text) => match serde_json::from_str::<ConfigFile>(&text) {
@@ -220,7 +241,7 @@ impl Rencord {
         };
         let mut entries = Vec::new();
         let mut by_id = BTreeMap::new();
-        for plugin in plugins::builtin() {
+        for plugin in plugins {
             let meta = plugin.meta();
             if by_id.contains_key(meta.id) {
                 log::error!("Duplicate Rencord plugin id {}; registration ignored", meta.id);
@@ -234,11 +255,33 @@ impl Rencord {
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, config_read_error,
-            path, me: None, account_generation: 0, theme: file.theme,
+            path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, theme: file.theme,
         };
-        let me = r.me;
-        for e in r.entries.iter_mut().filter(|e| e.enabled) {
-            let _ = e.activate(me);
+        let desired: Vec<usize> = r.entries.iter().enumerate().filter(|(_, e)| e.enabled).map(|(i, _)| i).collect();
+        for e in &mut r.entries { e.enabled = false; }
+        // Only activate a dependency when it was explicitly enabled in saved
+        // preferences. Inconsistent legacy config is surfaced, not overridden.
+        let requested: std::collections::BTreeSet<_> = desired.iter().copied().collect();
+        let mut attempted = std::collections::BTreeSet::new();
+        for i in desired {
+            match r.plan(i) {
+                Ok(plan) if plan.iter().all(|j| requested.contains(j)) => {
+                    for j in plan {
+                        if !r.entries[j].enabled {
+                            if !attempted.insert(j) {
+                                r.entries[i].crashed = Some(format!("Required plugin {} failed to start", r.entries[j].meta.id));
+                                break;
+                            }
+                            if let Err(err) = r.activate_checked(j) {
+                                r.entries[i].crashed = Some(err);
+                                break;
+                            }
+                        }
+                    }
+                }
+                Ok(_) => r.entries[i].crashed = Some("Required plugin is disabled in saved settings".into()),
+                Err(err) => r.entries[i].crashed = Some(err.to_string()),
+            }
         }
         r
     }
@@ -271,30 +314,113 @@ impl Rencord {
         }
     }
 
+    fn graph(&self) -> BTreeMap<&'static str, Requirements> {
+        self.entries.iter().map(|e| (e.meta.id, e.plugin.requirements())).collect()
+    }
+
+    fn plan(&self, index: usize) -> Result<Vec<usize>, DependencyError> {
+        let graph = self.graph();
+        let root = self.entries[index].meta.id;
+        let active = self.entries.iter().filter(|e| e.enabled).map(|e| e.meta.id);
+        // Validate conflicts with the complete active set, then get this
+        // particular plugin's required activation order.
+        dependencies::order(&graph, active.chain(std::iter::once(root)))?;
+        Ok(dependencies::order(&graph, [root])?.into_iter().map(|id| self.by_id[id]).collect())
+    }
+
+    fn active_order(&self) -> Vec<usize> {
+        let graph = self.graph();
+        let roots = self.entries.iter().filter(|e| e.enabled).map(|e| e.meta.id);
+        dependencies::order(&graph, roots)
+            .map(|v| v.into_iter().map(|id| self.by_id[id]).filter(|&i| self.entries[i].enabled).collect())
+            .unwrap_or_else(|_| self.entries.iter().enumerate().filter(|(_,e)| e.enabled).map(|(i,_)| i).collect())
+    }
+
+    fn activate_checked(&mut self, i: usize) -> Result<(), String> {
+        if let Some(dep) = self.entries[i].plugin.requirements().required.iter().find(|id| self.enabled(id).is_none()) {
+            return Err(format!("Required plugin {dep} is not running"));
+        }
+        self.entries[i].activate(self.me)
+    }
+
+    fn dependent_of(&self, id: &str) -> Option<&str> {
+        self.entries.iter().find(|e| e.enabled && e.plugin.requirements().required.contains(&id)).map(|e| e.meta.id)
+    }
+
+    fn reconcile_dependencies(&mut self) {
+        // Iterate to a fixed point: a quarantined prerequisite invalidates
+        // the entire dependent chain before another event is delivered.
+        loop {
+            let invalid = self.entries.iter().position(|e| e.enabled &&
+                e.plugin.requirements().required.iter().any(|id| self.enabled(id).is_none()));
+            let Some(i) = invalid else { break };
+            let _ = self.entries[i].deactivate(self.me);
+            self.entries[i].crashed = Some("Required plugin stopped; re-enable after recovery".into());
+        }
+    }
+
     /// Reinitialize active plugins when identity changes; reconnects for the
     /// same user do not restart them. Old-account cleanup sees the old ID.
     pub fn set_me(&mut self, me: Option<Id>) {
         if self.me == me { return; }
         let old = self.me;
-        let active: Vec<usize> = self.entries.iter().enumerate()
-            .filter(|(_, e)| e.enabled).map(|(i, _)| i).collect();
+        let active = self.active_order();
         let mut restart = Vec::new();
         for &i in active.iter().rev() {
             if self.entries[i].deactivate(old).is_ok() { restart.push(i); }
         }
         self.me = me;
         self.account_generation = self.account_generation.wrapping_add(1);
+        self.last_selection = None;
         for i in restart.into_iter().rev() {
-            let _ = self.entries[i].activate(me);
+            if let Err(error) = self.activate_checked(i) {
+                self.entries[i].crashed = Some(error);
+            }
         }
+        self.dispatch(Event::AccountChanged { signed_in: me.is_some() }, None);
     }
 
     pub fn account_generation(&self) -> u64 { self.account_generation }
 
-    /// Stop all active plugins in reverse registration order.
+    pub fn dispatch(&mut self, event: Event, store: Option<&dyn StoreView>) {
+        if !matches!(event, Event::AccountChanged { .. }) {
+            let Some(view) = store else { return };
+            if self.me.is_none() || view.current_user().map(|user| user.id) != self.me { return; }
+            let authorized = match event {
+                Event::SelectionChanged { guild, channel } =>
+                    guild == view.selected_guild() && channel == view.selected_channel(),
+                Event::MessageCreated { channel, message } | Event::MessageUpdated { channel, message } =>
+                    view.message(channel, message).is_some(),
+                Event::MessageDeleted { channel, .. } => view.channel(channel).is_some(),
+                Event::AccountChanged { .. } => unreachable!(),
+            };
+            if !authorized { return; }
+        }
+        self.event_sequence = self.event_sequence.wrapping_add(1);
+        let sequence = self.event_sequence;
+        let generation = self.account_generation;
+        let me = self.me;
+        for i in 0..self.entries.len() {
+            if !self.entries[i].enabled || !self.entries[i].plugin.event_mask().contains(event) { continue; }
+            self.entries[i].guarded(me, (), |p, cx| {
+                p.on_event(&EventContext { plugin: cx.settings, account_generation: generation, sequence, store }, event);
+            });
+            if !self.entries[i].enabled { self.reconcile_dependencies(); }
+        }
+    }
+
+    pub fn dispatch_selection(&mut self, store: &dyn StoreView) {
+        if self.me.is_none() || store.current_user().map(|user| user.id) != self.me { return; }
+        let selection = (store.selected_guild(), store.selected_channel());
+        if self.last_selection == Some(selection) { return; }
+        self.last_selection = Some(selection);
+        self.dispatch(Event::SelectionChanged { guild: selection.0, channel: selection.1 }, Some(store));
+    }
+
+    /// Stop all active plugins in reverse dependency order.
     pub fn shutdown(&mut self) {
-        for e in self.entries.iter_mut().rev().filter(|e| e.enabled) {
-            let _ = e.deactivate(self.me);
+        for i in self.active_order().into_iter().rev() {
+            let _ = self.entries[i].deactivate(self.me);
         }
     }
 
@@ -314,19 +440,26 @@ impl Rencord {
 
     pub fn set_enabled(&mut self, index: usize, enabled: bool) -> Result<(), String> {
         let me = self.me;
-        let e = self.entries.get_mut(index).ok_or("Unknown plugin")?;
+        let e = self.entries.get(index).ok_or("Unknown plugin")?;
         if e.enabled == enabled { return Ok(()); }
         if enabled {
             if let Some(error) = &self.config_read_error { return Err(error.clone()); }
-            e.activate(me)?;
+            let plan = self.plan(index).map_err(|e| e.to_string())?;
+            // A plugin must not silently override an explicit disabled
+            // dependency. The manager presents the prerequisite to enable.
+            if let Some(i) = plan.iter().copied().find(|&i| i != index && !self.entries[i].enabled) {
+                return Err(format!("Enable required plugin {} first", self.entries[i].meta.id));
+            }
+            self.activate_checked(index)?;
             if let Err(error) = self.try_save() {
                 let _ = self.entries[index].deactivate(me);
                 return Err(error.to_string());
             }
         } else {
-            let stopped = e.deactivate(me);
-            // Do not reactivate a disabled plugin if cleanup or persistence
-            // fails; report the error and keep the safer runtime state.
+            if let Some(id) = self.dependent_of(e.meta.id) {
+                return Err(DependencyError::RequiredBy(id.into()).to_string());
+            }
+            let stopped = self.entries[index].deactivate(me);
             let saved = self.try_save().map_err(|e| format!("Disabled for this session; could not save: {e}"));
             stopped?;
             saved?;
@@ -335,10 +468,13 @@ impl Rencord {
     }
 
     pub fn restart(&mut self, index: usize) -> Result<(), String> {
-        let e = self.entries.get_mut(index).ok_or("Unknown plugin")?;
+        let e = self.entries.get(index).ok_or("Unknown plugin")?;
         if !e.enabled { return Err("Enable the plugin before restarting it".into()); }
-        e.deactivate(self.me)?;
-        e.activate(self.me)
+        if let Some(id) = self.dependent_of(e.meta.id) {
+            return Err(DependencyError::RequiredBy(id.into()).to_string());
+        }
+        self.entries[index].deactivate(self.me)?;
+        self.activate_checked(index)
     }
 
     /// Invalid writes leave both the current settings and config unchanged.
@@ -362,10 +498,11 @@ impl Rencord {
     /// is disabled instead of taking the client down.
     fn each(&mut self, mut f: impl FnMut(&mut dyn Plugin, &Cx) -> bool) -> bool {
         let me = self.me;
-        for e in self.entries.iter_mut().filter(|e| e.enabled) {
-            if !e.guarded(me, true, &mut f) {
-                return false;
-            }
+        for i in 0..self.entries.len() {
+            if !self.entries[i].enabled { continue; }
+            let result = self.entries[i].guarded(me, true, &mut f);
+            if !self.entries[i].enabled { self.reconcile_dependencies(); }
+            if !result { return false; }
         }
         true
     }
@@ -413,6 +550,17 @@ impl Rencord {
         self.each(|p, cx| p.reply_mention(cx, channel, author))
     }
 
+    /// Reusable native header contribution; default rendering stays in the host.
+    pub fn message_header_names(&self, nick: &str, username: &str) -> (String, Option<String>) {
+        for e in self.entries.iter().filter(|e| e.enabled) {
+            let cx = Cx { me: self.me, settings: &e.settings };
+            if let Some(value) = catch_unwind(AssertUnwindSafe(|| e.plugin.message_header_names(&cx, nick, username))).ok().flatten() {
+                return value;
+            }
+        }
+        (nick.to_owned(), None)
+    }
+
     /// (plugin index, action) pairs for a message's context menu.
     pub fn message_actions(&self, msg: &Message) -> Vec<(usize, MessageAction)> {
         let me = self.me;
@@ -434,10 +582,12 @@ impl Rencord {
 
     pub fn run_message_action(&mut self, index: usize, action: &str, msg: &mut Message) -> ActionOutcome {
         let me = self.me;
-        match self.entries.get_mut(index) {
+        let outcome = match self.entries.get_mut(index) {
             Some(e) if e.enabled => e.guarded(me, ActionOutcome::Nothing, |p, cx| p.run_message_action(cx, action, msg)),
             _ => ActionOutcome::Nothing,
-        }
+        };
+        self.reconcile_dependencies();
+        outcome
     }
 }
 
@@ -616,5 +766,128 @@ mod lifecycle_tests {
         assert!(r.set_enabled(i, true).is_err());
         assert!(r.enabled("Probe").is_none());
         assert_eq!(*events.lock().unwrap(), vec![("start", None), ("stop", None)]);
+    }
+}
+
+#[cfg(test)]
+mod extension_tests {
+    use super::*;
+    use crate::events::{UserView, ChannelView, GuildView, MessageView};
+    use std::sync::{Arc, Mutex};
+    type Log = Arc<Mutex<Vec<(&'static str, &'static str)>>>;
+    type Delivered = Arc<Mutex<Vec<(u64, u64, Event)>>>;
+    struct Custom {
+        id: &'static str,
+        deps: &'static [&'static str],
+        conflicts: &'static [&'static str],
+        log: Log,
+        delivered: Delivered,
+        panic_event: bool,
+    }
+    impl Plugin for Custom {
+        fn meta(&self) -> PluginMeta {
+            PluginMeta { id: self.id, name: self.id, description: "", authors: &[], vencord_equivalent: None, default_enabled: false }
+        }
+        fn requirements(&self) -> Requirements {
+            Requirements { required: self.deps, conflicts: self.conflicts }
+        }
+        fn event_mask(&self) -> EventMask { EventMask::SELECTION.union(EventMask::MESSAGE_CREATED) }
+        fn start(&mut self, _: &Cx) { self.log.lock().unwrap().push((self.id,"start")); }
+        fn stop(&mut self, _: &Cx) { self.log.lock().unwrap().push((self.id,"stop")); }
+        fn on_event(&mut self, cx: &EventContext<'_>, event: Event) {
+            assert!(cx.store.is_some());
+            assert!(!self.panic_event,"synthetic failure");
+            self.delivered.lock().unwrap().push((cx.account_generation,cx.sequence,event));
+        }
+    }
+    struct View { user: Id, channel: Option<Id> }
+    impl StoreView for View {
+        fn current_user(&self) -> Option<UserView<'_>> { Some(UserView { id:self.user,username:"demo" }) }
+        fn selected_channel(&self) -> Option<Id> { self.channel }
+        fn selected_guild(&self) -> Option<Id> { None }
+        fn channel(&self, id: Id) -> Option<ChannelView<'_>> {
+            (self.channel == Some(id)).then_some(ChannelView { id, guild:None, name:None, kind:1 })
+        }
+        fn guild(&self, _: Id) -> Option<GuildView<'_>> { None }
+        fn message(&self, channel: Id, id: Id) -> Option<MessageView<'_>> {
+            self.channel(channel)?;
+            (id == Id(9)).then_some(MessageView { id,channel,author:self.user,content:"demo" })
+        }
+    }
+    fn plugin(id: &'static str, deps: &'static [&'static str], conflicts: &'static [&'static str], log: &Log, delivered: &Delivered, panic_event: bool) -> Box<dyn Plugin> {
+        Box::new(Custom { id, deps, conflicts, log:log.clone(), delivered:delivered.clone(), panic_event })
+    }
+    #[test]
+    fn dependencies_require_explicit_enable_and_block_invalid_disable() {
+        let log = Log::default();
+        let delivered = Delivered::default();
+        let mut r = Rencord::load_with(None, vec![
+            plugin("A",&["B"],&[],&log,&delivered,false),
+            plugin("B",&[],&[],&log,&delivered,false),
+            plugin("C",&[],&["A"],&log,&delivered,false),
+        ]);
+        assert!(r.set_enabled(0,true).unwrap_err().contains("B"));
+        r.set_enabled(1,true).unwrap();
+        r.set_enabled(0,true).unwrap();
+        assert!(r.set_enabled(2,true).is_err());
+        assert!(r.set_enabled(1,false).is_err());
+        r.shutdown();
+        assert_eq!(*log.lock().unwrap(),[("B","start"),("A","start"),("A","stop"),("B","stop")]);
+    }
+    #[test]
+    fn events_require_current_authorized_store_and_respect_enablement() {
+        let log = Log::default();
+        let delivered = Delivered::default();
+        let mut r = Rencord::load_with(None, vec![plugin("A",&[],&[],&log,&delivered,false)]);
+        let view = View { user:Id(1),channel:Some(Id(5)) };
+        r.set_me(Some(Id(1)));
+        r.dispatch_selection(&view); // no listeners
+        r.set_enabled(0,true).unwrap();
+        let other = View { user:Id(2),channel:Some(Id(6)) };
+        r.dispatch_selection(&other);
+        r.dispatch(Event::MessageCreated { channel:Id(5),message:Id(10) },Some(&view));
+        r.dispatch(Event::MessageCreated { channel:Id(5),message:Id(9) },None);
+        assert!(delivered.lock().unwrap().is_empty());
+        let next = View { user:Id(1),channel:Some(Id(6)) };
+        r.dispatch_selection(&next);
+        r.dispatch_selection(&next); // duplicate
+        r.dispatch(Event::MessageCreated { channel:Id(6),message:Id(9) },Some(&next));
+        let events = delivered.lock().unwrap();
+        assert_eq!(events.len(),2);
+        assert!(events[0].1 < events[1].1);
+        assert_eq!(events[0].0,r.account_generation());
+        assert_eq!(events[0].2,Event::SelectionChanged { guild:None,channel:Some(Id(6)) });
+        drop(events);
+        r.set_enabled(0,false).unwrap();
+        r.dispatch_selection(&view);
+        assert_eq!(delivered.lock().unwrap().len(),2);
+    }
+    #[test]
+    fn failed_dependency_event_stops_dependents_before_next_delivery() {
+        let log = Log::default();
+        let delivered = Delivered::default();
+        let mut r = Rencord::load_with(None,vec![
+            plugin("B",&[],&[],&log,&delivered,true),
+            plugin("A",&["B"],&[],&log,&delivered,false),
+        ]);
+        r.set_me(Some(Id(1)));
+        r.set_enabled(0,true).unwrap();
+        r.set_enabled(1,true).unwrap();
+        r.dispatch_selection(&View { user:Id(1),channel:Some(Id(4)) });
+        assert!(r.enabled("A").is_none());
+        assert!(r.enabled("B").is_none());
+        assert!(delivered.lock().unwrap().is_empty());
+    }
+    #[test]
+    fn real_header_provider_uses_same_manager_contract() {
+        let mut r = Rencord::load(None);
+        let idx = r.by_id["ShowMeYourName"];
+        assert_eq!(r.message_header_names("Nick","user"),("Nick".into(),None));
+        r.set_enabled(idx,true).unwrap();
+        assert_eq!(r.message_header_names("Nick","user"),("user".into(),Some("Nick".into())));
+        r.set_setting(idx,"mode",SettingValue::Text("user".into())).unwrap();
+        assert_eq!(r.message_header_names("Nick","user"),("user".into(),None));
+        r.set_enabled(idx,false).unwrap();
+        assert_eq!(r.message_header_names("Nick","user"),("Nick".into(),None));
     }
 }

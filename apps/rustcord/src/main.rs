@@ -37,6 +37,7 @@ mod linux;
 mod markdown;
 mod media_copy;
 mod store;
+mod plugin_host;
 mod style;
 mod system_fonts;
 mod ui;

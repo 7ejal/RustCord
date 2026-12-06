@@ -2486,10 +2486,7 @@ impl RustCord {
     /// (Vencord's) the other name in brackets after it.
     fn header_names(&self, m: &Message) -> (String, Option<String>) {
         let name = self.author_name(m);
-        match self.rencord.enabled(rencord::plugins::ui_plugins::SHOW_ME_YOUR_NAME_ID) {
-            Some(p) => rencord::plugins::ui_plugins::shown_names(&p.settings.text("mode"), &name, &m.author.username),
-            None => (name, None),
-        }
+        self.rencord.message_header_names(&name, &m.author.username)
     }
 
     /// Server nickname in a server, friend nickname in a DM, else display name.

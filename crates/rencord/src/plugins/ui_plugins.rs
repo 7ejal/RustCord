@@ -27,6 +27,10 @@ impl Plugin for ReadAllNotificationsButton {
 pub struct ShowMeYourName;
 
 impl Plugin for ShowMeYourName {
+    fn message_header_names(&self, cx: &crate::Cx, nick: &str, username: &str) -> Option<(String, Option<String>)> {
+        Some(shown_names(&cx.settings.text("mode"), nick, username))
+    }
+
     fn meta(&self) -> PluginMeta {
         meta(SHOW_ME_YOUR_NAME_ID, "Shows people's usernames in chat beside (or instead of) their nicknames.")
     }

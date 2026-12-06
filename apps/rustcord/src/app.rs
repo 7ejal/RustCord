@@ -11,6 +11,7 @@ use discord::model::{
 use eframe::egui::{self, Pos2};
 use rencord::theme::Translation;
 use rencord::{DeleteAction, Rencord};
+use rencord::events::{Event as PluginEvent, StoreView};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -1935,6 +1936,7 @@ impl RustCord {
                 let Ok(mut msg) = Message::deserialize(&d) else { return };
                 self.rencord.message_create(&mut msg);
                 let channel = msg.channel_id;
+                let message = msg.id;
                 let author = msg.author.id;
                 // A ping as Discord counts it (Suppress @everyone / roles honoured);
                 // whether it alerts follows your notification settings.
@@ -1959,6 +1961,7 @@ impl RustCord {
                 if let Some((guild, who, text)) = alert {
                     self.message_alert(guild, channel, author, &who, &text);
                 }
+                self.emit_plugin_event(PluginEvent::MessageCreated { channel, message });
             }
             // Your settings changed (here or in another Discord app).
             "USER_SETTINGS_PROTO_UPDATE" => {
@@ -2055,6 +2058,7 @@ impl RustCord {
                 self.rencord.message_update(&old, &mut new);
                 if let Some(slot) = self.store.message_mut(channel, id) {
                     *slot = new;
+                    self.emit_plugin_event(PluginEvent::MessageUpdated { channel, message: id });
                 }
             }
             "MESSAGE_DELETE" => {
@@ -2072,7 +2076,14 @@ impl RustCord {
         }
     }
 
+    fn emit_plugin_event(&mut self, event: PluginEvent) {
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        self.rencord.dispatch(event, Some(&view));
+    }
+
     fn delete_message_locally(&mut self, channel: Id, id: Id) {
+        let was_authorized = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)
+            .message(channel, id).is_some();
         let action = match self.store.message_mut(channel, id) {
             Some(msg) => self.rencord.message_delete(msg),
             None => return,
@@ -2082,6 +2093,9 @@ impl RustCord {
         }
         if self.editing.as_ref().is_some_and(|e| e.msg == id) {
             self.editing = None;
+        }
+        if was_authorized {
+            self.emit_plugin_event(PluginEvent::MessageDeleted { channel, message: id });
         }
     }
 
@@ -2187,6 +2201,8 @@ impl RustCord {
             self.pins = None;
             self.subscribe_members(c);
         }
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        self.rencord.dispatch_selection(&view);
     }
 
     /// Remove a deleted or left channel from local state and navigate away if

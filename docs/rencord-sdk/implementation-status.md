@@ -103,3 +103,17 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   revoked for the current session and reports the persistence failure.
 - Deterministic scheduler and lifecycle tests passed: Rencord 89/89 and
   Discord 57/57. No full native application or CI validation yet.
+
+## Native demo isolation preparation
+- Centralized application directory selection; --demo uses RustCord-Demo for
+  config, cache, logs, media, fonts and voice settings. Separate egui app ID
+  and persistence name. Demo credential-store access, logout-all, updater,
+  tray and replacement of running instances are disabled.
+- A profile path separation test is present in the app suite, not yet executed.
+  Existing native login/media web views are untouched; no plugin web runtime
+  introduced. Demo is not a network sandbox. Do not launch until the native
+  build and test environment have been reviewed.
+- Rencord 89/89, Discord 57/57, headless actual Store adapter 2/2.
+  The latter shims unrelated application presentation helpers. Full app build
+  remains blocked locally by missing GTK/WebKitGTK/ALSA dependencies; native
+  Windows test, benchmark and CI gates remain pending.

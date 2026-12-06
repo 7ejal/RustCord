@@ -588,7 +588,7 @@ impl RustCord {
         style::use_system_scroll_speed(&cc.egui_ctx);
         crate::spellcheck::install(&cc.egui_ctx);
 
-        let config_dir = directories::ProjectDirs::from("dev", "RustCord", "RustCord")
+        let config_dir = crate::accounts::project_dirs()
             .map(|d| d.config_dir().to_path_buf());
         let rencord = Rencord::load(config_dir.as_ref().map(|d| d.join("rencord.json")));
         let frequent = crate::features::load_frequent(config_dir.as_deref());
@@ -604,7 +604,7 @@ impl RustCord {
         let (self_mute, self_deaf) = (prefs.self_mute, prefs.self_deaf);
         let Launch { accounts, session } = launch;
         let nav = crate::features::load_nav(crate::features::nav_file(session.as_ref().map(|(id, _)| *id)).as_deref());
-        let tray = crate::tray::start(cc.egui_ctx.clone());
+        let tray = if demo { None } else { crate::tray::start(cc.egui_ctx.clone()) };
         let tray_usable = tray.is_some();
         let window_file = crate::window_place::file(demo);
         let window_place = crate::window_place::load(window_file.as_deref());
@@ -821,7 +821,7 @@ impl RustCord {
             laid_out_at: None,
             window_file,
             window_place,
-            updater: crate::updater::Updater::start(&cc.egui_ctx),
+            updater: if demo { None } else { crate::updater::Updater::start(&cc.egui_ctx) },
             update_confirm: false,
             corners_rounded: false,
             native_frame,
@@ -1162,7 +1162,7 @@ impl RustCord {
                     for ended in self.logout_everywhere() {
                         let _ = ended.recv_timeout(deadline.saturating_duration_since(Instant::now()));
                     }
-                    if let Some(d) = directories::ProjectDirs::from("dev", "RustCord", "RustCord") {
+                    if let Some(d) = crate::accounts::project_dirs() {
                         if let Ok(entries) = std::fs::read_dir(d.config_dir()) {
                             for e in entries.flatten() {
                                 let p = e.path();

@@ -45,8 +45,21 @@ pub struct Saved {
     pub active: Option<Id>,
 }
 
+/// The demo has its own config/cache directory and no OS credential access.
+pub fn demo_mode() -> bool {
+    std::env::args_os().any(|a| a == "--demo")
+}
+
+fn profile_name(demo: bool) -> &'static str {
+    if demo { "RustCord-Demo" } else { "RustCord" }
+}
+
+pub fn project_dirs() -> Option<directories::ProjectDirs> {
+    directories::ProjectDirs::from("dev", "RustCord", profile_name(demo_mode()))
+}
+
 pub fn config_dir() -> Option<PathBuf> {
-    directories::ProjectDirs::from("dev", "RustCord", "RustCord").map(|d| d.config_dir().to_path_buf())
+    crate::accounts::project_dirs().map(|d| d.config_dir().to_path_buf())
 }
 
 /// The account's own config folder (its place in the app, its last status).
@@ -59,6 +72,7 @@ pub fn config_folder(id: Id) -> Option<PathBuf> {
 /// working, then forget it here. Gives each 10 seconds; offline, the logins
 /// are still deleted from this PC.
 pub fn log_out_all() {
+    if demo_mode() { return; }
     let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
     let mut saved = Saved::load();
     for (id, token) in saved.all_logins() {
@@ -76,6 +90,7 @@ pub fn log_out_all() {
 }
 
 fn entry(name: &str) -> Option<keyring::Entry> {
+    if demo_mode() { return None; }
     keyring::Entry::new(SERVICE, name).ok()
 }
 
@@ -245,5 +260,20 @@ mod tests {
         assert_eq!(token_user(&format!("{first}.Gx1y2z.signature")), Some(Id(123456789012345678)));
         assert_eq!(token_user("not-a-token"), None);
         assert_eq!(token_user(""), None);
+    }
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+    #[test]
+    fn demo_and_real_application_paths_are_distinct() {
+        let real = directories::ProjectDirs::from("dev", "RustCord", profile_name(false));
+        let demo = directories::ProjectDirs::from("dev", "RustCord", profile_name(true));
+        if let (Some(real), Some(demo)) = (real, demo) {
+            assert_ne!(real.config_dir(), demo.config_dir());
+            assert_ne!(real.cache_dir(), demo.cache_dir());
+            assert_ne!(real.data_dir(), demo.data_dir());
+        }
     }
 }

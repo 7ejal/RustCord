@@ -70,6 +70,7 @@ fn app_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
+    let demo = accounts::demo_mode();
     // Before anything (the log, the saved accounts) is written there.
     cache::make_folders_private();
     #[cfg(target_os = "linux")]
@@ -77,16 +78,15 @@ fn main() -> eframe::Result<()> {
     // The uninstaller's "delete my saved login": end every saved session at
     // Discord and forget it, with no window.
     if std::env::args().any(|a| a == "--logout-all") {
-        accounts::log_out_all();
+        if !demo { accounts::log_out_all(); }
         return Ok(());
     }
     diagnostics::tune_allocator();
     diagnostics::init();
     #[cfg(target_os = "linux")]
     linux::init();
-    diagnostics::close_other_instances();
+    if !demo { diagnostics::close_other_instances(); }
     diagnostics::idle::start();
-    let demo = std::env::args().any(|a| a == "--demo");
     // The network thread and the saved login's session start now, while the
     // window, its GPU context and the fonts are being set up.
     let backend = backend::Backend::spawn(demo);
@@ -95,7 +95,7 @@ fn main() -> eframe::Result<()> {
     let viewport = egui::ViewportBuilder::default()
         .with_title(if demo { "RustCord (demo)" } else { "RustCord" })
         // Linux: matches rustcord.desktop, so the dock shows RustCord's icon.
-        .with_app_id("rustcord")
+        .with_app_id(if demo { "rustcord-demo" } else { "rustcord" })
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([940.0, 560.0])
         .with_icon(app_icon());
@@ -109,7 +109,7 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions { viewport, ..Default::default() };
 
     let result = eframe::run_native(
-        "RustCord",
+        if demo { "RustCord-Demo" } else { "RustCord" },
         options,
         Box::new(move |cc| {
             #[cfg(target_os = "linux")]
@@ -123,7 +123,7 @@ fn main() -> eframe::Result<()> {
         }),
     );
     // No icon left behind in the notification area.
-    tray::remove();
+    if !demo { tray::remove(); }
     match &result {
         Ok(()) => log::info!("RustCord exited normally (window closed)"),
         Err(e) => log::error!("RustCord exited with an error: {e}"),

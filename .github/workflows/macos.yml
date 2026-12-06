@@ -7,7 +7,7 @@ name: macOS build
 
 on:
   push:
-    branches: [main, macos, prototype/integrated-vencord]
+    branches: [main, macos, prototype/rencord-native-js]
   pull_request:
   release:
     types: [published]
@@ -50,6 +50,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+
+      - name: Native JavaScript runtime tests
+        run: cargo test --locked -p rencord-js --lib
 
       - name: Build
         # The badge registry's address comes from a repository secret, like

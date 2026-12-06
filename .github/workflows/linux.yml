@@ -5,7 +5,7 @@ name: Linux build
 
 on:
   push:
-    branches: [main, linux, prototype/integrated-vencord]
+    branches: [main, linux, prototype/rencord-native-js]
   pull_request:
   release:
     types: [published]
@@ -35,6 +35,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
+
+      - name: Native JavaScript runtime tests
+        run: cargo test --locked -p rencord-js --lib
 
       - name: Build
         # The badge registry's address comes from a repository secret, like

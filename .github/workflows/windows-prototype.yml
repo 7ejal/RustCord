@@ -2,7 +2,7 @@ name: Windows prototype
 on:
   workflow_dispatch:
   push:
-    branches: [main, prototype/integrated-vencord]
+    branches: [main, prototype/rencord-native-js]
   pull_request:
 permissions:
   contents: read
@@ -17,6 +17,9 @@ jobs:
         run: rustup show
       - name: Bootstrap fixture tests
         run: node prototype/test-vencord-bootstrap.cjs
+      - name: Native JavaScript runtime tests
+        run: cargo test --locked -p rencord-js --lib
+
       - name: Native build
         run: cargo build --locked --release -p rustcord
       - name: Engine tests
@@ -24,9 +27,9 @@ jobs:
       - name: Package portable prototype
         run: |
           New-Item -ItemType Directory -Force dist
-          Copy-Item target/release/rustcord.exe,LICENSE,THIRD_PARTY_NOTICES.md,VENCORD-INTEGRATION.md,prototype/fetch-vencord-assets.py dist/
+          Copy-Item target/release/rustcord.exe,LICENSE,THIRD_PARTY_NOTICES.md,VENCORD-INTEGRATION.md,RENCORD-JS.md,prototype/fetch-vencord-assets.py dist/
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: rustcord-windows-integrated-prototype-x64
+          name: rustcord-native-js-windows-x64
           path: dist/

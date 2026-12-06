@@ -528,3 +528,7 @@ artwork and fonts belong to Discord Inc. and its licensors and aren't covered by
 ### Experimental integrated Vencord web mode
 
 See [VENCORD-INTEGRATION.md](VENCORD-INTEGRATION.md) for setup, compatibility limits and testing status. The native Rencord experience remains the default.
+
+### Experimental native JavaScript plugins
+
+See [RENCORD-JS.md](RENCORD-JS.md) for the supported Rencord JavaScript adapter and its limits.

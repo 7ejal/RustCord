@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+rencord-js = { path = "../rencord-js" }
 chrono = "0.4"
 discord = { path = "../discord" }
 log = "0.4"

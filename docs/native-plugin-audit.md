@@ -1,0 +1,54 @@
+# Native plugin parity audit
+
+Baseline: RustCord d2d76cfbbe09d3410337e2a23d8c483b536866a1; Vencord metadata asset 838534036 (SHA256 recorded in the ledger); source candidate cc016948815d3eec824860949d1a53d7d428a807 (last main commit before upload, all paths resolved; exact release-build identity not independently verified).
+
+The machine-readable ledger [native-plugin-ledger.json](native-plugin-ledger.json) records every catalog entry, source path and hash, imports and imported symbols, static settings, dependencies, plugin declaration properties, Flux subscriptions, context-menu IDs, patch and command declarations, JSX and host-API indicators, and actual native registry/settings exported by Rust code. It is a **static audit**, not a feature-parity certification. Dynamic settings, shared external helpers and actual behavior require manual tracing. No upstream source code is redistributed here.
+
+## Acceptance gate
+
+- Complete: upstream behavioral cases and native integration, persistence, lifecycle and platform UI evidence all pass.
+- Partial/unverified: a registered native implementation exists but lacks complete parity evidence.
+- Unsupported: no registered native implementation.
+- Core/browser-only and permission-sensitive features need a documented native equivalent or justified exception; no unauthorized access or paid-feature bypass is an acceptable implementation.
+- Current verified complete count: **0/174**. Partial/unverified: **24**. Unsupported: **150**.
+
+## Baseline architectural findings
+
+- 135 upstream entries declare Discord Webpack patches. A native egui client has no matching React/Webpack module graph. Patches require explicit native hook replacements and parity tests, not a generic text substitution.
+- Current JavaScript sessions expose only an allowlist of local APIs; no general dependency loader, TSX renderer, external async I/O, timer scheduler, complete Flux or Discord store layer. Persistent state is per session, not arbitrary disk storage.
+- The previous optional WebView path is not a native port. Disable that shortcut in the native distribution; login/captcha views are separate existing authentication functions.
+- The catalog's older labels treated registered implementations as native ports without evidence of full parity. Distinguish implemented from verified.
+- Existing plugin settings use a single global config and direct writes; interruption may truncate it. Account changes discard module runtimes but settings remain global. Do not silently expose tokens, history or arbitrary host APIs.
+- Demo mode used the same application directories as the real client. Isolate it before running UI tests on a PC with an active client.
+- Full GPL/PolyForm redistribution compatibility cannot be established from the user's reported maintainer permission alone. No upstream source/bundle may be shipped as part of this native implementation without documented permission and compatible licensing.
+
+## Existing port revalidation: settings inventory
+
+Matching setting names are only a diagnostic, not proof of equivalent behavior; native settings can use different names or represent only part of an upstream option. All 24 remain partial/unverified until behavioral evidence is recorded.
+
+| Plugin | Upstream static settings | Native settings | Missing identical keys |
+|---|---:|---:|---|
+| AlwaysTrust | 2 | 0 | domain, file |
+| AnonymiseFileNames | 4 | 3 | anonymiseByDefault |
+| CallTimer | 2 | 1 | showInHoverCard |
+| CharacterCounter | 1 | 1 | — |
+| ClearURLs | 0 | 2 | — |
+| CopyUserURLs | 0 | 0 | — |
+| GameActivityToggle | 2 | 0 | location, oldIcon |
+| MemberCount | 3 | 2 | voiceActivity |
+| MessageLogger | 11 | 9 | collapseDeleted, logDeletedAttachments |
+| NoBlockedMessages | 2 | 1 | applyToIgnoredUsers, ignoreMessages |
+| NoReplyMention | 4 | 1 | inverseShiftReply, roleList, shouldPingListed, userList |
+| NoTypingAnimation | 0 | 0 | — |
+| PlatformIndicators | 1 | 3 | — |
+| ReadAllNotificationsButton | 0 | 0 | — |
+| ReplyTimestamp | 0 | 0 | — |
+| ReverseImageSearch | 0 | 1 | — |
+| SendTimestamps | 1 | 1 | — |
+| ShowMeYourName | 4 | 1 | displayNames, friendNicknames, inReplies |
+| SilentMessageToggle | 2 | 0 | autoDisable, persistState |
+| SilentTyping | 4 | 1 | contextMenu, isEnabled, showIcon, showTypingIn |
+| TextReplace | 3 | 2 | regexRules, replace, stringRules |
+| Translate | 10 | 1 | autoTranslate, deeplApiKey, kagiSession, manageTranslateSettings, receivedInput, receivedOutput, sentInput, sentOutput, service, showAutoTranslateTooltip |
+| TypingIndicator | 5 | 2 | includeBlockedUsers, includeIgnoredUsers, indicatorMode |
+| Unindent | 0 | 0 | — |

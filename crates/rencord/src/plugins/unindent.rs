@@ -8,6 +8,8 @@ use discord::model::{Id, OutgoingMessage};
 pub struct Unindent;
 
 impl Plugin for Unindent {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND.union(crate::hooks::HookMask::EDIT) }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "Unindent",

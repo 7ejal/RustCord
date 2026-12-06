@@ -2,6 +2,7 @@
 //! the client does the work (it looks each up by its `*_ID`); the plugin
 //! carries the switch, the settings and the small rules below.
 
+use crate::services::{UiRequest, UiContribution};
 use crate::{Plugin, PluginMeta, SettingDef};
 
 pub const READ_ALL_ID: &str = "ReadAllNotificationsButton";
@@ -18,6 +19,12 @@ fn meta(id: &'static str, description: &'static str) -> PluginMeta {
 pub struct ReadAllNotificationsButton;
 
 impl Plugin for ReadAllNotificationsButton {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+
+    fn ui_policy(&self, _cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
+        matches!(request, UiRequest::RailReadAll).then_some(UiContribution::Show)
+    }
+
     fn meta(&self) -> PluginMeta {
         meta(READ_ALL_ID, "Adds a \"Read All\" button under Home in the server list: it marks every server as read at once.")
     }
@@ -27,6 +34,8 @@ impl Plugin for ReadAllNotificationsButton {
 pub struct ShowMeYourName;
 
 impl Plugin for ShowMeYourName {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::HEADER }
+
     fn message_header_names(&self, cx: &crate::Cx, nick: &str, username: &str) -> Option<(String, Option<String>)> {
         Some(shown_names(&cx.settings.text("mode"), nick, username))
     }
@@ -64,6 +73,15 @@ pub fn shown_names(mode: &str, nick: &str, username: &str) -> (String, Option<St
 pub struct TypingIndicator;
 
 impl Plugin for TypingIndicator {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+
+    fn ui_policy(&self, cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
+        if let UiRequest::TypingDots { muted, selected } = request {
+            ((!muted || cx.settings.bool("includeMutedChannels")) &&
+                (!selected || cx.settings.bool("includeCurrentChannel"))).then_some(UiContribution::Show)
+        } else { None }
+    }
+
     fn meta(&self) -> PluginMeta {
         meta(TYPING_INDICATOR_ID, "Shows typing dots beside a channel in the channel list while someone is typing in it.")
     }
@@ -81,6 +99,14 @@ impl Plugin for TypingIndicator {
 pub struct CallTimer;
 
 impl Plugin for CallTimer {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+
+    fn ui_policy(&self, cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
+        if let UiRequest::VoiceDuration { seconds } = request {
+            Some(UiContribution::Text(call_time(seconds,cx.settings.text("format")=="human")))
+        } else { None }
+    }
+
     fn meta(&self) -> PluginMeta {
         meta(CALL_TIMER_ID, "Shows how long you've been in the call, under the channel in the Voice Connected panel.")
     }

@@ -83,6 +83,8 @@ fn replace_timestamps(content: &str, now: DateTime<Local>) -> String {
 }
 
 impl Plugin for SendTimestamps {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "SendTimestamps",

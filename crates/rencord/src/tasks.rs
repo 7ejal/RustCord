@@ -93,9 +93,8 @@ impl TaskPool {
         std::thread::Builder::new()
             .name("rencord-tasks".into())
             .spawn(move || {
-                // Retire an unused worker. Submission handles the disconnected
-                // sender race by constructing a new worker on demand.
-                while let Ok(work) = rx.recv_timeout(Duration::from_secs(2)) {
+                // The lazy worker sleeps until a request arrives or its owner drops.
+                while let Ok(work) = rx.recv() {
                     let result = if work.cancel.cancelled() {
                         Err(TaskError::Cancelled)
                     } else if Instant::now() >= work.deadline {

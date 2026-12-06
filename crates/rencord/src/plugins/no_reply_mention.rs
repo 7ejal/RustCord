@@ -7,6 +7,8 @@ use discord::model::Id;
 pub struct NoReplyMention;
 
 impl Plugin for NoReplyMention {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::REPLY }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "NoReplyMention",

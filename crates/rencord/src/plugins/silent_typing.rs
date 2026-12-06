@@ -7,6 +7,8 @@ use discord::model::Id;
 pub struct SilentTyping;
 
 impl Plugin for SilentTyping {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::TYPING }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "SilentTyping",

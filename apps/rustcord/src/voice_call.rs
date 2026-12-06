@@ -1121,9 +1121,12 @@ impl RustCord {
 
     /// When Rencord's CallTimer counts from: the call's connection, while
     /// it's up and the plugin is on (the panel is a line taller then).
-    pub fn call_timer_since(&self) -> Option<Instant> {
-        self.rencord.enabled(rencord::plugins::ui_plugins::CALL_TIMER_ID)?;
-        self.voice.as_ref().filter(|v| v.connected)?.connected_at
+    pub fn call_duration_label(&self) -> Option<String> {
+        let at = self.voice.as_ref().filter(|v| v.connected)?.connected_at?;
+        match self.rencord.ui_policy(rencord::services::UiRequest::VoiceDuration { seconds: at.elapsed().as_secs() }) {
+            Some(rencord::services::UiContribution::Text(text)) => Some(text),
+            _ => None,
+        }
     }
 
     /// Discord's "Voice Connected" box: status (hover for the ping, click for
@@ -1163,9 +1166,7 @@ impl RustCord {
         ui.painter().text(pos2(status.left() + 24.0, status.center().y), Align2::LEFT_CENTER, label, bold, color);
         // Rencord's CallTimer (Vencord's): how long you've been in the call,
         // on a line of its own under the channel.
-        let call_time = self.call_timer_since().zip(self.rencord.enabled(rencord::plugins::ui_plugins::CALL_TIMER_ID)).map(|(at, p)| {
-            rencord::plugins::ui_plugins::call_time(at.elapsed().as_secs(), p.settings.text("format") == "human")
-        });
+        let call_time = self.call_duration_label();
         let tip = match ping {
             Some(ms) => format!("{ms} ms"),
             None => "Measuring ping…".into(),

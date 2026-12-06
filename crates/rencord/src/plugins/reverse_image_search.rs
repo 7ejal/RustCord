@@ -17,6 +17,8 @@ const ENGINES: &[(&str, &str, &str)] = &[
 ];
 
 impl Plugin for ReverseImageSearch {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::MESSAGE_MENU.union(crate::hooks::HookMask::MESSAGE_ACTION) }
+
     fn capabilities(&self) -> &'static [crate::services::Capability] { &[crate::services::Capability::ExternalBrowser] }
 
     fn meta(&self) -> PluginMeta {

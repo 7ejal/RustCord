@@ -12,6 +12,8 @@ pub struct SilentMessageToggle;
 const SUPPRESS_NOTIFICATIONS: u64 = 1 << 12;
 
 impl Plugin for SilentMessageToggle {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "SilentMessageToggle",

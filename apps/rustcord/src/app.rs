@@ -3361,6 +3361,7 @@ impl RustCord {
     }
 
     pub fn run_plugin_action(&mut self, channel: Id, msg: Id, plugin: usize, action: &str) {
+        if crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).channel(channel).is_none() { return; }
         let outcome = match self.store.message_mut(channel, msg) {
             Some(m) => self.rencord.run_message_action(plugin, action, m),
             None => return,

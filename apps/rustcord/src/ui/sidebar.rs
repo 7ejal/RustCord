@@ -5,6 +5,7 @@ use crate::app::{ConnState, RailDrag, RustCord};
 use crate::store::{ChannelRow, Store};
 use crate::style::{bold, icon, icon_font, overlay, Theme};
 use discord::model::{channel_kind, Id};
+use rencord::services::{UiRequest, UiContribution, CountSurface, PlatformSurface};
 use eframe::egui::{
     self, pos2, scroll_area::ScrollBarVisibility, vec2, Align2, CentralPanel, Color32, FontId, Frame, Label, Margin,
     Rect, Response, ScrollArea, Sense, Stroke, TopBottomPanel, Ui,
@@ -17,8 +18,7 @@ impl RustCord {
     /// Vencord's, people you've blocked don't count.
     fn typing_indicator(&self, channel: Id, selected: bool, muted: bool) -> Option<(String, std::time::Duration)> {
         const TYPING_FOR: std::time::Duration = std::time::Duration::from_secs(10);
-        let plugin = self.rencord.enabled(rencord::plugins::ui_plugins::TYPING_INDICATOR_ID)?;
-        if (muted && !plugin.settings.bool("includeMutedChannels")) || (selected && !plugin.settings.bool("includeCurrentChannel")) {
+        if !self.rencord.show_ui(UiRequest::TypingDots { muted, selected }) {
             return None;
         }
         let me = self.store.me_id();
@@ -697,7 +697,7 @@ impl RustCord {
                         clicked = Some(Some(crate::app::FAVORITES));
                     }
                 }
-                if self.rencord.enabled(rencord::plugins::ui_plugins::READ_ALL_ID).is_some() {
+                if self.rencord.show_ui(UiRequest::RailReadAll) {
                     // Rencord's ReadAllNotificationsButton (Vencord's): "Read All"
                     // under Home, in the separator's place, always there like Vencord's.
                     let (rect, resp) = ui.allocate_exact_size(vec2(72.0, 22.0), Sense::click());
@@ -720,10 +720,7 @@ impl RustCord {
                 // Where the next row goes. A row out of view isn't drawn (see
                 // `rail_row_shown`), so its picture, name, unread dot and voice
                 // mark aren't looked up; its mentions are, for the "NEW" pill.
-                let tip_counts = self
-                    .rencord
-                    .enabled("MemberCount")
-                    .is_some_and(|e| e.settings.bool("toolTip"));
+                let tip_counts = self.rencord.show_ui(UiRequest::MemberCount(CountSurface::GuildTooltip));
                 let next_row = |ui: &Ui| rail_row_shown(ui, Rect::from_min_size(ui.cursor().min, vec2(72.0, 48.0)));
                 for (folder_id, name, color, ids) in &rows {
                     // Like Discord: any saved folder (even with one server) is a folder;
@@ -1581,7 +1578,7 @@ impl RustCord {
                         .map(|c| (self.store.voice.get(id).map_or(0, Vec::len), c.user_limit));
                     let typing = if channel_kind::is_voice(*kind) { None } else { self.typing_indicator(*id, selected, muted) };
                     // Rencord's BetterNsfwTag: a badge after an age-restricted channel's name.
-                    let nsfw_tag = ch.is_some_and(|c| c.nsfw) && self.rencord.enabled("BetterNsfwTag").is_some();
+                    let nsfw_tag = self.rencord.show_ui(UiRequest::AgeRestrictedBadge { nsfw: ch.is_some_and(|c| c.nsfw) });
                     let ex = RowExtras {
                         private: ch.is_some_and(|c| self.store.is_private(c)),
                         can_invite,
@@ -1901,9 +1898,9 @@ impl RustCord {
             };
             if let Some(u) = recipient {
                 let mut right_edge = name_rect.right();
-                if let Some(e) = self.rencord.enabled("PlatformIndicators").filter(|e| e.settings.bool("list")) {
+                if let Some(UiContribution::PlatformIcons { colored }) = self.rencord.ui_policy(UiRequest::PlatformIndicators(PlatformSurface::UserList)) {
                     if let Some(p) = self.store.presences.get(&u.id) {
-                        let w = super::paint_platform_indicators(ui, &painter, right_edge + 5.0, name_y, &p.client_status, e.settings.bool("colorMobileIndicator"), t.text_muted, &resp);
+                        let w = super::paint_platform_indicators(ui, &painter, right_edge + 5.0, name_y, &p.client_status, colored, t.text_muted, &resp);
                         if w > 0.0 {
                             right_edge += 5.0 + w;
                         }
@@ -2153,7 +2150,7 @@ impl RustCord {
         let (mut toggle_mute, mut toggle_deaf) = (false, false);
         let mut menu_toggle: Option<(super::voice_menu::VoiceMenuKind, Rect)> = None;
         let status_emoji = self.my_status_emoji().filter(|_| self.conn == ConnState::Online);
-        let show_game_toggle = self.rencord.enabled("GameActivityToggle").is_some();
+        let show_game_toggle = self.rencord.show_ui(UiRequest::ActivitySharingToggle);
         let mut toggle_game = false;
         let cy = row.center().y;
         // Discord's geometry: 12 px in from the border on both sides; the

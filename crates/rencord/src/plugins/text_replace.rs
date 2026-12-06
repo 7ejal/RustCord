@@ -43,6 +43,8 @@ fn apply_rules(text: &str, rules: &[Rule]) -> Option<String> {
 }
 
 impl Plugin for TextReplace {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND.union(crate::hooks::HookMask::EDIT) }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "TextReplace",

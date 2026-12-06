@@ -10,6 +10,7 @@
 
 pub mod dependencies;
 pub mod events;
+pub mod hooks;
 pub mod plugins;
 pub mod settings;
 pub mod services;
@@ -21,9 +22,11 @@ pub use settings::{PluginSettings, SettingDef, SettingError, SettingKind, Settin
 use discord::model::{Id, Message, OutgoingMessage};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use services::{Capability, ComposerLabel, ComposerView, HostAction, UserCommand, UserTarget};
+use services::{Capability, ComposerLabel, ComposerView, HostAction, UserCommand, UserTarget, UiRequest, UiContribution};
 use dependencies::{DependencyError, Requirements};
 use events::{Event, EventContext, EventMask, StoreView};
+use hooks::HookMask;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::io::{self, Write};
@@ -83,6 +86,7 @@ pub trait Plugin: Send {
     }
 
     /// Required dependencies and incompatible built-ins, using stable IDs.
+    fn hook_mask(&self) -> HookMask { HookMask::ALL }
     fn requirements(&self) -> Requirements { Requirements::default() }
     /// Explicit subscription interests. Disabled plugins receive no events.
     fn event_mask(&self) -> EventMask { EventMask::NONE }
@@ -97,6 +101,7 @@ pub trait Plugin: Send {
     fn user_commands(&self) -> &'static [UserCommand] { &[] }
     fn run_user_command(&mut self, _cx: &Cx, _command: &str, _target: UserTarget) -> Option<HostAction> { None }
     fn composer_label(&self, _cx: &Cx, _view: ComposerView<'_>) -> Option<ComposerLabel> { None }
+    fn ui_policy(&self, _cx: &Cx, _request: UiRequest) -> Option<UiContribution> { None }
 
     fn start(&mut self, _cx: &Cx) {}
     fn stop(&mut self, _cx: &Cx) {}
@@ -161,6 +166,7 @@ pub struct Entry {
     generation: u64,
     pub stats: HookStats,
     pub last_service_error: Option<&'static str>,
+    read_fault: AtomicBool,
     /// Set if the plugin panicked; it is disabled until restart.
     pub crashed: Option<String>,
 }
@@ -215,10 +221,26 @@ pub struct Rencord {
 impl Entry {
     fn activate(&mut self, me: Option<Id>) -> Result<(), String> {
         self.generation = self.generation.wrapping_add(1);
+        self.read_fault.store(false, Ordering::Relaxed);
         self.enabled = true;
         self.crashed = None;
         self.guarded(me, (), |p, cx| p.start(cx));
         if self.enabled { Ok(()) } else { Err(self.crashed.clone().unwrap_or_else(|| "Plugin failed to start".into())) }
+    }
+
+    fn active(&self) -> bool {
+        self.enabled && !self.read_fault.load(Ordering::Relaxed)
+    }
+
+    fn read<R>(&self, me: Option<Id>, fallback: R, f: impl FnOnce(&dyn Plugin, &Cx) -> R) -> R {
+        let cx = Cx { me, settings: &self.settings };
+        match catch_unwind(AssertUnwindSafe(|| f(self.plugin.as_ref(), &cx))) {
+            Ok(value) => value,
+            Err(_) => {
+                self.read_fault.store(true, Ordering::Relaxed);
+                fallback
+            }
+        }
     }
 
     fn deactivate(&mut self, me: Option<Id>) -> Result<(), String> {
@@ -297,7 +319,7 @@ impl Rencord {
                 account_data.insert(meta.id.to_string(), saved.account_data);
             }
             by_id.insert(meta.id, entries.len());
-            entries.push(Entry { plugin, meta, enabled, settings, grants, generation: 0, stats: HookStats::default(), last_service_error: None, crashed: None });
+            entries.push(Entry { plugin, meta, enabled, settings, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error,
@@ -377,10 +399,13 @@ impl Rencord {
     }
 
     fn active_order(&self) -> Vec<usize> {
+        if self.entries.iter().all(|e| !e.active() || e.plugin.requirements().required.is_empty()) {
+            return self.entries.iter().enumerate().filter(|(_,e)| e.active()).map(|(i,_)| i).collect();
+        }
         let graph = self.graph();
         let roots = self.entries.iter().filter(|e| e.enabled).map(|e| e.meta.id);
         dependencies::order(&graph, roots)
-            .map(|v| v.into_iter().map(|id| self.by_id[id]).filter(|&i| self.entries[i].enabled).collect())
+            .map(|v| v.into_iter().map(|id| self.by_id[id]).filter(|&i| self.entries[i].active()).collect())
             .unwrap_or_else(|_| self.entries.iter().enumerate().filter(|(_,e)| e.enabled).map(|(i,_)| i).collect())
     }
 
@@ -410,6 +435,7 @@ impl Rencord {
     /// Reinitialize active plugins when identity changes; reconnects for the
     /// same user do not restart them. Old-account cleanup sees the old ID.
     pub fn set_me(&mut self, me: Option<Id>) {
+        self.drain_read_faults();
         if self.me == me { return; }
         self.tasks.cancel_invalid(|_| false);
         let old = self.me;
@@ -432,6 +458,8 @@ impl Rencord {
     pub fn account_generation(&self) -> u64 { self.account_generation }
 
     pub fn dispatch(&mut self, event: Event, store: Option<&dyn StoreView>) {
+        self.drain_read_faults();
+        if !self.entries.iter().any(|e| e.active() && e.plugin.event_mask().contains(event)) { return; }
         if !matches!(event, Event::AccountChanged { .. }) {
             let Some(view) = store else { return };
             if self.me.is_none() || view.current_user().map(|user| user.id) != self.me { return; }
@@ -460,8 +488,8 @@ impl Rencord {
         let sequence = self.event_sequence;
         let generation = self.account_generation;
         let me = self.me;
-        for i in 0..self.entries.len() {
-            if !self.entries[i].enabled || !self.entries[i].plugin.event_mask().contains(event) { continue; }
+        for i in self.active_order() {
+            if !self.entries[i].active() || !self.entries[i].plugin.event_mask().contains(event) { continue; }
             let writes = RefCell::new(Vec::new());
             let tasks = RefCell::new(Vec::new());
             let storage_allowed = me.is_some() && self.granted(i, Capability::AccountStorage);
@@ -493,6 +521,19 @@ impl Rencord {
         }
     }
 
+    fn drain_read_faults(&mut self) {
+        let mut changed = false;
+        for e in &mut self.entries {
+            if e.enabled && e.read_fault.swap(false, Ordering::Relaxed) {
+                e.stats.panics = e.stats.panics.saturating_add(1);
+                let _ = e.deactivate(self.me);
+                e.crashed = Some("Plugin panicked in a read-only UI hook".into());
+                changed = true;
+            }
+        }
+        if changed { self.reconcile_dependencies(); self.cancel_stale_tasks(); }
+    }
+
     fn cancel_stale_tasks(&mut self) {
         let entries = &self.entries;
         let account = self.account_generation;
@@ -513,6 +554,7 @@ impl Rencord {
     /// Called on the native UI thread. Work executes on the lazy shared
     /// worker; only valid bounded results are delivered here.
     pub fn poll_tasks(&mut self) -> bool {
+        self.drain_read_faults();
         if !self.tasks.has_pending() { return false; }
         self.cancel_stale_tasks();
         for (scope, result) in self.tasks.poll(Instant::now()) {
@@ -533,6 +575,7 @@ impl Rencord {
 
     /// Stop all active plugins in reverse dependency order.
     pub fn shutdown(&mut self) {
+        self.drain_read_faults();
         self.tasks.cancel_invalid(|_| false);
         for i in self.active_order().into_iter().rev() {
             let _ = self.entries[i].deactivate(self.me);
@@ -546,7 +589,7 @@ impl Rencord {
     /// The plugin with this id, if it's enabled (for features the client
     /// implements itself, like MessageSelect).
     pub fn enabled(&self, id: &str) -> Option<&Entry> {
-        self.entry(id).filter(|e| e.enabled)
+        self.entry(id).filter(|e| e.active())
     }
 
     pub fn entry(&self, id: &str) -> Option<&Entry> {
@@ -621,7 +664,7 @@ impl Rencord {
     /// The host must only pass a user from its visible native menu.
     pub fn user_commands(&self, target: UserTarget) -> Vec<(usize, u64, u64, UserCommand)> {
         if self.me.is_none() || target.user.0 == 0 { return Vec::new(); }
-        self.entries.iter().enumerate().filter(|(_, e)| e.enabled)
+        self.entries.iter().enumerate().filter(|(_, e)| e.active())
             .flat_map(|(i, e)| e.plugin.user_commands().iter().filter(move |c| self.granted(i, c.capability))
                 .take(16).cloned().map(move |c| (i, self.account_generation, e.generation, c)))
             .take(32).collect()
@@ -629,6 +672,7 @@ impl Rencord {
 
     pub fn run_user_command(&mut self, index: usize, account: u64, activation: u64,
         command: &str, target: UserTarget) -> Option<HostAction> {
+        self.drain_read_faults();
         if self.me.is_none() || self.account_generation != account || target.user.0 == 0 { return None; }
         let entry = self.entries.get(index)?;
         if !entry.enabled || entry.generation != activation { return None; }
@@ -640,11 +684,19 @@ impl Rencord {
         result.filter(|action| action.capability() == cap && action.validate() && self.granted(index, cap))
     }
 
+    pub fn ui_policy(&self, request: UiRequest) -> Option<UiContribution> {
+        self.entries.iter().filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::UI_POLICY))
+            .find_map(|e| e.read(self.me, None, |p,cx| p.ui_policy(cx,request)).filter(|value| request.accepts(value)))
+    }
+
+    pub fn show_ui(&self, request: UiRequest) -> bool {
+        matches!(self.ui_policy(request), Some(UiContribution::Show))
+    }
+
     pub fn composer_labels(&self, view: ComposerView<'_>) -> Vec<ComposerLabel> {
-        self.entries.iter().filter(|e| e.enabled).filter_map(|e| {
-            let cx = Cx { me: self.me, settings: &e.settings };
-            catch_unwind(AssertUnwindSafe(|| e.plugin.composer_label(&cx, view))).ok().flatten()
-        }).filter(|label| label.text.len() <= 256).take(8).collect()
+        self.entries.iter().filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::COMPOSER))
+            .filter_map(|e| e.read(self.me, None, |p,cx| p.composer_label(cx, view)))
+            .filter(|label| label.text.len() <= 256).take(8).collect()
     }
 
     /// Bounded account-specific SDK storage. No filesystem paths are exposed.
@@ -698,109 +750,143 @@ impl Rencord {
         Ok(())
     }
 
-    /// Run `f` for every enabled plugin, isolating panics: a crashing plugin
-    /// is disabled instead of taking the client down.
-    fn each(&mut self, mut f: impl FnMut(&mut dyn Plugin, &Cx) -> bool) -> bool {
-        let me = self.me;
-        for i in 0..self.entries.len() {
-            if !self.entries[i].enabled { continue; }
-            let result = self.entries[i].guarded(me, true, &mut f);
-            if !self.entries[i].enabled { self.reconcile_dependencies(); self.cancel_stale_tasks(); }
-            if !result { return false; }
+    fn interested(&mut self, mask: HookMask) -> Vec<usize> {
+        self.drain_read_faults();
+        if !self.entries.iter().any(|e| e.active() && e.plugin.hook_mask().contains(mask)) {
+            return Vec::new();
         }
+        self.active_order().into_iter().filter(|&i| self.entries[i].plugin.hook_mask().contains(mask)).collect()
+    }
+
+    fn invoke<R>(&mut self, i: usize, f: impl FnOnce(&mut dyn Plugin, &Cx) -> R) -> Option<R> {
+        if !self.entries[i].active() { return None; }
+        let result = self.entries[i].guarded(self.me, None, |p,cx| Some(f(p,cx)));
+        if !self.entries[i].active() {
+            self.reconcile_dependencies();
+            self.cancel_stale_tasks();
+        }
+        result
+    }
+
+    /// Mutations are staged per hook. A panic never commits a partial
+    /// change; cancellation never alters the input draft.
+    pub fn before_send(&mut self, msg: &mut OutgoingMessage) -> bool {
+        let hooks = self.interested(HookMask::SEND);
+        if hooks.is_empty() { return true; }
+        let mut working = msg.clone();
+        for i in hooks {
+            let mut attempt = working.clone();
+            match self.invoke(i, |p,cx| p.before_send(cx, &mut attempt)) {
+                Some(true) => working = attempt,
+                Some(false) => return false,
+                None => {}
+            }
+        }
+        *msg = working;
         true
     }
 
-    pub fn before_send(&mut self, msg: &mut OutgoingMessage) -> bool {
-        self.each(|p, cx| p.before_send(cx, msg))
-    }
-
     pub fn before_edit(&mut self, channel: Id, content: &mut String) -> bool {
-        self.each(|p, cx| p.before_edit(cx, channel, content))
+        let hooks = self.interested(HookMask::EDIT);
+        if hooks.is_empty() { return true; }
+        let mut working = content.clone();
+        for i in hooks {
+            let mut attempt = working.clone();
+            match self.invoke(i, |p,cx| p.before_edit(cx, channel, &mut attempt)) {
+                Some(true) => working = attempt,
+                Some(false) => return false,
+                None => {}
+            }
+        }
+        *content = working;
+        true
     }
 
     pub fn message_create(&mut self, msg: &mut Message) {
-        self.each(|p, cx| {
-            p.message_create(cx, msg);
-            true
-        });
+        for i in self.interested(HookMask::CREATE) {
+            let mut attempt = msg.clone();
+            if self.invoke(i, |p,cx| p.message_create(cx, &mut attempt)).is_some() { *msg = attempt; }
+        }
     }
 
     pub fn message_update(&mut self, old: &Message, new: &mut Message) {
-        self.each(|p, cx| {
-            p.message_update(cx, old, new);
-            true
-        });
+        for i in self.interested(HookMask::UPDATE) {
+            let mut attempt = new.clone();
+            if self.invoke(i, |p,cx| p.message_update(cx, old, &mut attempt)).is_some() { *new = attempt; }
+        }
     }
 
-    /// `Keep` if any plugin wants to keep the message.
     pub fn message_delete(&mut self, msg: &mut Message) -> DeleteAction {
         let mut action = DeleteAction::Remove;
-        self.each(|p, cx| {
-            if p.message_delete(cx, msg) == DeleteAction::Keep {
-                action = DeleteAction::Keep;
+        for i in self.interested(HookMask::DELETE) {
+            let mut attempt = msg.clone();
+            if let Some(result) = self.invoke(i, |p,cx| p.message_delete(cx, &mut attempt)) {
+                *msg = attempt;
+                if result == DeleteAction::Keep { action = DeleteAction::Keep; }
             }
-            true
-        });
+        }
         action
     }
 
     pub fn typing(&mut self, channel: Id) -> bool {
-        self.each(|p, cx| p.typing(cx, channel))
+        for i in self.interested(HookMask::TYPING) {
+            if self.invoke(i, |p,cx| p.typing(cx, channel)) == Some(false) { return false; }
+        }
+        true
     }
 
-    /// Whether a new reply to `author` starts with its ping on.
     pub fn reply_mention(&mut self, channel: Id, author: Id) -> bool {
-        self.each(|p, cx| p.reply_mention(cx, channel, author))
+        for i in self.interested(HookMask::REPLY) {
+            if self.invoke(i, |p,cx| p.reply_mention(cx, channel, author)) == Some(false) { return false; }
+        }
+        true
     }
 
     /// Reusable native header contribution; default rendering stays in the host.
     pub fn message_header_names(&self, nick: &str, username: &str) -> (String, Option<String>) {
-        for e in self.entries.iter().filter(|e| e.enabled) {
-            let cx = Cx { me: self.me, settings: &e.settings };
-            if let Some(value) = catch_unwind(AssertUnwindSafe(|| e.plugin.message_header_names(&cx, nick, username))).ok().flatten() {
+        for e in self.entries.iter().filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::HEADER)) {
+            if let Some(value) = e.read(self.me, None, |p,cx| p.message_header_names(cx, nick, username)) {
                 return value;
             }
         }
         (nick.to_owned(), None)
     }
 
-    /// (plugin index, action) pairs for a message's context menu.
-    pub fn message_actions(&self, msg: &Message) -> Vec<(usize, MessageAction)> {
-        let me = self.me;
-        self.entries
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.enabled)
-            .flat_map(|(i, e)| {
-                let cx = Cx { me, settings: &e.settings };
-                // (A menu is drawn from `&self`: a plugin that panics here
-                // just offers nothing, and is disabled by its next hook.)
-                catch_unwind(AssertUnwindSafe(|| e.plugin.message_actions(&cx, msg)))
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(move |a| (i, a))
-            })
-            .collect()
+    pub fn message_actions(&mut self, msg: &Message) -> Vec<(usize, MessageAction)> {
+        let mut actions = Vec::new();
+        for i in self.interested(HookMask::MESSAGE_MENU) {
+            if let Some(list) = self.invoke(i, |p,cx| p.message_actions(cx,msg)) {
+                let mut ids = BTreeSet::new();
+                for action in list.into_iter().filter(|a| !a.id.is_empty() && a.id.len() <= 64 && a.label.len() <= 256) {
+                    if actions.len() >= 32 { return actions; }
+                    if ids.insert(action.id) { actions.push((i,action)); }
+                }
+            }
+        }
+        actions
     }
 
     pub fn run_message_action(&mut self, index: usize, action: &str, msg: &mut Message) -> ActionOutcome {
-        let me = self.me;
-        let outcome = match self.entries.get_mut(index) {
-            Some(e) if e.enabled => e.guarded(me, ActionOutcome::Nothing, |p, cx| p.run_message_action(cx, action, msg)),
-            _ => ActionOutcome::Nothing,
-        };
-        self.reconcile_dependencies();
-        self.cancel_stale_tasks();
-        match outcome {
-            ActionOutcome::OpenUrl(url) => {
-                if self.granted(index, Capability::ExternalBrowser) && HostAction::OpenUrl(url.clone()).validate() {
-                    ActionOutcome::OpenUrl(url)
-                } else { ActionOutcome::Denied("Allow external browser access in Rencord settings first.".into()) }
-            }
-            other => other,
+        self.drain_read_faults();
+        if !self.entries.get(index).is_some_and(|e| e.active() && e.plugin.hook_mask().contains(HookMask::MESSAGE_ACTION)) {
+            return ActionOutcome::Nothing;
         }
+        if !self.invoke(index, |p,cx| p.message_actions(cx,msg)).is_some_and(|actions| actions.iter().any(|a| a.id == action)) {
+            return ActionOutcome::Nothing;
+        }
+        let mut attempt = msg.clone();
+        let Some(outcome) = self.invoke(index, |p,cx| p.run_message_action(cx, action, &mut attempt)) else {
+            return ActionOutcome::Nothing;
+        };
+        if let ActionOutcome::OpenUrl(url) = &outcome {
+            if !self.granted(index, Capability::ExternalBrowser) || !HostAction::OpenUrl(url.clone()).validate() {
+                return ActionOutcome::Denied("Allow external browser access in Rencord settings first.".into());
+            }
+        }
+        if !matches!(outcome, ActionOutcome::Denied(_)) { *msg = attempt; }
+        outcome
     }
+
 }
 
 impl Drop for Rencord {
@@ -920,7 +1006,7 @@ mod lifecycle_tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let p = Box::new(Probe { events: events.clone(), panic_start, panic_hook });
         let meta = p.meta();
-        r.entries.push(Entry { plugin: p, meta, enabled: false, settings: PluginSettings::default(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, crashed: None });
+        r.entries.push(Entry { plugin: p, meta, enabled: false, settings: PluginSettings::default(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         r.by_id.insert("Probe", i);
         (r, i, events)
     }
@@ -1304,5 +1390,95 @@ mod managed_service_tests {
         assert_eq!(r.pending_tasks(0),0);
         drain(&mut r);
         assert!(results.lock().unwrap().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod hook_pipeline_tests {
+    use super::*;
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+
+    struct Probe {
+        id: &'static str,
+        behavior: u8,
+        stopped: Arc<AtomicUsize>,
+    }
+    impl Plugin for Probe {
+        fn meta(&self) -> PluginMeta {
+            PluginMeta { id:self.id, name:self.id, description:"", authors:&[], vencord_equivalent:None, default_enabled:false }
+        }
+        fn hook_mask(&self) -> HookMask {
+            if self.behavior == 4 { HookMask::NONE } else { HookMask::SEND.union(HookMask::EDIT).union(HookMask::HEADER) }
+        }
+        fn before_send(&mut self, _: &Cx, msg: &mut OutgoingMessage) -> bool {
+            msg.content.push_str(self.id);
+            if self.behavior == 1 { panic!("test staged send"); }
+            self.behavior != 2
+        }
+        fn before_edit(&mut self, _: &Cx, _: Id, content: &mut String) -> bool {
+            content.push_str(self.id);
+            if self.behavior == 1 { panic!("test staged edit"); }
+            self.behavior != 2
+        }
+        fn message_header_names(&self, _: &Cx, _: &str, _: &str) -> Option<(String, Option<String>)> {
+            if self.behavior == 3 { panic!("test read-only fault"); }
+            None
+        }
+        fn stop(&mut self, _: &Cx) { self.stopped.fetch_add(1, Ordering::Relaxed); }
+    }
+    fn fixture(spec: &[(&'static str, u8)]) -> (Rencord, Arc<AtomicUsize>) {
+        let stopped = Arc::new(AtomicUsize::new(0));
+        let plugins = spec.iter().map(|&(id,behavior)| Box::new(Probe { id, behavior, stopped:stopped.clone() }) as Box<dyn Plugin>).collect();
+        let mut r = Rencord::load_with(None,plugins);
+        for i in 0..spec.len() { r.set_enabled(i,true).unwrap(); }
+        (r,stopped)
+    }
+    #[test]
+    fn panicking_send_discards_only_faulty_stage_and_skips_uninterested() {
+        let (mut r, stopped) = fixture(&[("A",0),("B",1),("C",0),("D",4)]);
+        let mut msg = OutgoingMessage { content:"original".into(), ..Default::default() };
+        assert!(r.before_send(&mut msg));
+        assert_eq!(msg.content,"originalAC");
+        assert!(r.enabled("B").is_none());
+        assert_eq!(stopped.load(Ordering::Relaxed),1);
+    }
+    #[test]
+    fn cancelled_send_and_edit_preserve_original() {
+        let (mut r,_) = fixture(&[("A",0),("B",2),("C",0)]);
+        let mut msg = OutgoingMessage { content:"original".into(), ..Default::default() };
+        assert!(!r.before_send(&mut msg));
+        assert_eq!(msg.content,"original");
+        let mut content = "original".to_owned();
+        assert!(!r.before_edit(Id(1),&mut content));
+        assert_eq!(content,"original");
+    }
+    #[test]
+    fn read_only_panic_is_excluded_immediately_and_cleaned_once() {
+        let (mut r,stopped) = fixture(&[("A",3)]);
+        let _ = r.message_header_names("nick","user");
+        assert!(r.enabled("A").is_none());
+        assert!(!r.poll_tasks());
+        assert_eq!(stopped.load(Ordering::Relaxed),1);
+        assert!(r.entries()[0].crashed.is_some());
+        assert!(!r.poll_tasks());
+        assert_eq!(stopped.load(Ordering::Relaxed),1);
+    }
+    #[test]
+    fn typed_ui_policies_obey_settings_and_enablement() {
+        use crate::services::CountSurface;
+        let mut r=Rencord::load(None);
+        let count=r.by_id["MemberCount"];
+        let timer=r.by_id["CallTimer"];
+        let req=UiRequest::MemberCount(CountSurface::MemberList);
+        assert!(!r.show_ui(req));
+        r.set_enabled(count,true).unwrap();
+        assert!(r.show_ui(req));
+        r.set_setting(count,"memberList",SettingValue::Bool(false)).unwrap();
+        assert!(!r.show_ui(req));
+        assert!(r.show_ui(UiRequest::MemberCount(CountSurface::GuildTooltip)));
+        r.set_enabled(timer,true).unwrap();
+        assert_eq!(r.ui_policy(UiRequest::VoiceDuration { seconds:3723 }),Some(UiContribution::Text("1:02:03".into())));
+        r.set_enabled(timer,false).unwrap();
+        assert_eq!(r.ui_policy(UiRequest::VoiceDuration { seconds:3723 }),None);
     }
 }

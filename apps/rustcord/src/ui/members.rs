@@ -5,6 +5,7 @@ use crate::app::RustCord;
 use crate::store::{ListItem, Store};
 use crate::style::{bold, icon, icon_font};
 use discord::model::{Id, Message, User};
+use rencord::services::{UiRequest, UiContribution, CountSurface, PlatformSurface};
 use eframe::egui::{
     self, pos2, vec2, Align2, Color32, FontId, Frame, Margin, Order, Rect, RichText, ScrollArea, Sense, Stroke, Ui,
 };
@@ -42,12 +43,11 @@ impl RustCord {
         };
 
         let list = self.store.member_lists.get(&(gid, list_id));
-        let show_member_count = self.rencord.enabled("MemberCount").is_some_and(|e| e.settings.bool("memberList"));
-        let platform_cfg = self
-            .rencord
-            .enabled("PlatformIndicators")
-            .filter(|e| e.settings.bool("list"))
-            .map(|e| e.settings.bool("colorMobileIndicator"));
+        let show_member_count = self.rencord.show_ui(UiRequest::MemberCount(CountSurface::MemberList));
+        let platform_cfg = match self.rencord.ui_policy(UiRequest::PlatformIndicators(PlatformSurface::UserList)) {
+            Some(UiContribution::PlatformIcons { colored }) => Some(colored),
+            _ => None,
+        };
         let crowned = self.store.crowned_owner(gid);
         let mut open: Option<(User, egui::Pos2)> = None;
         // Right-click: the member menu (moderation.rs).

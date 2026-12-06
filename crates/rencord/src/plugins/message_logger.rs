@@ -27,6 +27,8 @@ impl MessageLogger {
 }
 
 impl Plugin for MessageLogger {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UPDATE.union(crate::hooks::HookMask::DELETE).union(crate::hooks::HookMask::MESSAGE_MENU).union(crate::hooks::HookMask::MESSAGE_ACTION) }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "MessageLogger",

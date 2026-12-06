@@ -11,6 +11,8 @@ pub struct AnonymiseFileNames;
 const SPOILER: &str = "SPOILER_";
 
 impl Plugin for AnonymiseFileNames {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "AnonymiseFileNames",

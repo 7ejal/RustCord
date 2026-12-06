@@ -11,6 +11,8 @@ pub struct MessageSelect;
 pub const ID: &str = "MessageSelect";
 
 impl Plugin for MessageSelect {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::NONE }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: ID,

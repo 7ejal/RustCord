@@ -18,6 +18,8 @@ fn meta(id: &'static str, description: &'static str) -> PluginMeta {
 
 pub struct CharacterCounter;
 impl Plugin for CharacterCounter {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::COMPOSER }
+
     fn meta(&self) -> PluginMeta {
         meta(
             "CharacterCounter",
@@ -60,6 +62,8 @@ impl Plugin for CharacterCounter {
 
 pub struct CopyUserUrls;
 impl Plugin for CopyUserUrls {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::NONE }
+
     fn meta(&self) -> PluginMeta {
         meta(
             "CopyUserURLs",

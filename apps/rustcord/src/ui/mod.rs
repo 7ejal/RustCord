@@ -508,7 +508,7 @@ impl RustCord {
     /// the 56 px account row inside a 1 px border, plus "Voice Connected" in a
     /// call (a line more with Rencord's CallTimer).
     pub fn user_panel_height(&self) -> f32 {
-        let timer = if self.call_timer_since().is_some() { crate::voice_call::CALL_TIMER_LINE } else { 0.0 };
+        let timer = if self.call_duration_label().is_some() { crate::voice_call::CALL_TIMER_LINE } else { 0.0 };
         let voice = if self.voice.is_some() { crate::voice_call::VOICE_PANEL_H + timer } else { 0.0 };
         58.0 + voice + self.spotify_panel_height()
     }

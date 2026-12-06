@@ -7,6 +7,8 @@ use crate::{Plugin, PluginMeta};
 pub struct AlwaysTrust;
 
 impl Plugin for AlwaysTrust {
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::NONE }
+
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "AlwaysTrust",

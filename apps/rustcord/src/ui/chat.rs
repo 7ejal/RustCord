@@ -1,5 +1,6 @@
 //! The chat area: header, message list, composer and message context menu.
 
+use rencord::events::StoreView;
 use super::{format_timestamp, format_unix, human_size, paint_avatar, short_time};
 use super::chat_placeholder::Placeholder;
 use crate::app::{ContextMenu, EditState, RustCord};
@@ -1669,9 +1670,13 @@ impl RustCord {
         let new_since = self.new_since.filter(|n| n.channel == ch);
         // Rencord's NoBlockedMessages: messages from people you've blocked
         // (and, if set, ignored) aren't shown, and don't count as missed.
-        let hide = self.rencord.enabled("NoBlockedMessages").map(|e| e.settings.bool("alsoHideIgnored"));
+        let hide = self.rencord.ui_policy(rencord::services::UiRequest::RelationshipFilter);
         let relationships = &self.store.relationships;
-        let hidden = |m: &Message| hide.is_some_and(|ignored_too| relationships.get(&m.author.id).is_some_and(|r| r.kind == 2 || (ignored_too && r.user_ignored)));
+        let hidden = |m: &Message| match hide.as_ref() {
+            Some(rencord::services::UiContribution::HideRelationships { blocked, ignored }) =>
+                relationships.get(&m.author.id).is_some_and(|r| (*blocked && r.kind == 2) || (*ignored && r.user_ignored)),
+            _ => false,
+        };
         let first_new = new_since.and_then(|n| cm.list.iter().find(|m| m.id > n.last_read && Some(m.author.id) != me && !hidden(m)).map(|m| m.id));
         let anchor_id = egui::Id::new(("message_anchor", ch.0));
         // A jump (reply, new-messages bar) or putting the chat back where you
@@ -2611,9 +2616,9 @@ impl RustCord {
                 }
                 self.role_dot(ui, m);
                 super::bot_badge(ui, t, &m.author);
-                if let Some(e) = self.rencord.enabled("PlatformIndicators").filter(|e| e.settings.bool("messages")) {
+                if let Some(rencord::services::UiContribution::PlatformIcons { colored }) = self.rencord.ui_policy(rencord::services::UiRequest::PlatformIndicators(rencord::services::PlatformSurface::Message)) {
                     if let Some(p) = self.store.presences.get(&m.author.id) {
-                        super::platform_indicators_ui(ui, &p.client_status, e.settings.bool("colorMobileIndicator"), t.text_muted);
+                        super::platform_indicators_ui(ui, &p.client_status, colored, t.text_muted);
                     }
                 }
             }
@@ -2812,9 +2817,9 @@ impl RustCord {
                             ui.add(egui::Image::new(url).fit_to_exact_size(vec2(20.0, 20.0)));
                         }
                         super::bot_badge(ui, t, &m.author);
-                        if let Some(e) = self.rencord.enabled("PlatformIndicators").filter(|e| e.settings.bool("messages")) {
+                        if let Some(rencord::services::UiContribution::PlatformIcons { colored }) = self.rencord.ui_policy(rencord::services::UiRequest::PlatformIndicators(rencord::services::PlatformSurface::Message)) {
                             if let Some(p) = self.store.presences.get(&m.author.id) {
-                                super::platform_indicators_ui(ui, &p.client_status, e.settings.bool("colorMobileIndicator"), t.text_muted);
+                                super::platform_indicators_ui(ui, &p.client_status, colored, t.text_muted);
                             }
                         }
                         ui.add_space(2.0);
@@ -4502,7 +4507,9 @@ impl RustCord {
             Some(p) => p & MANAGE_MESSAGES != 0,
             None => self.store.has_perm(g, MANAGE_MESSAGES),
         });
-        let plugin_actions = self.rencord.message_actions(&m);
+        let plugin_actions = if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(cm.channel).is_some() {
+            self.rencord.message_actions(&m)
+        } else { Vec::new() };
         let quick: Vec<String> = self.quick_reactions(4);
 
         enum Choice {

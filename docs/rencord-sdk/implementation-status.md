@@ -74,3 +74,21 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   headless harness; unrelated presentation/diagnostic helpers were shimmed.
   This is not a native application build or Windows UI test.
 - CI remains manual-only and has not been restarted.
+
+## Transactional hook pipeline and native presentation policies
+- Explicit built-in hook interests avoid invoking irrelevant hooks. The send
+  and edit pipelines stage drafts; cancellation preserves the original and a
+  panicking hook cannot commit its partial mutations. Message mutations use
+  the same per-hook staging. Read-only UI faults are immediately excluded and
+  cleaned up at the next mutable boundary.
+- Message menu contributions are bounded and action execution rechecks the
+  offered item and host channel visibility.
+- Eight existing plugins now contribute typed native UI policies instead of
+  requiring direct plugin-ID checks in their presentation paths: MemberCount,
+  PlatformIndicators, NoBlockedMessages, BetterNsfwTag, GameActivityToggle,
+  ReadAllNotificationsButton, TypingIndicator and CallTimer.
+- Shared worker remains asleep when idle, eliminating the idle-retirement race.
+- Local Rencord 85/85 and Discord 57/57; rollback, UI enablement and panic
+  cleanup tests passed. Full native application and CI verification pending.
+- Catalog unchanged: 24 native registrations, 22 declared catalog mappings,
+  152 unsupported catalog entries, zero fully verified.

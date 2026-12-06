@@ -85,6 +85,57 @@ pub struct ComposerView<'a> {
     pub limit: usize,
 }
 
+/// Native extension slots for shared presentation policies. The host owns
+/// rendering and all effects on Discord state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CountSurface {
+    MemberList,
+    GuildTooltip,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlatformSurface {
+    Message,
+    UserList,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UiRequest {
+    MemberCount(CountSurface),
+    PlatformIndicators(PlatformSurface),
+    TypingDots { muted: bool, selected: bool },
+    RelationshipFilter,
+    AgeRestrictedBadge { nsfw: bool },
+    VoiceDuration { seconds: u64 },
+    RailReadAll,
+    ActivitySharingToggle,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UiContribution {
+    Show,
+    PlatformIcons { colored: bool },
+    HideRelationships { blocked: bool, ignored: bool },
+    Text(String),
+}
+impl UiRequest {
+    pub(crate) fn accepts(self, value: &UiContribution) -> bool {
+        match (self, value) {
+            (Self::PlatformIndicators(_), UiContribution::PlatformIcons { .. })
+            | (Self::RelationshipFilter, UiContribution::HideRelationships { .. }) => true,
+            (Self::VoiceDuration { .. }, UiContribution::Text(text)) => {
+                !text.is_empty() && text.len() <= 256
+            }
+            (
+                Self::MemberCount(_)
+                | Self::TypingDots { .. }
+                | Self::AgeRestrictedBadge { .. }
+                | Self::RailReadAll
+                | Self::ActivitySharingToggle,
+                UiContribution::Show,
+            ) => true,
+            _ => false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -284,7 +284,15 @@ mod tests {
             .iter()
             .position(|e| e.meta.id == "vencord-module-1")
             .unwrap();
-        let source = "export default {name:'Counter',n:0,flux:{MESSAGE_CREATE(){this.n++}},onBeforeMessageSend(_,m){m.content=String(this.n)}}";
+        let source = r#"
+            import { FluxDispatcher } from "@webpack/common";
+            export default {
+                name: "Counter",
+                n: 0,
+                start() { FluxDispatcher.subscribe("MESSAGE_CREATE", () => this.n++); },
+                onBeforeMessageSend(_, message) { message.content = String(this.n); }
+            };
+        "#;
         r.set_setting(idx, "source", SettingValue::Text(source.into()));
         r.set_me(Some(Id(100)));
         r.set_enabled(idx, true);

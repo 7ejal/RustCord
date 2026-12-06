@@ -24188,9 +24188,24 @@
     "native_imports": "Explicit in-memory local module bundle, maximum 16 modules, 64 KiB source; relative imports only plus allowlisted APIs.",
     "typescript": "Oxc 0.161.0 native TS/TSX syntax transformation; TS executes in QuickJS in test. React JSX runtime is not implemented.",
     "timers": "Bounded per-session timer queue, native UI polling, cleanup on stop; no external asynchronous I/O.",
+    "flux_subscriptions": "Local @webpack/common FluxDispatcher subscribe and unsubscribe for MESSAGE_CREATE, MESSAGE_UPDATE, MESSAGE_DELETE and CHANNEL_SELECT. Duplicate callbacks are deduplicated, subscriptions are bounded and cleared on stop, and unused events are skipped before message serialization. Plugin-originated dispatch and waitFor are unsupported.",
+    "windows_baseline": {
+      "commit": "98163c1f3276503c3ef8763c6aec16ce9fc91a54",
+      "ci_run": 47707143329,
+      "exe_sha256": "3379920978e7f24a5c3be5a276328eea964e44b7aaafe89a388cf2c6aaf3d5855",
+      "exe_size_bytes": 52910080,
+      "startup_to_demo_title_ms": 1237,
+      "working_set_bytes": 38866944,
+      "private_working_set_bytes": 29040640,
+      "private_bytes": 136744960,
+      "cpu_one_core_percent": 17.68,
+      "sample_seconds": 10,
+      "child_processes": 0,
+      "result": "One isolated Windows demo sample after three seconds of warmup. First launch did not capture a title. The instrumented launch opened the expected window and reported missing voice cue assets. No live account or plugin interaction was measured."
+    },
     "unit_tests": {
       "rencord": 67,
-      "rencord-js": 52,
+      "rencord-js": 54,
       "failed": 0
     },
     "windows_demo": {

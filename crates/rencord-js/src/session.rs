@@ -31,6 +31,7 @@ export const ChannelStore=Object.freeze({getChannel(id){const c=snapshot().chann
 export const GuildStore=Object.freeze({getGuild(id){const g=snapshot().guild;return g?.id===id?copy(g):undefined;}});
 export const SelectedChannelStore=Object.freeze({getChannelId(){return snapshot().channel?.id;}});
 export const SelectedGuildStore=Object.freeze({getGuildId(){return snapshot().guild?.id;}});
+export const FluxDispatcher=globalThis.__rcFluxDispatcher;
 "#;
 fn source_for(name: &str) -> Option<&'static str> {
     match name {
@@ -145,6 +146,46 @@ impl Loader for Api {
     }
 }
 const INIT: &str = "globalThis.__rcSend = new Set(); globalThis.__rcEdit = new Set(); globalThis.__rcContext = {};";
+const FLUX_EVENTS: [&str; 4] = [
+    "MESSAGE_CREATE",
+    "MESSAGE_UPDATE",
+    "MESSAGE_DELETE",
+    "CHANNEL_SELECT",
+];
+const FLUX_INIT: &str = r#"(() => {
+    const events = globalThis.__rcFluxEvents;
+    delete globalThis.__rcFluxEvents;
+    const subscriptions = new Map(events.map(type => [type, new Set()]));
+    let count = 0;
+    globalThis.__rcFluxDispatcher = Object.freeze({
+        subscribe(type, callback) {
+            const listeners = subscriptions.get(type);
+            if (!listeners) throw Error('Unsupported Flux event: ' + String(type));
+            if (typeof callback !== 'function') throw TypeError('Flux listener must be a function');
+            if (listeners.has(callback)) return;
+            if (count >= 32) throw Error('Flux listener limit exceeded');
+            listeners.add(callback);
+            count++;
+        },
+        unsubscribe(type, callback) {
+            if (subscriptions.get(type)?.delete(callback)) count--;
+        }
+    });
+    globalThis.__rcFluxMask = () => events.reduce((mask, type, index) =>
+        subscriptions.get(type).size ? mask | (1 << index) : mask, 0);
+    globalThis.__rcClearFlux = () => {
+        for (const listeners of subscriptions.values()) listeners.clear();
+        count = 0;
+    };
+    globalThis.__rcEmitFlux = async input => {
+        const listeners = [...subscriptions.get(input.type)];
+        const plugin = globalThis.__rcPlugin;
+        const handler = plugin.flux?.[input.type];
+        if (typeof handler === 'function') await handler.call(plugin, input);
+        for (const callback of listeners) await callback(input);
+        return 'ok';
+    };
+})()"#;
 // Timers are local to one runtime. Host monotonic time is advanced by the
 // native UI loop; no sleeping, worker threads, host APIs, or catch-up storms.
 const TIMER_INIT: &str = r#"(() => {
@@ -184,9 +225,9 @@ const VALIDATE: &str = r#"(() => {
     for(const k of ['start','stop','onBeforeMessageSend','onBeforeMessageEdit'])if(k in p&&typeof p[k]!=='function')throw Error('Invalid '+k);
     const flux=p.flux??{};
     if(typeof flux!=='object'||Array.isArray(flux))throw Error('Invalid flux');
-    for(const [k,v] of Object.entries(flux))if(!['MESSAGE_CREATE','MESSAGE_UPDATE','MESSAGE_DELETE','CHANNEL_SELECT'].includes(k)||typeof v!=='function')throw Error('Unsupported flux event');
+    for(const v of Object.values(flux))if(typeof v!=='function')throw Error('Invalid Flux handler');
     const report={name:p.name,send:typeof p.onBeforeMessageSend==='function',edit:typeof p.onBeforeMessageEdit==='function',start:typeof p.start==='function',stop:typeof p.stop==='function',flux:Object.keys(flux)};
-    if(!report.send&&!report.edit&&!report.start&&!report.flux.length&&!globalThis.__rcSend.size&&!globalThis.__rcEdit.size)throw Error('No supported hook');
+    if(!report.send&&!report.edit&&!report.start&&!report.flux.length&&!globalThis.__rcSend.size&&!globalThis.__rcEdit.size&&!globalThis.__rcFluxMask())throw Error('No supported hook');
     return JSON.stringify(report);
 })()"#;
 const START: &str = "(async()=>{await globalThis.__rcPlugin.start?.();return 'ok'})()";
@@ -205,12 +246,6 @@ const CALL: &str = r#"(async()=>{
         if(Object.keys(msg).some(k=>k!=='content')||typeof msg.content!=='string')throw Error('Only message content may change');
     }
     return JSON.stringify(msg.content===input.content?{kind:'keep'}:{kind:'replace',content:msg.content});
-})()"#;
-const EVENT: &str = r#"(async()=>{
-    const p=globalThis.__rcPlugin,input=globalThis.__rcInput;
-    const f=p.flux?.[input.type];
-    if(typeof f==='function')await f.call(p,input);
-    return 'ok';
 })()"#;
 const FLAGS: &str = r#"JSON.stringify({send:typeof globalThis.__rcPlugin.onBeforeMessageSend==='function'||globalThis.__rcSend.size>0,edit:typeof globalThis.__rcPlugin.onBeforeMessageEdit==='function'||globalThis.__rcEdit.size>0})"#;
 
@@ -250,6 +285,7 @@ pub struct Session {
     started: bool,
     origin: Instant,
     next_timer: Option<u64>,
+    flux_mask: u8,
 }
 impl Session {
     pub fn new(source: &str, overrides: &str, me: Option<u64>) -> Result<Self, String> {
@@ -275,7 +311,7 @@ impl Session {
         rt.set_loader(api.clone(), api);
         let end = deadline(&rt);
         let cx = Context::full(&rt).map_err(|_| ERROR)?;
-        let (report, next_timer) = cx.with(|ctx| -> Result<(Json, Option<u64>), String> {
+        let (report, next_timer, flux_mask) = cx.with(|ctx| -> Result<_, String> {
             let err = |_| ERROR.to_string();
             let settings: Value = ctx
                 .json_parse(serde_json::to_string(&settings).unwrap())
@@ -286,6 +322,11 @@ impl Session {
             ctx.globals().set("__rcOverrides", settings).map_err(err)?;
             ctx.globals().set("__rcMe", user).map_err(err)?;
             ctx.eval::<(), _>(INIT).map_err(err)?;
+            let events: Value = ctx
+                .json_parse(json!(FLUX_EVENTS).to_string())
+                .map_err(err)?;
+            ctx.globals().set("__rcFluxEvents", events).map_err(err)?;
+            ctx.eval::<(), _>(FLUX_INIT).map_err(err)?;
             ctx.eval::<(), _>(TIMER_INIT).map_err(err)?;
             let (module, p) = Module::declare(
                 ctx.clone(),
@@ -299,9 +340,19 @@ impl Session {
             let plugin: Object = module.get("default").map_err(err)?;
             ctx.globals().set("__rcPlugin", plugin).map_err(err)?;
             let raw: String = ctx.eval(VALIDATE).map_err(err)?;
-            let report = serde_json::from_str(&raw).map_err(|_| ERROR)?;
+            let report: Json = serde_json::from_str(&raw).map_err(|_| ERROR)?;
+            if !report["flux"].as_array().is_some_and(|events| {
+                events.iter().all(|event| {
+                    event
+                        .as_str()
+                        .is_some_and(|event| FLUX_EVENTS.contains(&event))
+                })
+            }) {
+                return Err("Unsupported Flux event".into());
+            }
             let due = ctx.eval::<f64, _>("__rcTimerDue()").map_err(err)?;
-            Ok((report, timer_due(due)))
+            let flux_mask = ctx.eval::<u8, _>("__rcFluxMask()").map_err(err)?;
+            Ok((report, timer_due(due), flux_mask))
         })?;
         Ok(Self {
             cx,
@@ -310,6 +361,7 @@ impl Session {
             started: false,
             origin: Instant::now(),
             next_timer,
+            flux_mask,
         })
     }
     pub fn report(&self) -> &Json {
@@ -320,26 +372,26 @@ impl Session {
     }
     fn eval_at(&mut self, code: &str, input: Option<Json>, now: u64) -> Result<String, String> {
         let end = deadline(&self.rt);
-        let (result, due) = self
-            .cx
-            .with(|ctx| -> Result<(String, Option<u64>), String> {
-                let err = |_| ERROR.to_string();
-                ctx.globals().set("__rcHostNow", now as f64).map_err(err)?;
-                ctx.eval::<(), _>("__rcClock(__rcHostNow)").map_err(err)?;
-                if let Some(value) = input {
-                    let v: Value = ctx.json_parse(value.to_string()).map_err(err)?;
-                    ctx.globals().set("__rcInput", v).map_err(err)?;
-                }
-                let result = ctx
-                    .eval::<Promise, _>(code)
-                    .map_err(err)
-                    .and_then(|p| settle(&ctx, p, end));
-                let _ = ctx.globals().remove("__rcInput");
-                let result = result?;
-                let due = ctx.eval::<f64, _>("__rcTimerDue()").map_err(err)?;
-                Ok((result, timer_due(due)))
-            })?;
+        let (result, due, flux_mask) = self.cx.with(|ctx| -> Result<_, String> {
+            let err = |_| ERROR.to_string();
+            ctx.globals().set("__rcHostNow", now as f64).map_err(err)?;
+            ctx.eval::<(), _>("__rcClock(__rcHostNow)").map_err(err)?;
+            if let Some(value) = input {
+                let v: Value = ctx.json_parse(value.to_string()).map_err(err)?;
+                ctx.globals().set("__rcInput", v).map_err(err)?;
+            }
+            let result = ctx
+                .eval::<Promise, _>(code)
+                .map_err(err)
+                .and_then(|p| settle(&ctx, p, end));
+            let _ = ctx.globals().remove("__rcInput");
+            let result = result?;
+            let due = ctx.eval::<f64, _>("__rcTimerDue()").map_err(err)?;
+            let flux_mask = ctx.eval::<u8, _>("__rcFluxMask()").map_err(err)?;
+            Ok((result, timer_due(due), flux_mask))
+        })?;
         self.next_timer = due;
+        self.flux_mask = flux_mask;
         Ok(result)
     }
     fn eval(&mut self, code: &str, input: Option<Json>) -> Result<String, String> {
@@ -374,9 +426,10 @@ impl Session {
             deadline(&self.rt);
             let clear = self
                 .cx
-                .with(|ctx| ctx.eval::<(), _>("__rcClearTimers()"))
+                .with(|ctx| ctx.eval::<(), _>("__rcClearTimers(); __rcClearFlux();"))
                 .map_err(|_| ERROR.to_string());
             self.next_timer = None;
+            self.flux_mask = 0;
             result?;
             clear?;
         }
@@ -397,9 +450,13 @@ impl Session {
         })
     }
     pub fn has_event(&self, event: &str) -> bool {
-        self.report["flux"]
-            .as_array()
-            .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(event)))
+        FLUX_EVENTS
+            .iter()
+            .position(|&kind| kind == event)
+            .is_some_and(|index| self.flux_mask & (1 << index) != 0)
+            || self.report["flux"]
+                .as_array()
+                .is_some_and(|a| a.iter().any(|x| x.as_str() == Some(event)))
     }
     pub fn dispatch(&mut self, event: &str, message: Json) -> Result<(), String> {
         if !self.started {
@@ -407,12 +464,6 @@ impl Session {
         }
         if !self.has_event(event) {
             return Ok(());
-        }
-        if !matches!(
-            event,
-            "MESSAGE_CREATE" | "MESSAGE_UPDATE" | "MESSAGE_DELETE" | "CHANNEL_SELECT"
-        ) {
-            return Err("Unsupported event".into());
         }
         if message.to_string().len() > MAX_TEXT * 6 + 4096 {
             return Err("Event exceeds limit".into());
@@ -428,7 +479,8 @@ impl Session {
         } else {
             value["message"] = message;
         }
-        self.eval(EVENT, Some(value)).map(|_| ())
+        self.eval("__rcEmitFlux(__rcInput)", Some(value))
+            .map(|_| ())
     }
     pub fn execute(
         &mut self,
@@ -485,6 +537,65 @@ mod tests {
         let mut s = Session::new(&src, "", Some(123)).unwrap();
         s.start().unwrap();
         s
+    }
+    #[test]
+    fn dynamic_flux_subscriptions_follow_session_lifecycle() {
+        let source = r#"
+            import { FluxDispatcher } from "@webpack/common";
+            export default {
+                name: "Dynamic Flux",
+                seen: "",
+                start() {
+                    const listener = async ({message}) => {
+                        await Promise.resolve();
+                        this.seen += message.content;
+                        FluxDispatcher.unsubscribe("MESSAGE_CREATE", listener);
+                    };
+                    FluxDispatcher.subscribe("MESSAGE_CREATE", listener);
+                    FluxDispatcher.subscribe("MESSAGE_CREATE", listener);
+                    FluxDispatcher.subscribe("MESSAGE_UPDATE", ({message}) => {
+                        this.seen += message.content;
+                    });
+                },
+                flux: {MESSAGE_CREATE() { this.seen += "!"; }},
+                onBeforeMessageSend(_, message) { message.content = this.seen; }
+            };
+        "#;
+        let mut session = Session::new(source, "", None).unwrap();
+        assert!(!session.has_event("MESSAGE_UPDATE"));
+        session.start().unwrap();
+        assert!(session.has_event("MESSAGE_UPDATE"));
+        session
+            .dispatch("MESSAGE_CREATE", json!({"content":"first"}))
+            .unwrap();
+        session
+            .dispatch("MESSAGE_CREATE", json!({"content":"second"}))
+            .unwrap();
+        session.stop().unwrap();
+        assert!(!session.has_event("MESSAGE_UPDATE"));
+        session.start().unwrap();
+        session
+            .dispatch("MESSAGE_UPDATE", json!({"content":"edit"}))
+            .unwrap();
+        assert_eq!(
+            session.execute(1, None, "x"),
+            Ok(HookResult::Replace("!first!edit".into()))
+        );
+    }
+
+    #[test]
+    fn dynamic_flux_rejects_invalid_events_and_excess_listeners() {
+        for start in [
+            "FluxDispatcher.subscribe('GUILD_CREATE', () => {})",
+            "FluxDispatcher.subscribe('MESSAGE_CREATE', null)",
+            "for (let i = 0; i < 33; i++) FluxDispatcher.subscribe('MESSAGE_CREATE', () => {})",
+        ] {
+            let source = format!(
+                "import {{FluxDispatcher}} from '@webpack/common'; export default {{name:'Limits',start(){{{start}}}}};"
+            );
+            let mut session = Session::new(&source, "", None).unwrap();
+            assert!(session.start().is_err());
+        }
     }
     #[test]
     fn timer_lifecycle_and_repeat_are_bounded() {

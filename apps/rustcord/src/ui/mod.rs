@@ -2238,8 +2238,14 @@ pub fn short_time(ts: &str) -> String {
         .unwrap_or_default()
 }
 
+impl crate::app::RustCord {
+    fn round_relative_times_down(&self) -> bool {
+        self.rencord.enabled(rencord::plugins::appearance::DONT_ROUND_TIMESTAMPS).is_some()
+    }
+}
+
 /// Discord `<t:unix:style>` timestamps.
-pub fn format_unix(unix: i64, style: char) -> String {
+pub fn format_unix(unix: i64, style: char, round_down: bool) -> String {
     let Some(dt) = chrono::DateTime::from_timestamp(unix, 0) else { return unix.to_string() };
     let local = dt.with_timezone(&chrono::Local);
     match style {
@@ -2248,45 +2254,12 @@ pub fn format_unix(unix: i64, style: char) -> String {
         'd' => local.format("%m/%d/%Y").to_string(),
         'D' => local.format("%B %-d, %Y").to_string(),
         'F' => format!("{} {}", local.format("%A, %B %-d, %Y"), local.format(time_fmt())),
-        'R' => relative_time(unix - chrono::Utc::now().timestamp()),
+        'R' => relative_time(unix - chrono::Utc::now().timestamp(), round_down),
         _ => format!("{} {}", local.format("%B %-d, %Y"), local.format(time_fmt())),
     }
 }
 
-/// Discord's `<t:…:R>` wording (moment.js thresholds): "a few seconds ago",
-/// "a minute ago", "5 minutes ago", "an hour ago", "a day ago", "in 3 days"…
-pub fn relative_time(secs: i64) -> String {
-    let s = secs.unsigned_abs() as f64;
-    let (m, h, d) = (s / 60.0, s / 3600.0, s / 86_400.0);
-    let text = if s < 45.0 {
-        "a few seconds".to_string()
-    } else if s < 90.0 {
-        "a minute".to_string()
-    } else if m < 45.0 {
-        format!("{} minutes", m.round() as i64)
-    } else if m < 90.0 {
-        "an hour".to_string()
-    } else if h < 22.0 {
-        format!("{} hours", h.round() as i64)
-    } else if h < 36.0 {
-        "a day".to_string()
-    } else if d < 26.0 {
-        format!("{} days", d.round() as i64)
-    } else if d < 45.0 {
-        "a month".to_string()
-    } else if d < 320.0 {
-        format!("{} months", (d / 30.4).round().max(2.0) as i64)
-    } else if d < 548.0 {
-        "a year".to_string()
-    } else {
-        format!("{} years", (d / 365.0).round() as i64)
-    };
-    if secs > 0 {
-        format!("in {text}")
-    } else {
-        format!("{text} ago")
-    }
-}
+pub use rencord::plugins::appearance::relative_time;
 
 pub fn human_size(bytes: u64) -> String {
     let b = bytes as f64;

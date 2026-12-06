@@ -86,3 +86,9 @@ Coverage remains 0/174 verified complete, 29 partial/unverified, 145 unsupported
 - Local imports can subscribe and unsubscribe through `@webpack/common` for native message creation, update, deletion and channel selection. Each session owns its subscriptions and receives the existing filtered event payloads. Declarative handlers run first and dynamic callbacks run in registration order under the same invocation budget. Session stop clears registrations. Plugin-originated dispatch and broader events remain unsupported.
 - Windows library tests passed with Rust 1.99.1 (67 Rencord and 54 rencord-js). They cover subscriber order, callback deduplication, unsubscription during delivery, bounds, restart cleanup and the Rencord manager's account reset path. Four bootstrap fixture checks also passed.
 - No catalog entry has been promoted on the strength of this bridge. Coverage remains 0 verified complete, 29 partial/unverified and 145 unsupported.
+
+## Native relative timestamp rounding
+
+DontRoundMyTimestamps now uses a single native rounding mode for chat and embed timestamp chips, relative edit timestamps, and the server member table. Upstream changes Moment's relative rounding globally. RustCord applies the toggle to its own formatter and preserves existing defaults when disabled. Tests cover past and future values, singular durations, and enable/disable across config reloads. The formatter uses RustCord's existing English strings and approximate month and year lengths. Windows rendering and exact Moment parity remain unverified.
+
+Windows library tests passed with Rust 1.99.1 (69 Rencord and 54 rencord-js). The ledger contains 0 verified complete, 30 partial/unverified and 144 unsupported entries.

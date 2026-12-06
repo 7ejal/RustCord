@@ -72,6 +72,7 @@ pub fn builtin() -> Vec<Box<dyn Plugin>> {
         Box::new(appearance::NoPendingCount),
         Box::new(appearance::ImageFilename),
         Box::new(appearance::MessageLatency),
+        Box::new(appearance::DontRoundMyTimestamps),
         Box::new(ui_plugins::ReplyTimestamp),
         Box::new(ui_plugins::NoTypingAnimation),
         Box::new(AlwaysTrust),
@@ -94,7 +95,7 @@ mod compatibility_tests {
         let entries = builtin();
         let catalog = crate::vencord_catalog::catalog();
         let names: std::collections::HashSet<_> = entries.iter().filter_map(|e|e.meta().vencord_equivalent).collect();
-        assert_eq!(names.len(),29);
+        assert_eq!(names.len(),30);
         assert!(names.iter().all(|name|catalog.iter().any(|row|row.name.as_str()==*name)));
         assert_eq!(entries.iter().filter(|e|e.meta().vencord_equivalent.is_some()).count(),names.len());
         for name in ["CharacterCounter","ReplyTimestamp","NoTypingAnimation","CopyUserURLs"] {

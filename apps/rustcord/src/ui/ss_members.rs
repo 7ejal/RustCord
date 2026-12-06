@@ -55,11 +55,11 @@ fn join_method(e: &Value) -> (&str, &'static str) {
 }
 
 /// "19 days ago" over "3 Nov 2026, 22:29".
-fn when(unix: i64) -> (String, String) {
+fn when(unix: i64, round_down: bool) -> (String, String) {
     let Some(dt) = chrono::DateTime::from_timestamp(unix, 0) else { return (String::new(), String::new()) };
     let local = dt.with_timezone(&chrono::Local);
     let date = format!("{}, {}", local.format("%-d %b %Y"), local.format(crate::ui::time_fmt()));
-    (crate::ui::relative_time(unix - chrono::Utc::now().timestamp()), date)
+    (crate::ui::relative_time(unix - chrono::Utc::now().timestamp(), round_down), date)
 }
 
 /// A two-line cell: `top` in the normal colour over `bottom` muted.
@@ -71,6 +71,7 @@ fn cell(ui: &Ui, t: &Theme, clip: Rect, x: f32, y: f32, top: &str, bottom: &str)
 
 impl RustCord {
     pub(super) fn ss_members(&self, ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, g: Id) {
+        let round_down = self.round_relative_times_down();
         let id = egui::Id::new(("ss_members", g.0));
         let mut st: MembersUi = ui.data(|d| d.get_temp(id)).unwrap_or_default();
         let frame = ui.ctx().cumulative_pass_nr();
@@ -200,10 +201,10 @@ impl RustCord {
 
             // Member Since / Joined Discord (from the account's ID).
             if let Some(joined) = unix_of(&m["joined_at"]) {
-                let (ago, date) = when(joined);
+                let (ago, date) = when(joined, round_down);
                 cell(ui, t, col(0), cols[0], y, &ago, &date);
             }
-            let (ago, date) = when((user.id.timestamp_ms() / 1000) as i64);
+            let (ago, date) = when((user.id.timestamp_ms() / 1000) as i64, round_down);
             cell(ui, t, col(1), cols[1], y, &ago, &date);
             let (what, detail) = join_method(e);
             cell(ui, t, col(2), cols[2], y, what, detail);

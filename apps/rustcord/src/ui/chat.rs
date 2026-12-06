@@ -2983,7 +2983,7 @@ impl RustCord {
                 let when = field("raid_datetime")
                     .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
                     .or_else(|| chrono::DateTime::parse_from_rfc3339(&m.timestamp).ok())
-                    .map(|d| super::relative_time(d.timestamp() - chrono::Utc::now().timestamp()));
+                    .map(|d| super::relative_time(d.timestamp() - chrono::Utc::now().timestamp(), self.round_relative_times_down()));
                 card(ui, &mut |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
@@ -3573,7 +3573,7 @@ impl RustCord {
                     Inline::Command(name) => chip(format!("/{name}")),
                     Inline::Nav(label) => chip(label.to_string()),
                     Inline::Emoji { .. } | Inline::Unicode { .. } => emoji,
-                    Inline::Timestamp { unix, style } => measure(&format_unix(*unix, *style), FontId::proportional(size)) + 4.0,
+                    Inline::Timestamp { unix, style } => measure(&format_unix(*unix, *style, self.round_relative_times_down()), FontId::proportional(size)) + 4.0,
                 };
             }
             widest = widest.max(w);
@@ -3778,7 +3778,7 @@ impl RustCord {
                     }
                     Inline::Timestamp { unix, style } => {
                         // Discord: --background-mod-subtle, 3 px corners, 2 px padding.
-                        let galley = ui.painter().layout_no_wrap(format_unix(*unix, *style), FontId::proportional(size), color);
+                        let galley = ui.painter().layout_no_wrap(format_unix(*unix, *style, self.round_relative_times_down()), FontId::proportional(size), color);
                         let (rect, r) = ui.allocate_exact_size(vec2(galley.size().x + 4.0, galley.size().y), Sense::hover());
                         ui.painter().rect_filled(rect, 3.0, crate::style::rgba(151, 151, 159, 31));
                         ui.painter().galley(pos2(rect.left() + 2.0, rect.top()), galley, color);

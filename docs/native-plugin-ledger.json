@@ -5336,10 +5336,24 @@
         "host_api_indicators": [],
         "parse_errors": 0
       },
-      "native": null,
+      "native": {
+        "default_enabled": false,
+        "id": "DontRoundMyTimestamps",
+        "name": "DontRoundMyTimestamps",
+        "settings": [],
+        "vencord": "DontRoundMyTimestamps"
+      },
       "missing_same_name_settings": [],
-      "status": "unsupported",
-      "parity_evidence": [],
+      "status": "partial_unverified",
+      "parity_evidence": [
+        {
+          "type": "native_unit_and_code_review",
+          "test": "crates/rencord/src/plugins/appearance.rs::relative_timestamp_rounding_modes; relative_timestamp_toggle_persists_and_can_be_disabled",
+          "integration": "apps/rustcord/src/ui/mod.rs; apps/rustcord/src/ui/chat.rs; apps/rustcord/src/ui/ss_members.rs",
+          "limitations": "Native formatter retains its English strings and approximate month and year lengths. Exact upstream locale and threshold parity and live Windows rendering are unverified.",
+          "result": "pass_unit_only"
+        }
+      ],
       "live_evidence": []
     },
     {
@@ -24204,7 +24218,7 @@
       "result": "One isolated Windows demo sample after three seconds of warmup. First launch did not capture a title. The instrumented launch opened the expected window and reported missing voice cue assets. No live account or plugin interaction was measured."
     },
     "unit_tests": {
-      "rencord": 67,
+      "rencord": 69,
       "rencord-js": 54,
       "failed": 0
     },

@@ -8,6 +8,7 @@ pub const NO_PROFILE_THEMES: &str = "NoProfileThemes";
 pub const NO_PENDING_COUNT: &str = "NoPendingCount";
 pub const IMAGE_FILENAME: &str = "ImageFilename";
 pub const MESSAGE_LATENCY: &str = "MessageLatency";
+pub const DONT_ROUND_TIMESTAMPS: &str = "DontRoundMyTimestamps";
 
 fn meta(id: &'static str, description: &'static str) -> PluginMeta {
     PluginMeta {
@@ -17,6 +18,13 @@ fn meta(id: &'static str, description: &'static str) -> PluginMeta {
         authors: &["RustCord fork contributors"],
         vencord_equivalent: Some(id),
         default_enabled: false,
+    }
+}
+
+pub struct DontRoundMyTimestamps;
+impl Plugin for DontRoundMyTimestamps {
+    fn meta(&self) -> PluginMeta {
+        meta(DONT_ROUND_TIMESTAMPS, "Round down relative timestamps.")
     }
 }
 
@@ -32,6 +40,88 @@ pub fn owner_crown(normal: Option<Id>, owner: Option<Id>, enabled: bool) -> Opti
     } else {
         normal
     }
+}
+
+/// Discord's `<t:…:R>` wording (moment.js thresholds): "a few seconds ago",
+/// "a minute ago", "5 minutes ago", "an hour ago", "a day ago", "in 3 days"…
+pub fn relative_time(secs: i64, round_down: bool) -> String {
+    let s = secs.unsigned_abs() as f64;
+    let (m, h, d) = (s / 60.0, s / 3600.0, s / 86_400.0);
+    let round = if round_down { f64::floor } else { f64::round };
+    let text = if s < 45.0 {
+        "a few seconds".to_string()
+    } else if s < 90.0 || (round_down && m < 2.0) {
+        "a minute".to_string()
+    } else if m < 45.0 {
+        format!("{} minutes", round(m) as i64)
+    } else if m < 90.0 || (round_down && h < 2.0) {
+        "an hour".to_string()
+    } else if h < 22.0 {
+        format!("{} hours", round(h) as i64)
+    } else if h < 36.0 || (round_down && d < 2.0) {
+        "a day".to_string()
+    } else if d < 26.0 {
+        format!("{} days", round(d) as i64)
+    } else if d < 45.0 {
+        "a month".to_string()
+    } else if d < 320.0 {
+        let months = if round_down {
+            round(d / 30.4).max(1.0)
+        } else {
+            round(d / 30.4).max(2.0)
+        };
+        if months == 1.0 {
+            "a month".to_string()
+        } else {
+            format!("{} months", months as i64)
+        }
+    } else if d < 548.0 {
+        "a year".to_string()
+    } else {
+        let years = round(d / 365.0) as i64;
+        if years == 1 {
+            "a year".to_string()
+        } else {
+            format!("{years} years")
+        }
+    };
+    if secs > 0 {
+        format!("in {text}")
+    } else {
+        format!("{text} ago")
+    }
+}
+
+#[test]
+fn relative_timestamp_rounding_modes() {
+    let day = 86_400;
+    let older = -7 * 365 * day - 219 * day;
+    assert_eq!(relative_time(older, false), "8 years ago");
+    assert_eq!(relative_time(older, true), "7 years ago");
+    assert_eq!(relative_time(110, false), "in 2 minutes");
+    assert_eq!(relative_time(110, true), "in a minute");
+    assert_eq!(relative_time(-50 * day, true), "a month ago");
+    assert_eq!(relative_time(-600 * day, true), "a year ago");
+}
+
+#[test]
+fn relative_timestamp_toggle_persists_and_can_be_disabled() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rencord.json");
+    let mut manager = crate::Rencord::load(Some(path.clone()));
+    let index = manager
+        .entries()
+        .iter()
+        .position(|entry| entry.meta.id == DONT_ROUND_TIMESTAMPS)
+        .unwrap();
+    assert!(manager.enabled(DONT_ROUND_TIMESTAMPS).is_none());
+    manager.set_enabled(index, true);
+    let mut reloaded = crate::Rencord::load(Some(path.clone()));
+    assert!(reloaded.enabled(DONT_ROUND_TIMESTAMPS).is_some());
+    reloaded.set_enabled(index, false);
+    assert!(crate::Rencord::load(Some(path))
+        .enabled(DONT_ROUND_TIMESTAMPS)
+        .is_none());
 }
 
 pub struct NoProfileThemes;

@@ -71,7 +71,6 @@ fn cell(ui: &Ui, t: &Theme, clip: Rect, x: f32, y: f32, top: &str, bottom: &str)
 
 impl RustCord {
     pub(super) fn ss_members(&self, ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, g: Id) {
-        let round_down = self.round_relative_times_down();
         let id = egui::Id::new(("ss_members", g.0));
         let mut st: MembersUi = ui.data(|d| d.get_temp(id)).unwrap_or_default();
         let frame = ui.ctx().cumulative_pass_nr();
@@ -160,6 +159,7 @@ impl RustCord {
     /// Roles, and the "More Options" button (right-click a row for the same menu).
     fn ss_member_table(&self, ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, g: Id, list: &[Value]) {
         let Some(gs) = self.store.guilds.get(&g) else { return };
+        let round_down = self.round_relative_times_down();
         let w = ui.available_width();
         let now = chrono::Utc::now().timestamp();
 

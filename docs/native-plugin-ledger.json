@@ -24215,7 +24215,8 @@
       "cpu_one_core_percent": 17.68,
       "sample_seconds": 10,
       "child_processes": 0,
-      "result": "One isolated Windows demo sample after three seconds of warmup. First launch did not capture a title. The instrumented launch opened the expected window and reported missing voice cue assets. No live account or plugin interaction was measured."
+      "result": "One isolated Windows demo sample after three seconds of warmup. First launch did not capture a title. The instrumented launch opened the expected window and reported missing voice cue assets.",
+      "demo_ui": "Catalog showed 174 entries and 29 native matches. The local module settings validated a pasted synthetic plugin. Its message transformation rendered in demo chat, persisted across restart, and stopped after disabling the slot. Test source was cleared. This baseline evidence does not cover the new Flux bridge, local file picker, or a live Discord account."
     },
     "unit_tests": {
       "rencord": 69,

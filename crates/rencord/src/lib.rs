@@ -12,6 +12,7 @@ pub mod plugins;
 pub mod settings;
 pub mod theme;
 pub use rencord_js::catalog as vencord_catalog;
+pub use rencord_js::translator as vencord_translator;
 
 pub use settings::{PluginSettings, SettingDef, SettingKind, SettingValue};
 
@@ -82,6 +83,11 @@ pub trait Plugin: Send {
     /// Called before an edit is submitted. Return `false` to cancel.
     fn before_edit(&mut self, _cx: &Cx, _channel: Id, _content: &mut String) -> bool {
         true
+    }
+
+    /// Native compatibility hook with the real edited message ID.
+    fn before_edit_with_id(&mut self, cx: &Cx, channel: Id, _message: Id, content: &mut String) -> bool {
+        self.before_edit(cx, channel, content)
     }
 
     /// A message arrived over the gateway.
@@ -299,6 +305,10 @@ impl Rencord {
 
     pub fn before_edit(&mut self, channel: Id, content: &mut String) -> bool {
         self.each(|p, cx| p.before_edit(cx, channel, content))
+    }
+
+    pub fn before_edit_with_id(&mut self, channel: Id, message: Id, content: &mut String) -> bool {
+        self.each(|p, cx| p.before_edit_with_id(cx, channel, message, content))
     }
 
     pub fn message_create(&mut self, msg: &mut Message) {

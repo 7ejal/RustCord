@@ -69,5 +69,9 @@ pub fn builtin() -> Vec<Box<dyn Plugin>> {
         Box::new(BetterNsfwTag),
         Box::new(GameActivityToggle),
         Box::new(javascript::JavaScriptPlugin::default()),
+        Box::new(javascript::VencordModulePlugin::new(0)),
+        Box::new(javascript::VencordModulePlugin::new(1)),
+        Box::new(javascript::VencordModulePlugin::new(2)),
+        Box::new(javascript::VencordModulePlugin::new(3)),
     ]
 }

@@ -7,7 +7,7 @@ name: macOS build
 
 on:
   push:
-    branches: [main, macos, fix/vencord-setup-and-picker]
+    branches: [main, macos, prototype/native-vencord-translator]
   pull_request:
   release:
     types: [published]

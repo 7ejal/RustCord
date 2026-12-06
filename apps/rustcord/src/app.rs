@@ -3272,7 +3272,7 @@ impl RustCord {
             }
             return;
         }
-        if !self.rencord.before_edit(e.channel, &mut e.text) {
+        if !self.rencord.before_edit_with_id(e.channel, e.msg, &mut e.text) {
             self.toast("A Rencord plugin blocked this edit.", false);
             return;
         }

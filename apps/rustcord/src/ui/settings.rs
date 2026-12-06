@@ -3060,6 +3060,7 @@ impl RustCord {
         return;
         }
         heading(ui, t, "Native Rencord plugin settings");
+        ui.label("Four Vencord module slots can run supported imported JavaScript directly in this interface. Unsupported plugins still need native ports.");
 
         let mut toggles = Vec::new();
         let mut changes = Vec::new();
@@ -3085,6 +3086,21 @@ impl RustCord {
                 ui.label(RichText::new(format!("by {}", e.meta.authors.join(" & "))).size(11.5).color(t.text_muted));
                 if !e.settings.defs().is_empty() {
                     CollapsingHeader::new(RichText::new("Settings").color(t.header_secondary)).id_salt(("plugin_settings", i)).show(ui, |ui| {
+                        if e.meta.id.starts_with("vencord-module-") {
+                            ui.label("Paste a local JavaScript module (export default definePlugin). For TypeScript use the offline strip-types helper. Only trusted code; plugins can change or cancel messages.");
+                            let report_id = ui.id().with(("vencord_module_validation", i));
+                            if ui.button("Validate saved module").clicked() {
+                                let report = rencord::vencord_translator::inspect(&e.settings.text("source"), &e.settings.text("overrides"));
+                                let message = match report {
+                                    Ok(s) => format!("Supported structure: {s}. Actual hook behavior still needs testing."),
+                                    Err(e) => e,
+                                };
+                                ui.data_mut(|d| d.insert_temp(report_id, message));
+                            }
+                            if let Some(report) = ui.data(|d| d.get_temp::<String>(report_id)) {
+                                ui.label(report);
+                            }
+                        }
                         for def in e.settings.defs() {
                             if let Some(v) = setting_widget(ui, t, i, def, e.settings.get(def.key)) {
                                 changes.push((i, def.key, v));

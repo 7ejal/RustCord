@@ -1,6 +1,7 @@
 //! Minimal opt-in native JavaScript adapter. No filesystem, network, IPC,
 //! token, DOM, module loader or arbitrary native capability is exported.
 pub mod catalog;
+pub mod translator;
 
 use rquickjs::{Context, Runtime};
 use serde_json::Value;

@@ -2,7 +2,7 @@
 
 Use [the source-level ledger](docs/native-plugin-ledger.json) and [audit](docs/native-plugin-audit.md) for the acceptance gate and detailed source evidence.
 
-Current coverage: **0 fully verified**, **29 native implementations (partial/unverified)**, **145 unsupported**. Of unsupported entries, 109 require patch replacement, 28 other native/API work, and 8 host-specific work. Native source registration and unit tests are not feature-parity certification.
+Current coverage: **0 fully verified**, **30 native implementations (partial/unverified)**, **144 unsupported**. Of unsupported entries, 109 require patch replacement, 27 other native/API work, and 8 host-specific work.
 
 | Plugin | Target | Upstream patches | Native status |
 |---|---|---|---|
@@ -46,7 +46,7 @@ Current coverage: **0 fully verified**, **29 native implementations (partial/unv
 | DirectFileDownload | desktop | yes | unsupported |
 | DisableCallIdle | any | yes | unsupported |
 | DisableDeepLinks | web | yes | unsupported |
-| DontRoundMyTimestamps | any | no | unsupported |
+| DontRoundMyTimestamps | any | no | partial_unverified |
 | EditUsers | any | yes | unsupported |
 | Experiments | any | yes | unsupported |
 | ExpressionManager | any | yes | unsupported |

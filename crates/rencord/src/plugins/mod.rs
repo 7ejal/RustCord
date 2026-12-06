@@ -95,7 +95,13 @@ mod compatibility_tests {
         let entries = builtin();
         let catalog = crate::vencord_catalog::catalog();
         let names: std::collections::HashSet<_> = entries.iter().filter_map(|e|e.meta().vencord_equivalent).collect();
-        assert_eq!(names.len(),30);
+        let ledger: serde_json::Value = serde_json::from_str(include_str!("../../../../docs/native-plugin-ledger.json")).unwrap();
+        let audited = ledger["plugins"].as_array().unwrap();
+        let documented_ports: std::collections::HashSet<_> = audited.iter()
+            .filter(|row| row["native"].is_object())
+            .map(|row| row["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, documented_ports);
         assert!(names.iter().all(|name|catalog.iter().any(|row|row.name.as_str()==*name)));
         assert_eq!(entries.iter().filter(|e|e.meta().vencord_equivalent.is_some()).count(),names.len());
         for name in ["CharacterCounter","ReplyTimestamp","NoTypingAnimation","CopyUserURLs"] {

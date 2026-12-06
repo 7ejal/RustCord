@@ -2,7 +2,7 @@ name: Windows prototype
 on:
   workflow_dispatch:
   push:
-    branches: [main, prototype/cross-platform-vencord]
+    branches: [main, prototype/integrated-vencord]
   pull_request:
 permissions:
   contents: read
@@ -15,19 +15,16 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: rustup show
-      - name: Companion tests
-        run: |
-          rustc --edition=2021 --test apps/rustcord/src/vencord_companion.rs -o companion-tests.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          .\companion-tests.exe
       - name: Native build
         run: cargo build --locked --release -p rustcord
+      - name: Engine tests
+        run: cargo test --locked -p rustcord vencord_engine::tests
       - name: Package portable prototype
         run: |
           New-Item -ItemType Directory -Force dist
-          Copy-Item target/release/rustcord.exe,LICENSE,THIRD_PARTY_NOTICES.md,VENCORD-COMPANION.md dist/
+          Copy-Item target/release/rustcord.exe,LICENSE,THIRD_PARTY_NOTICES.md,VENCORD-INTEGRATION.md dist/
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: rustcord-windows-companion-prototype-x64
+          name: rustcord-windows-integrated-prototype-x64
           path: dist/

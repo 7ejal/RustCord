@@ -5,7 +5,7 @@ name: Linux build
 
 on:
   push:
-    branches: [main, linux, prototype/cross-platform-vencord]
+    branches: [main, linux, prototype/integrated-vencord]
   pull_request:
   release:
     types: [published]
@@ -35,11 +35,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: Swatinem/rust-cache@v2
-
-      - name: Companion unit tests
-        run: |
-          rustc --edition=2021 --test apps/rustcord/src/vencord_companion.rs -o companion-tests
-          ./companion-tests
 
       - name: Build
         # The badge registry's address comes from a repository secret, like

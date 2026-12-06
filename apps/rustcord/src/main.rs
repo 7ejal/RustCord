@@ -41,7 +41,7 @@ mod style;
 mod system_fonts;
 mod ui;
 mod updater;
-mod vencord_companion;
+mod vencord_engine;
 mod video;
 mod window_frame;
 mod window_place;
@@ -70,22 +70,9 @@ fn app_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
-    // Explicit companion mode never initializes native credentials, gateway, or voice.
-    match vencord_companion::parse(std::env::args_os().skip(1)) {
-        Ok(vencord_companion::Request::Native) => {}
-        Ok(vencord_companion::Request::Companion(path)) => {
-            if let Err(error) = vencord_companion::launch(path.as_deref()) {
-                eprintln!("Could not start Vencord companion: {error}");
-                #[cfg(windows)]
-                rfd::MessageDialog::new().set_title("Vencord companion").set_description(error.to_string()).show();
-                std::process::exit(1);
-            }
-            return Ok(());
-        }
-        Err(error) => {
-            eprintln!("{error}");
-            std::process::exit(2);
-        }
+    // Web mode is a separate UI path; no native backend or account store starts.
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--vencord")) {
+        return vencord_engine::run();
     }
     // Before anything (the log, the saved accounts) is written there.
     cache::make_folders_private();
@@ -145,5 +132,6 @@ fn main() -> eframe::Result<()> {
         Ok(()) => log::info!("RustCord exited normally (window closed)"),
         Err(e) => log::error!("RustCord exited with an error: {e}"),
     }
+    if result.is_ok() { vencord_engine::restart_if_requested(); }
     result
 }

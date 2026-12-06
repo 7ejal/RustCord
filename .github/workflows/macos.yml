@@ -7,7 +7,7 @@ name: macOS build
 
 on:
   push:
-    branches: [main, macos, prototype/cross-platform-vencord]
+    branches: [main, macos, prototype/integrated-vencord]
   pull_request:
   release:
     types: [published]
@@ -50,11 +50,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-
-      - name: Companion unit tests
-        run: |
-          rustc --edition=2021 --test apps/rustcord/src/vencord_companion.rs -o companion-tests
-          ./companion-tests
 
       - name: Build
         # The badge registry's address comes from a repository secret, like

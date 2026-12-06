@@ -62,7 +62,7 @@ mod tests {
     #[test]
     fn allows_typing_in_ignored_channels() {
         let mut s = settings();
-        s.set("ignoreChannels", SettingValue::Text("111, 222\n333".into()));
+        s.set("ignoreChannels", SettingValue::Text("111, 222\n333".into())).unwrap();
         let cx = Cx { me: None, settings: &s };
         assert!(SilentTyping.typing(&cx, Id(111)));
         assert!(SilentTyping.typing(&cx, Id(222)));
@@ -81,10 +81,10 @@ mod tests {
         assert!(!r.entries()[idx].enabled);
         assert!(r.typing(Id(99)));
 
-        r.set_enabled(idx, true);
+        r.set_enabled(idx, true).unwrap();
         assert!(!r.typing(Id(99)));
 
-        r.set_setting(idx, "ignoreChannels", SettingValue::Text("99".into()));
+        r.set_setting(idx, "ignoreChannels", SettingValue::Text("99".into())).unwrap();
         assert!(r.typing(Id(99)));
         assert!(!r.typing(Id(100)));
     }

@@ -96,8 +96,8 @@ mod tests {
 
     fn settings(rules: &str, apply_on_edit: bool) -> PluginSettings {
         let mut s = PluginSettings::new(TextReplace.settings(), Default::default());
-        s.set("rules", SettingValue::Text(rules.into()));
-        s.set("applyOnEdit", SettingValue::Bool(apply_on_edit));
+        s.set("rules", SettingValue::Text(rules.into())).unwrap();
+        s.set("applyOnEdit", SettingValue::Bool(apply_on_edit)).unwrap();
         s
     }
 
@@ -174,12 +174,12 @@ mod tests {
             .expect("TextReplace registered");
         assert!(!r.entries()[idx].enabled);
 
-        r.set_setting(idx, "rules", SettingValue::Text("teh => the".into()));
+        r.set_setting(idx, "rules", SettingValue::Text("teh => the".into())).unwrap();
         let mut m = out("teh test");
         assert!(r.before_send(&mut m));
         assert_eq!(m.content, "teh test");
 
-        r.set_enabled(idx, true);
+        r.set_enabled(idx, true).unwrap();
         assert!(r.before_send(&mut m));
         assert_eq!(m.content, "the test");
     }

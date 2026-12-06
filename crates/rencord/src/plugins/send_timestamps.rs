@@ -126,7 +126,7 @@ mod tests {
 
     fn settings(replace: bool) -> PluginSettings {
         let mut s = PluginSettings::new(SendTimestamps.settings(), Default::default());
-        s.set("replaceMessageContents", SettingValue::Bool(replace));
+        s.set("replaceMessageContents", SettingValue::Bool(replace)).unwrap();
         s
     }
 
@@ -218,7 +218,7 @@ mod tests {
         assert!(r.before_send(&mut m));
         assert_eq!(m.content, "`12:00`");
 
-        r.set_enabled(idx, true);
+        r.set_enabled(idx, true).unwrap();
         assert!(r.before_send(&mut m));
         assert!(m.content.starts_with("<t:"));
     }

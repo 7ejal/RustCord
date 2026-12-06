@@ -68,6 +68,7 @@ pub enum SettingsTab {
     About,
 }
 
+#[derive(Clone)]
 pub struct ReplyTarget {
     pub channel: Id,
     pub msg: Id,
@@ -1395,6 +1396,7 @@ impl RustCord {
     }
 
     fn reset_session(&mut self) {
+        self.rencord.set_me(None);
         self.store = Store::default();
         self.registry.clear();
         self.registry_asked.clear();
@@ -3164,7 +3166,7 @@ impl RustCord {
         let content = self.expand_shortcodes(&content, channel);
         let content = self.resolve_mentions(&content, channel);
 
-        let reply = self.reply.take().filter(|r| r.channel == channel);
+        let reply = self.reply.as_ref().filter(|r| r.channel == channel).cloned();
         let mut out = OutgoingMessage {
             channel_id: channel,
             content,
@@ -3176,6 +3178,9 @@ impl RustCord {
                 parse: vec!["users".into(), "roles".into(), "everyone".into()],
                 replied_user: false,
             }),
+            uploads: self.uploads.get(&channel).into_iter().flatten()
+                .map(|u| discord::model::Upload { filename: u.name.clone(), data: u.data.clone() })
+                .collect(),
             ..Default::default()
         };
 
@@ -3183,15 +3188,13 @@ impl RustCord {
             self.toast("A Rencord plugin blocked this message.", false);
             return;
         }
-        out.uploads = self
-            .uploads
-            .remove(&channel)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|u| discord::model::Upload { filename: u.name, data: u.data })
-            .collect();
         if out.content.trim().is_empty() && out.uploads.is_empty() {
             return;
+        }
+        // Consume composer state only once the plugin pipeline accepts the send.
+        self.uploads.remove(&channel);
+        if reply.is_some() {
+            self.reply = None;
         }
         let uploading = out.uploads.len();
 

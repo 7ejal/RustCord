@@ -1,0 +1,44 @@
+name: Native SDK
+on:
+  push:
+    branches: [implementation/native-sdk]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  libraries:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: native-sdk-libraries
+      - run: cargo test --locked -p discord -p rencord --lib
+  windows-app:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: native-sdk-windows
+      - run: cargo build --locked --release -p rustcord
+      - run: cargo test --locked --release -p rustcord --bin rustcord
+      - name: Package unverified development artifact
+        run: |
+          New-Item -ItemType Directory -Force dist
+          Copy-Item target/release/rustcord.exe,LICENSE dist/
+          Get-FileHash dist/rustcord.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustcord-native-sdk-dev-windows-x64
+          path: dist/

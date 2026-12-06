@@ -138,13 +138,13 @@ mod tests {
     #[test]
     fn respects_ignore_lists() {
         let mut s = settings();
-        s.set("ignoreUsers", SettingValue::Text("5, 6".into()));
+        s.set("ignoreUsers", SettingValue::Text("5, 6".into())).unwrap();
         let cx = Cx { me: Some(Id(9)), settings: &s };
         let mut m = msg(5, "hello");
         assert_eq!(MessageLogger.message_delete(&cx, &mut m), DeleteAction::Remove);
 
-        s.set("ignoreUsers", SettingValue::Text(String::new()));
-        s.set("ignoreSelf", SettingValue::Bool(true));
+        s.set("ignoreUsers", SettingValue::Text(String::new())).unwrap();
+        s.set("ignoreSelf", SettingValue::Bool(true)).unwrap();
         let cx = Cx { me: Some(Id(5)), settings: &s };
         assert_eq!(MessageLogger.message_delete(&cx, &mut m), DeleteAction::Remove);
     }

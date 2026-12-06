@@ -4,6 +4,31 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Maximum UTF-8 bytes in a single text setting.
+pub const MAX_TEXT_BYTES: usize = 64 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingError {
+    UnknownKey,
+    WrongType,
+    OutOfRange,
+    InvalidOption,
+    TextTooLong,
+}
+
+impl std::fmt::Display for SettingError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::UnknownKey => "Unknown setting",
+            Self::WrongType => "Incorrect setting type",
+            Self::OutOfRange => "Number outside permitted range",
+            Self::InvalidOption => "Unknown selection",
+            Self::TextTooLong => "Text exceeds the size limit",
+        })
+    }
+}
+impl std::error::Error for SettingError {}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SettingValue {
@@ -35,6 +60,22 @@ pub enum SettingKind {
 }
 
 impl SettingKind {
+    pub fn validate(&self, value: &SettingValue) -> Result<(), SettingError> {
+        match (self, value) {
+            (Self::Bool { .. }, SettingValue::Bool(_)) => Ok(()),
+            (Self::Text { .. }, SettingValue::Text(text)) => {
+                if text.len() <= MAX_TEXT_BYTES { Ok(()) } else { Err(SettingError::TextTooLong) }
+            }
+            (Self::Number { min, max, .. }, SettingValue::Number(n)) => {
+                if n.is_finite() && n >= min && n <= max { Ok(()) } else { Err(SettingError::OutOfRange) }
+            }
+            (Self::Select { options, .. }, SettingValue::Text(text)) => {
+                if options.iter().any(|(key, _)| *key == text) { Ok(()) } else { Err(SettingError::InvalidOption) }
+            }
+            _ => Err(SettingError::WrongType),
+        }
+    }
+
     pub fn default_value(&self) -> SettingValue {
         match self {
             SettingKind::Bool { default } => SettingValue::Bool(*default),
@@ -103,16 +144,15 @@ impl PluginSettings {
     }
 
     pub fn get(&self, key: &str) -> SettingValue {
-        self.values
-            .get(key)
-            .cloned()
-            .or_else(|| {
-                self.defs
-                    .iter()
-                    .find(|d| d.key == key)
-                    .map(|d| d.kind.default_value())
-            })
-            .unwrap_or(SettingValue::Bool(false))
+        if let Some(def) = self.defs.iter().find(|d| d.key == key) {
+            if let Some(value) = self.values.get(key) {
+                if def.kind.validate(value).is_ok() {
+                    return value.clone();
+                }
+            }
+            return def.kind.default_value();
+        }
+        SettingValue::Bool(false)
     }
 
     pub fn bool(&self, key: &str) -> bool {
@@ -145,7 +185,53 @@ impl PluginSettings {
             .collect()
     }
 
-    pub fn set(&mut self, key: &str, value: SettingValue) {
+    pub fn set(&mut self, key: &str, value: SettingValue) -> Result<(), SettingError> {
+        let def = self.defs.iter().find(|d| d.key == key).ok_or(SettingError::UnknownKey)?;
+        def.kind.validate(&value)?;
         self.values.insert(key.to_string(), value);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod validation_tests {
+    use super::*;
+    fn settings() -> PluginSettings {
+        PluginSettings::new(vec![
+            SettingDef::bool("on", "On", "", true),
+            SettingDef::number("n", "N", "", 2.0, 0.0, 10.0),
+            SettingDef::select("choice", "Choice", "", "a", &[("a", "A"), ("b", "B")]),
+            SettingDef::text("text", "Text", "", "", false),
+        ], BTreeMap::new())
+    }
+    #[test]
+    fn invalid_updates_do_not_change_values() {
+        let mut s = settings();
+        assert_eq!(s.set("on", SettingValue::Text("false".into())), Err(SettingError::WrongType));
+        assert!(s.bool("on"));
+        assert_eq!(s.set("n", SettingValue::Number(f64::NAN)), Err(SettingError::OutOfRange));
+        assert_eq!(s.set("n", SettingValue::Number(11.0)), Err(SettingError::OutOfRange));
+        assert_eq!(s.set("choice", SettingValue::Text("c".into())), Err(SettingError::InvalidOption));
+        assert_eq!(s.set("text", SettingValue::Text("x".repeat(MAX_TEXT_BYTES+1))), Err(SettingError::TextTooLong));
+        assert_eq!(s.set("unknown", SettingValue::Bool(false)), Err(SettingError::UnknownKey));
+        assert!(s.values().is_empty());
+    }
+    #[test]
+    fn valid_updates_accept_boundaries_and_choices() {
+        let mut s = settings();
+        s.set("n", SettingValue::Number(10.0)).unwrap();
+        s.set("choice", SettingValue::Text("b".into())).unwrap();
+        assert_eq!(s.number("n"), 10.0);
+        assert_eq!(s.text("choice"), "b");
+    }
+    #[test]
+    fn invalid_saved_data_falls_back_without_erasing_it() {
+        let mut s = settings();
+        s.values.insert("n".into(), SettingValue::Text("bad".into()));
+        s.values.insert("future".into(), SettingValue::Bool(true));
+        assert_eq!(s.number("n"), 2.0);
+        assert_eq!(s.values().get("future"), Some(&SettingValue::Bool(true)));
+        assert_eq!(s.get("future"), SettingValue::Bool(false));
+        assert_eq!(s.values().get("n"), Some(&SettingValue::Text("bad".into())));
     }
 }

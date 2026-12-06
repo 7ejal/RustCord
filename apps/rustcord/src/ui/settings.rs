@@ -2985,12 +2985,20 @@ impl RustCord {
     fn plugins_tab(&mut self, ui: &mut Ui, t: &Theme) {
         heading(ui, t, "Rencord Plugins");
         ui.label(
-            RichText::new("RustCord's built-in mod system. Plugins tagged \"Vencord port\" work like the Vencord plugin with the same name.")
+            RichText::new("RustCord's built-in mod system. Plugins tagged \"Vencord port\" have a declared native equivalent; full parity may not be verified.")
                 .color(t.text_muted),
         );
         ui.add_space(12.0);
 
+        if let Some(error) = self.rencord.config_error() {
+            ui.colored_label(t.danger, error);
+        }
+        let error_id = ui.id().with("rencord_setting_error");
+        if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
+            ui.colored_label(t.danger, error);
+        }
         let mut toggles = Vec::new();
+        let mut restarts = Vec::new();
         let mut changes = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {
             Frame::none().fill(t.bg_secondary).rounding(8.0).inner_margin(14.0).show(ui, |ui| {
@@ -3008,6 +3016,9 @@ impl RustCord {
                     });
                 });
                 ui.label(RichText::new(e.meta.description).color(t.text_normal));
+                if e.enabled && ui.button("Restart plugin").clicked() {
+                    restarts.push(i);
+                }
                 if let Some(c) = &e.crashed {
                     ui.colored_label(t.danger, c);
                 }
@@ -3025,10 +3036,22 @@ impl RustCord {
             ui.add_space(8.0);
         }
         for (i, on) in toggles {
-            self.rencord.set_enabled(i, on);
+            match self.rencord.set_enabled(i, on) {
+                Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
+                Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
+            }
+        }
+        for i in restarts {
+            match self.rencord.restart(i) {
+                Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
+                Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
+            }
         }
         for (i, key, value) in changes {
-            self.rencord.set_setting(i, key, value);
+            match self.rencord.set_setting(i, key, value) {
+                Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
+                Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
+            }
         }
     }
 

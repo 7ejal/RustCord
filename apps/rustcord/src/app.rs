@@ -1849,9 +1849,15 @@ impl RustCord {
                 self.trim_once_settled(300);
                 self.trim_once_settled(1500);
             }
-            "GUILD_UPDATE" => self.store.guild_update(&d),
-            "GUILD_EMOJIS_UPDATE" => self.store.guild_emojis_update(&d),
-            "GUILD_STICKERS_UPDATE" => self.store.guild_stickers_update(&d),
+            "GUILD_UPDATE" => {
+                self.store.guild_update(&d);
+                if let Some(guild) = Id::from_value(&d["id"]) { self.emit_plugin_event(PluginEvent::GuildChanged { guild }); }
+            }
+            "GUILD_EMOJIS_UPDATE" | "GUILD_STICKERS_UPDATE" => {
+                if name == "GUILD_EMOJIS_UPDATE" { self.store.guild_emojis_update(&d); }
+                else { self.store.guild_stickers_update(&d); }
+                if let Some(guild) = Id::from_value(&d["guild_id"]) { self.emit_plugin_event(PluginEvent::ExpressionsChanged { guild }); }
+            }
             // A command or button you used got no answer in time.
             "INTERACTION_FAILURE" => {
                 if !self.interaction_done(d["nonce"].as_str().unwrap_or(""), false) {
@@ -1870,23 +1876,37 @@ impl RustCord {
             "PASSIVE_UPDATE_V2" => self.store.passive_update(&d),
             "GUILD_CREATE" => {
                 self.store.upsert_guild(&d);
+                if let Some(guild) = Id::from_value(&d["id"]) { self.emit_plugin_event(PluginEvent::GuildChanged { guild }); }
             }
             "GUILD_DELETE" => {
                 if !d["unavailable"].as_bool().unwrap_or(false) {
                     if let Some(id) = Id::from_value(&d["id"]) {
+                        let known = self.store.guilds.contains_key(&id);
                         self.store.remove_guild(id);
                         if self.current_guild == Some(id) {
                             self.select_guild(None);
                         }
+                        if known { self.emit_plugin_event(PluginEvent::GuildListChanged); }
                     }
                 }
             }
-            "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => self.store.upsert_channel(&d),
+            "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
+                let id = Id::from_value(&d["id"]);
+                let was_visible = id.is_some_and(|id| crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(id).is_some());
+                self.store.upsert_channel(&d);
+                if let Some(channel) = id {
+                    if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(channel).is_some() {
+                        self.emit_plugin_event(PluginEvent::ChannelChanged { channel });
+                    } else if was_visible { self.emit_plugin_event(PluginEvent::ChannelListChanged); }
+                }
+            }
             "CHANNEL_RECIPIENT_ADD" => self.store.group_recipient(&d, true),
             "CHANNEL_RECIPIENT_REMOVE" => self.store.group_recipient(&d, false),
             "CHANNEL_DELETE" | "THREAD_DELETE" => {
                 if let Some(id) = Id::from_value(&d["id"]) {
+                    let was_visible = crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(id).is_some();
                     self.remove_channel_and_navigate(id, Id::from_value(&d["parent_id"]));
+                    if was_visible { self.emit_plugin_event(PluginEvent::ChannelListChanged); }
                 }
             }
             "THREAD_LIST_SYNC" => self.store.thread_list_sync(&d),
@@ -1904,13 +1924,16 @@ impl RustCord {
                     self.backend.send(crate::backend::Command::FetchPins(ch));
                 }
             }
-            "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" => self.store.upsert_role(&d),
-            "GUILD_ROLE_DELETE" => self.store.remove_role(&d),
+            "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" | "GUILD_ROLE_DELETE" => {
+                if name == "GUILD_ROLE_DELETE" { self.store.remove_role(&d); } else { self.store.upsert_role(&d); }
+                if let Some(guild) = Id::from_value(&d["guild_id"]) { self.emit_plugin_event(PluginEvent::RolesChanged { guild }); }
+            }
             "GUILD_MEMBER_UPDATE" => {
                 if let Some(g) = Id::from_value(&d["guild_id"]) {
                     self.store.remember_member(g, &d);
                 }
-                self.store.member_update(&d)
+                self.store.member_update(&d);
+                if let Some(guild) = Id::from_value(&d["guild_id"]) { self.emit_plugin_event(PluginEvent::MembersChanged { guild }); }
             }
             "GUILD_MEMBERS_CHUNK" => {
                 if let Some(g) = Id::from_value(&d["guild_id"]) {
@@ -1922,11 +1945,19 @@ impl RustCord {
                     }
                 }
             }
-            "TYPING_START" => self.store.typing_start(&d),
+            "TYPING_START" => {
+                self.store.typing_start(&d);
+                if let Some(channel) = Id::from_value(&d["channel_id"]) { self.emit_plugin_event(PluginEvent::TypingChanged { channel }); }
+            }
             "MESSAGE_REACTION_ADD"
             | "MESSAGE_REACTION_REMOVE"
             | "MESSAGE_REACTION_REMOVE_ALL"
-            | "MESSAGE_REACTION_REMOVE_EMOJI" => self.store.reaction_event(name, &d),
+            | "MESSAGE_REACTION_REMOVE_EMOJI" => {
+                self.store.reaction_event(name, &d);
+                if let (Some(channel),Some(message)) = (Id::from_value(&d["channel_id"]),Id::from_value(&d["message_id"])) {
+                    self.emit_plugin_event(PluginEvent::ReactionChanged { channel, message });
+                }
+            }
             "MESSAGE_CREATE" => {
                 if let (Some(g), Some(member)) = (Id::from_value(&d["guild_id"]), d.get("member")) {
                     let mut m = member.clone();
@@ -1972,11 +2003,15 @@ impl RustCord {
                         raw.merge(&newer);
                         if let Ok(all) = discord::settings_proto::decode_wire(&raw.to_wire()) {
                             self.apply_account_settings(all, false);
+                            self.emit_plugin_event(PluginEvent::AccountSettingsChanged);
                         }
                     }
                 }
             }
-            "MESSAGE_ACK" => self.store.message_ack(&d),
+            "MESSAGE_ACK" => {
+                self.store.message_ack(&d);
+                if let Some(channel) = Id::from_value(&d["channel_id"]) { self.emit_plugin_event(PluginEvent::ReadStateChanged { channel }); }
+            }
             "GUILD_MEMBER_LIST_UPDATE" => self.store.member_list_update(&d),
             "VOICE_STATE_UPDATE" => {
                 // Discord's "stream started / ended" sounds: someone in your call (or
@@ -1991,6 +2026,7 @@ impl RustCord {
                     self.voice_cue(if was_live { crate::audio::Cue::StreamEnded } else { crate::audio::Cue::StreamStarted });
                 }
                 self.voice_dispatch(name, &d);
+                if let Some(channel) = Id::from_value(&d["channel_id"]) { self.emit_plugin_event(PluginEvent::VoiceChanged { channel }); }
             }
             // (Several voice changes at once, each as it would come alone.)
             "VOICE_STATE_UPDATE_BATCH" => {
@@ -2004,7 +2040,12 @@ impl RustCord {
                 self.soundboard_dispatch(name, &d)
             }
             "STREAM_CREATE" | "STREAM_SERVER_UPDATE" | "STREAM_UPDATE" | "STREAM_DELETE" => self.stream_dispatch(name, &d),
-            "PRESENCE_UPDATE" => self.store.presence_update(&d),
+            "PRESENCE_UPDATE" => {
+                self.store.presence_update(&d);
+                if let Some(user) = Id::from_value(&d["user"]["id"]).or_else(|| Id::from_value(&d["user_id"])) {
+                    self.emit_plugin_event(PluginEvent::PresenceChanged { user });
+                }
+            }
             "READY_SUPPLEMENTAL" => {
                 // Servers' then friends' copies of each presence; the store
                 // keeps the one Discord would show.
@@ -2034,8 +2075,15 @@ impl RustCord {
                     self.store.add_private_channel(c);
                 }
             }
-            "RELATIONSHIP_ADD" | "RELATIONSHIP_UPDATE" => self.store.relationship_add(&d),
-            "RELATIONSHIP_REMOVE" => self.store.relationship_remove(&d),
+            "RELATIONSHIP_ADD" | "RELATIONSHIP_UPDATE" => {
+                self.store.relationship_add(&d);
+                if let Some(user) = Id::from_value(&d["id"]) { self.emit_plugin_event(PluginEvent::RelationshipChanged { user }); }
+            }
+            "RELATIONSHIP_REMOVE" => {
+                let known = Id::from_value(&d["id"]).is_some_and(|id| self.store.relationships.contains_key(&id));
+                self.store.relationship_remove(&d);
+                if known { self.emit_plugin_event(PluginEvent::RelationshipListChanged); }
+            }
             "USER_GUILD_SETTINGS_UPDATE" => {
                 self.store.apply_guild_settings(&d);
                 self.take_account_folds(std::slice::from_ref(&d), false);
@@ -4211,6 +4259,9 @@ impl eframe::App for RustCord {
         self.close_to_tray(ctx);
         self.handle_shortcuts(ctx);
         self.pump_events();
+        if self.rencord.poll_tasks() {
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
         if let (Some(action), Some(ch)) = (DEV_ACTION.lock().ok().and_then(|mut a| a.take()), self.current_channel) {
             match action {
                 DevAction::Send(text) => self.send_message(ch, text),

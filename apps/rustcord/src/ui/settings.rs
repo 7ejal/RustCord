@@ -3032,6 +3032,16 @@ impl RustCord {
                     ui.colored_label(t.danger, c);
                 }
                 ui.label(RichText::new(format!("by {}", e.meta.authors.join(" & "))).size(11.5).color(t.text_muted));
+                if let Some(error) = e.last_service_error {
+                    ui.colored_label(t.danger, error);
+                }
+                if e.stats.calls > 0 {
+                    CollapsingHeader::new("Diagnostics").id_salt(("rencord_diag", i)).show(ui, |ui| {
+                        ui.label(format!("Hooks: {} · Panics: {} · Pending jobs: {}", e.stats.calls, e.stats.panics, self.rencord.pending_tasks(i)));
+                        ui.label(format!("Average hook: {:.2} µs · Longest: {:.2} µs",
+                            e.stats.total_nanos as f64 / e.stats.calls as f64 / 1000.0, e.stats.max_nanos as f64 / 1000.0));
+                    });
+                }
                 if !e.plugin.capabilities().is_empty() {
                     ui.label(RichText::new("Permissions").color(t.header_secondary));
                     for &capability in e.plugin.capabilities() {

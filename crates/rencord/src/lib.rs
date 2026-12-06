@@ -14,6 +14,7 @@ pub mod plugins;
 pub mod settings;
 pub mod services;
 pub mod theme;
+pub mod tasks;
 
 pub use settings::{PluginSettings, SettingDef, SettingError, SettingKind, SettingValue};
 
@@ -26,6 +27,9 @@ use events::{Event, EventContext, EventMask, StoreView};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::io::{self, Write};
+use std::cell::RefCell;
+use std::time::Instant;
+use tasks::{Scope, TaskPool, TaskResult};
 
 #[derive(Clone, Debug)]
 pub struct PluginMeta {
@@ -83,6 +87,7 @@ pub trait Plugin: Send {
     /// Explicit subscription interests. Disabled plugins receive no events.
     fn event_mask(&self) -> EventMask { EventMask::NONE }
     fn on_event(&mut self, _cx: &EventContext<'_>, _event: Event) {}
+    fn on_task_result(&mut self, _cx: &Cx, _result: TaskResult) {}
 
     /// Optional native message header name contribution. First provider wins.
     fn message_header_names(&self, _cx: &Cx, _nick: &str, _username: &str)
@@ -139,6 +144,14 @@ pub trait Plugin: Send {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HookStats {
+    pub calls: u64,
+    pub panics: u64,
+    pub total_nanos: u64,
+    pub max_nanos: u64,
+}
+
 pub struct Entry {
     pub plugin: Box<dyn Plugin>,
     pub meta: PluginMeta,
@@ -146,6 +159,8 @@ pub struct Entry {
     pub settings: PluginSettings,
     grants: BTreeSet<Capability>,
     generation: u64,
+    pub stats: HookStats,
+    pub last_service_error: Option<&'static str>,
     /// Set if the plugin panicked; it is disabled until restart.
     pub crashed: Option<String>,
 }
@@ -193,6 +208,7 @@ pub struct Rencord {
     account_generation: u64,
     event_sequence: u64,
     last_selection: Option<(Option<Id>, Option<Id>)>,
+    tasks: TaskPool,
     pub theme: ThemeConfig,
 }
 
@@ -221,9 +237,16 @@ impl Entry {
     /// Compiled-in Rust plugins are trusted code; panics are not a sandbox.
     fn guarded<R>(&mut self, me: Option<Id>, fallback: R, f: impl FnOnce(&mut dyn Plugin, &Cx) -> R) -> R {
         let cx = Cx { me, settings: &self.settings };
-        match catch_unwind(AssertUnwindSafe(|| f(self.plugin.as_mut(), &cx))) {
+        let started = Instant::now();
+        let result = catch_unwind(AssertUnwindSafe(|| f(self.plugin.as_mut(), &cx)));
+        let elapsed = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+        self.stats.calls = self.stats.calls.saturating_add(1);
+        self.stats.total_nanos = self.stats.total_nanos.saturating_add(elapsed);
+        self.stats.max_nanos = self.stats.max_nanos.max(elapsed);
+        match result {
             Ok(r) => r,
             Err(_) => {
+                self.stats.panics = self.stats.panics.saturating_add(1);
                 log::error!("Rencord plugin {} panicked and was disabled", self.meta.id);
                 let cleanup = self.deactivate(me);
                 self.crashed = Some(if cleanup.is_ok() {
@@ -274,11 +297,11 @@ impl Rencord {
                 account_data.insert(meta.id.to_string(), saved.account_data);
             }
             by_id.insert(meta.id, entries.len());
-            entries.push(Entry { plugin, meta, enabled, settings, grants, generation: 0, crashed: None });
+            entries.push(Entry { plugin, meta, enabled, settings, grants, generation: 0, stats: HookStats::default(), last_service_error: None, crashed: None });
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error,
-            path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, theme: file.theme,
+            path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), theme: file.theme,
         };
         let desired: Vec<usize> = r.entries.iter().enumerate().filter(|(_, e)| e.enabled).map(|(i, _)| i).collect();
         for e in &mut r.entries { e.enabled = false; }
@@ -388,6 +411,7 @@ impl Rencord {
     /// same user do not restart them. Old-account cleanup sees the old ID.
     pub fn set_me(&mut self, me: Option<Id>) {
         if self.me == me { return; }
+        self.tasks.cancel_invalid(|_| false);
         let old = self.me;
         let active = self.active_order();
         let mut restart = Vec::new();
@@ -416,7 +440,18 @@ impl Rencord {
                     guild == view.selected_guild() && channel == view.selected_channel(),
                 Event::MessageCreated { channel, message } | Event::MessageUpdated { channel, message } =>
                     view.message(channel, message).is_some(),
-                Event::MessageDeleted { channel, .. } => view.channel(channel).is_some(),
+                Event::MessageDeleted { channel, .. } | Event::ChannelChanged { channel } |
+                    Event::TypingChanged { channel } | Event::VoiceChanged { channel } =>
+                    view.channel(channel).is_some(),
+                Event::ReadStateChanged { channel } => view.read_state(channel).is_some(),
+                Event::GuildChanged { guild } | Event::RolesChanged { guild } |
+                    Event::MembersChanged { guild } | Event::ExpressionsChanged { guild } =>
+                    view.guild(guild).is_some(),
+                Event::RelationshipChanged { user } => view.relationship(user).is_some(),
+                Event::PresenceChanged { user } => view.presence(user).is_some(),
+                Event::ReactionChanged { channel, message } => view.message(channel, message).is_some(),
+                Event::ChannelListChanged | Event::GuildListChanged | Event::RelationshipListChanged |
+                    Event::AccountSettingsChanged => true,
                 Event::AccountChanged { .. } => unreachable!(),
             };
             if !authorized { return; }
@@ -427,12 +462,66 @@ impl Rencord {
         let me = self.me;
         for i in 0..self.entries.len() {
             if !self.entries[i].enabled || !self.entries[i].plugin.event_mask().contains(event) { continue; }
+            let writes = RefCell::new(Vec::new());
+            let tasks = RefCell::new(Vec::new());
+            let storage_allowed = me.is_some() && self.granted(i, Capability::AccountStorage);
+            let data = if storage_allowed {
+                self.account_data.get(self.entries[i].meta.id).and_then(|d| d.get(&me.unwrap().to_string()))
+            } else { None };
             self.entries[i].guarded(me, (), |p, cx| {
-                p.on_event(&EventContext { plugin: cx.settings, account_generation: generation, sequence, store }, event);
+                p.on_event(&EventContext { plugin: cx.settings, account_generation: generation, sequence, store,
+                    data, storage_allowed, writes: &writes, tasks: &tasks }, event);
             });
-            if !self.entries[i].enabled { self.reconcile_dependencies(); }
+            if !self.entries[i].enabled {
+                self.reconcile_dependencies();
+                self.cancel_stale_tasks();
+                continue;
+            }
+            for (key, value) in writes.into_inner() {
+                if self.storage_set(i, &key, value).is_err() {
+                    self.entries[i].last_service_error = Some("Account storage write rejected");
+                }
+            }
+            for request in tasks.into_inner() {
+                let scope = Scope { plugin: i, account: generation, activation: self.entries[i].generation };
+                let tag = request.tag;
+                if let Err(error) = self.tasks.submit(scope, request) {
+                    self.deliver_task(scope, TaskResult { tag, result: Err(error) });
+                }
+                if !self.entries[i].enabled { break; }
+            }
         }
     }
+
+    fn cancel_stale_tasks(&mut self) {
+        let entries = &self.entries;
+        let account = self.account_generation;
+        self.tasks.cancel_invalid(|scope| scope.account == account &&
+            entries.get(scope.plugin).is_some_and(|e| e.enabled && e.generation == scope.activation));
+    }
+
+    fn deliver_task(&mut self, scope: Scope, result: TaskResult) {
+        if scope.account != self.account_generation || !self.entries.get(scope.plugin)
+            .is_some_and(|e| e.enabled && e.generation == scope.activation) { return; }
+        self.entries[scope.plugin].guarded(self.me, (), |p, cx| p.on_task_result(cx, result));
+        if !self.entries[scope.plugin].enabled {
+            self.reconcile_dependencies();
+            self.cancel_stale_tasks();
+        }
+    }
+
+    /// Called on the native UI thread. Work executes on the lazy shared
+    /// worker; only valid bounded results are delivered here.
+    pub fn poll_tasks(&mut self) -> bool {
+        if !self.tasks.has_pending() { return false; }
+        self.cancel_stale_tasks();
+        for (scope, result) in self.tasks.poll(Instant::now()) {
+            self.deliver_task(scope, result);
+        }
+        self.tasks.has_pending()
+    }
+
+    pub fn pending_tasks(&self, index: usize) -> usize { self.tasks.pending_for(index) }
 
     pub fn dispatch_selection(&mut self, store: &dyn StoreView) {
         if self.me.is_none() || store.current_user().map(|user| user.id) != self.me { return; }
@@ -444,6 +533,7 @@ impl Rencord {
 
     /// Stop all active plugins in reverse dependency order.
     pub fn shutdown(&mut self) {
+        self.tasks.cancel_invalid(|_| false);
         for i in self.active_order().into_iter().rev() {
             let _ = self.entries[i].deactivate(self.me);
         }
@@ -485,6 +575,7 @@ impl Rencord {
                 return Err(DependencyError::RequiredBy(id.into()).to_string());
             }
             let stopped = self.entries[index].deactivate(me);
+            self.cancel_stale_tasks();
             let saved = self.try_save().map_err(|e| format!("Disabled for this session; could not save: {e}"));
             stopped?;
             saved?;
@@ -498,7 +589,9 @@ impl Rencord {
         if let Some(id) = self.dependent_of(e.meta.id) {
             return Err(DependencyError::RequiredBy(id.into()).to_string());
         }
-        self.entries[index].deactivate(self.me)?;
+        let stopped = self.entries[index].deactivate(self.me);
+        self.cancel_stale_tasks();
+        stopped?;
         self.activate_checked(index)
     }
 
@@ -516,6 +609,10 @@ impl Rencord {
         if let Err(err) = self.try_save() {
             self.entries[index].grants = previous;
             return Err(err.to_string());
+        }
+        if !allowed && previous.contains(&capability) {
+            self.entries[index].generation = self.entries[index].generation.wrapping_add(1);
+            self.cancel_stale_tasks();
         }
         Ok(())
     }
@@ -539,6 +636,7 @@ impl Rencord {
         if !self.granted(index, cap) { return None; }
         let result = self.entries[index].guarded(self.me, None, |p, cx| p.run_user_command(cx, command, target));
         self.reconcile_dependencies();
+        self.cancel_stale_tasks();
         result.filter(|action| action.capability() == cap && action.validate() && self.granted(index, cap))
     }
 
@@ -607,7 +705,7 @@ impl Rencord {
         for i in 0..self.entries.len() {
             if !self.entries[i].enabled { continue; }
             let result = self.entries[i].guarded(me, true, &mut f);
-            if !self.entries[i].enabled { self.reconcile_dependencies(); }
+            if !self.entries[i].enabled { self.reconcile_dependencies(); self.cancel_stale_tasks(); }
             if !result { return false; }
         }
         true
@@ -693,6 +791,7 @@ impl Rencord {
             _ => ActionOutcome::Nothing,
         };
         self.reconcile_dependencies();
+        self.cancel_stale_tasks();
         match outcome {
             ActionOutcome::OpenUrl(url) => {
                 if self.granted(index, Capability::ExternalBrowser) && HostAction::OpenUrl(url.clone()).validate() {
@@ -821,7 +920,7 @@ mod lifecycle_tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let p = Box::new(Probe { events: events.clone(), panic_start, panic_hook });
         let meta = p.meta();
-        r.entries.push(Entry { plugin: p, meta, enabled: false, settings: PluginSettings::default(), grants: BTreeSet::new(), generation: 0, crashed: None });
+        r.entries.push(Entry { plugin: p, meta, enabled: false, settings: PluginSettings::default(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, crashed: None });
         r.by_id.insert("Probe", i);
         (r, i, events)
     }
@@ -1107,5 +1206,103 @@ mod service_tests {
         assert!(r.storage_get(0,"key").is_none());
         r.set_me(Some(Id(2)));
         assert_eq!(r.storage_get(0,"key"),Some(&serde_json::json!(8)));
+    }
+}
+
+#[cfg(test)]
+mod managed_service_tests {
+    use super::*;
+    use crate::events::{ChannelView, GuildView, MessageView, UserView};
+    use crate::tasks::{TaskRequest, TaskResult};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    struct View(Id, Id);
+    impl StoreView for View {
+        fn current_user(&self) -> Option<UserView<'_>> { Some(UserView { id:self.0, username:"demo" }) }
+        fn selected_channel(&self) -> Option<Id> { Some(self.1) }
+        fn selected_guild(&self) -> Option<Id> { None }
+        fn channel(&self, id:Id) -> Option<ChannelView<'_>> {
+            (id == self.1).then_some(ChannelView { id, guild:None, name:None, kind:1 })
+        }
+        fn guild(&self,_:Id) -> Option<GuildView<'_>> { None }
+        fn message(&self,_:Id,_:Id) -> Option<MessageView<'_>> { None }
+    }
+
+    struct ManagedProbe {
+        delivered: Arc<Mutex<Vec<TaskResult>>>,
+    }
+    impl Plugin for ManagedProbe {
+        fn meta(&self) -> PluginMeta {
+            PluginMeta { id:"ManagedProbe",name:"ManagedProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:false }
+        }
+        fn capabilities(&self) -> &'static [Capability] { &[Capability::AccountStorage] }
+        fn event_mask(&self) -> EventMask { EventMask::SELECTION }
+        fn on_event(&mut self,cx:&EventContext<'_>,event:Event) {
+            if let Event::SelectionChanged { channel:Some(ch), .. } = event {
+                // The task receives only copied values, never a borrowed store.
+                if cx.storage_set("last_channel",Some(serde_json::json!(ch.0))).is_ok() {
+                    cx.spawn(TaskRequest::new("selection", Duration::from_secs(2), move |cancel| {
+                        if cancel.cancelled() { return Err(tasks::TaskError::Cancelled); }
+                        Ok(ch.to_string())
+                    })).unwrap();
+                }
+            }
+        }
+        fn on_task_result(&mut self,_:&Cx,result:TaskResult) {
+            self.delivered.lock().unwrap().push(result);
+        }
+    }
+    fn fixture() -> (Rencord,Arc<Mutex<Vec<TaskResult>>>) {
+        let results = Arc::new(Mutex::new(Vec::new()));
+        let mut r=Rencord::load_with(None,vec![Box::new(ManagedProbe { delivered:results.clone() })]);
+        r.set_me(Some(Id(1)));
+        r.set_enabled(0,true).unwrap();
+        (r,results)
+    }
+    fn drain(r:&mut Rencord) {
+        let until=Instant::now()+Duration::from_secs(3);
+        while r.poll_tasks() {
+            assert!(Instant::now()<until);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    #[test]
+    fn event_storage_and_background_results_are_scoped() {
+        let (mut r,results)=fixture();
+        r.dispatch_selection(&View(Id(1),Id(10)));
+        assert!(r.storage_get(0,"last_channel").is_none());
+        assert_eq!(r.pending_tasks(0),0);
+        r.set_grant(0,Capability::AccountStorage,true).unwrap();
+        r.dispatch_selection(&View(Id(1),Id(11)));
+        assert_eq!(r.storage_get(0,"last_channel"),Some(&serde_json::json!(11)));
+        assert_eq!(r.pending_tasks(0),1);
+        drain(&mut r);
+        assert_eq!(results.lock().unwrap()[0].result,Ok("11".into()));
+        r.dispatch_selection(&View(Id(1),Id(12)));
+        r.set_me(Some(Id(2)));
+        assert_eq!(r.pending_tasks(0),0);
+        assert!(r.storage_get(0,"last_channel").is_none());
+        drain(&mut r);
+        assert_eq!(results.lock().unwrap().len(),1);
+        r.dispatch_selection(&View(Id(2),Id(20)));
+        assert_eq!(r.pending_tasks(0),1);
+        r.set_grant(0,Capability::AccountStorage,false).unwrap();
+        assert_eq!(r.pending_tasks(0),0);
+        drain(&mut r);
+        assert_eq!(results.lock().unwrap().len(),1);
+        assert!(r.entries()[0].stats.calls>0);
+    }
+
+    #[test]
+    fn disabled_plugin_never_receives_late_task_result() {
+        let (mut r,results)=fixture();
+        r.set_grant(0,Capability::AccountStorage,true).unwrap();
+        r.dispatch_selection(&View(Id(1),Id(5)));
+        assert_eq!(r.pending_tasks(0),1);
+        r.set_enabled(0,false).unwrap();
+        assert_eq!(r.pending_tasks(0),0);
+        drain(&mut r);
+        assert!(results.lock().unwrap().is_empty());
     }
 }

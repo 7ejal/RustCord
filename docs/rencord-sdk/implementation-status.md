@@ -55,3 +55,22 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   send cancellation. Rencord 76/76, Discord 57/57 locally; app/Windows pending.
 - Catalog: 24 registered native plugins (22 declared catalog mappings),
   152 unsupported, zero fully verified; no stable release.
+
+## Managed worker, scoped event services and broader store adapter
+- Event handlers can queue bounded account-storage writes and supervised jobs
+  on a lazily started shared worker. Tasks have deadlines, cancellation flags,
+  output limits and activation/account scope; stale results are discarded on
+  disable, restart, account change or grant revocation. Rust code is trusted
+  and cancellation is cooperative, not a hard process sandbox.
+- Native update loop polls pending results without blocking; hook counters,
+  timings, panics and pending job counts are shown in plugin diagnostics.
+- SDK now has typed read-only views for known users/members/roles, permissions,
+  relationships, presences, voice occupants, read states, emoji/sticker
+  metadata and account preferences. Unknown/private/stale data is denied.
+  Real gateway callsites emit authorized invalidations for these domains.
+  Not every Discord event or setting is represented yet.
+- Rencord 81/81 and Discord 57/57 passed on main-server. Both adapter tests
+  passed against the actual Store and plugin_host source in an isolated
+  headless harness; unrelated presentation/diagnostic helpers were shimmed.
+  This is not a native application build or Windows UI test.
+- CI remains manual-only and has not been restarted.

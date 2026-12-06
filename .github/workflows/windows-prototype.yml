@@ -1,0 +1,34 @@
+name: Windows prototype
+on:
+  workflow_dispatch:
+  push:
+    branches: [prototype/windows-dual-engine]
+  pull_request:
+    branches: [prototype/windows-dual-engine]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: rustup show
+      - name: Launcher tests
+        run: |
+          rustc --edition=2021 --test prototype/windows_launcher.rs -o launcher-tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\launcher-tests.exe
+      - name: Native build
+        run: cargo build --locked --release -p rustcord
+      - name: Launcher build
+        run: rustc --edition=2021 -O prototype/windows_launcher.rs -o target/release/RustCordLauncher.exe
+      - name: Package portable prototype
+        run: |
+          New-Item -ItemType Directory -Force dist
+          Copy-Item target/release/rustcord.exe,target/release/RustCordLauncher.exe,LICENSE,THIRD_PARTY_NOTICES.md,WINDOWS-PROTOTYPE.md dist/
+          Get-FileHash dist/*.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustcord-windows-prototype-0.1.0-x64
+          path: dist/

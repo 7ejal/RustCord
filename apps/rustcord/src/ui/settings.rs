@@ -2983,28 +2983,22 @@ impl RustCord {
     // ---- RustCord ---------------------------------------------------------------
 
     fn plugins_tab(&mut self, ui: &mut Ui, t: &Theme) {
-        heading(ui, t, "Rencord Plugins");
-        ui.label(
-            RichText::new("RustCord's built-in mod system. Plugins tagged \"Vencord port\" work like the Vencord plugin with the same name.")
-                .color(t.text_muted),
-        );
+        heading(ui, t, "Plugins");
+        let mode_id = ui.id().with("plugin_picker_mode");
+        let mut catalog_mode = ui.data(|d| d.get_temp::<bool>(mode_id)).unwrap_or(true);
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut catalog_mode, true, "Vencord");
+            ui.selectable_value(&mut catalog_mode, false, "Native Rencord");
+        });
+        ui.data_mut(|d| d.insert_temp(mode_id, catalog_mode));
         ui.add_space(12.0);
-
+        if catalog_mode {
         ui.group(|ui| {
-            ui.label(bold("Integrated Vencord web mode (experimental)").color(t.header_primary));
-            ui.label(RichText::new("Open Discord's web interface inside RustCord using the pinned Vencord web build. No Vesktop installation is needed. Switching ends active calls; web sessions are temporary.").color(t.text_muted));
-            if ui.button("Switch to integrated Vencord").clicked() {
-                let error_id = ui.id().with("vencord_engine_error");
-                match crate::vencord_engine::assets_ready() {
-                    Ok(()) => {
-                        crate::vencord_engine::request_switch();
-                        self.quit(ui.ctx());
-                    }
-                    Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
-                }
-            }
-            if let Some(error) = ui.data(|d| d.get_temp::<String>(ui.id().with("vencord_engine_error"))) {
-                ui.colored_label(t.danger, error);
+            ui.label(bold("Vencord plugin manager").color(t.header_primary));
+            ui.label(RichText::new("Open the original Vencord manager inside RustCord. Assets install automatically; the separate web profile retains sign-in and plugin settings. Switching ends active calls.").color(t.text_muted));
+            if ui.button("Open Vencord Plugins").clicked() {
+                crate::vencord_engine::request_switch();
+                self.quit(ui.ctx());
             }
         });
         ui.add_space(12.0);
@@ -3012,6 +3006,7 @@ impl RustCord {
         // Catalog and actual native hooks are intentionally distinct.
         // Upstream names are listed even when no native implementation exists.
         let mut catalog_toggles = Vec::new();
+        let mut open_web = false;
         let records = rencord::vencord_catalog::catalog();
         let native_count = records.iter().filter(|p| self.rencord.entries().iter()
             .any(|e| e.meta.vencord_equivalent == Some(p.name.as_str()))).count();
@@ -3047,6 +3042,8 @@ impl RustCord {
                         if toggle_switch(ui, &mut enabled, t).changed() {
                             catalog_toggles.push((i, enabled));
                         }
+                    } else if status == Compatibility::WebCandidate {
+                        if ui.small_button("Open in Vencord").clicked() { open_web = true; }
                     }
                 });
                 ui.label(RichText::new(format!("{} • target: {}{}{}", status.label(), p.target,
@@ -3058,7 +3055,10 @@ impl RustCord {
         });
         ui.label(format!("{shown} of {} catalog entries shown", records.len()));
         for (i, on) in catalog_toggles { self.rencord.set_enabled(i, on); }
+        if open_web { crate::vencord_engine::request_switch(); self.quit(ui.ctx()); }
         ui.add_space(12.0);
+        return;
+        }
         heading(ui, t, "Native Rencord plugin settings");
 
         let mut toggles = Vec::new();

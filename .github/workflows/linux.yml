@@ -5,7 +5,7 @@ name: Linux build
 
 on:
   push:
-    branches: [main, linux, prototype/vencord-full-catalog]
+    branches: [main, linux, fix/vencord-setup-and-picker]
   pull_request:
   release:
     types: [published]

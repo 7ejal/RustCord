@@ -4,11 +4,15 @@ use eframe::egui;
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::{self, Receiver, TryRecvError},
+    },
+    time::Duration,
 };
 use wry::{
+    WebContext, WebView, WebViewBuilder,
     dpi::{PhysicalPosition, PhysicalSize},
-    WebView, WebViewBuilder,
 };
 
 const SCRIPT_SHA: &str = "8d1fef6de751eb5163875cd307d0a0b40b027177dc4f2160d3167b4d47041757";
@@ -36,32 +40,126 @@ fn read_asset(path: &Path, max: u64, expected: &str) -> Result<String, String> {
     String::from_utf8(bytes).map_err(|e| e.to_string())
 }
 
-fn assets_dir() -> Result<PathBuf, String> {
+fn private_dir() -> Result<PathBuf, String> {
+    directories::ProjectDirs::from("dev", "RustCord", "RustCord")
+        .map(|d| d.config_dir().join("vencord-web"))
+        .ok_or_else(|| "Cannot locate RustCord's user configuration folder".into())
+}
+fn adjacent_assets() -> Result<PathBuf, String> {
+    std::env::current_exe()
+        .map(|exe| exe.with_file_name("vencord-assets"))
+        .map_err(|e| e.to_string())
+}
+fn explicit_assets() -> Result<Option<PathBuf>, String> {
     if let Some(dir) = std::env::var_os("RUSTCORD_VENCORD_ASSETS") {
         let dir = PathBuf::from(dir);
-        if dir.is_absolute() {
-            return Ok(dir);
+        if !dir.is_absolute() {
+            return Err("RUSTCORD_VENCORD_ASSETS must be an absolute directory".into());
         }
-        return Err("RUSTCORD_VENCORD_ASSETS must be an absolute directory".into());
+        return Ok(Some(dir));
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    Ok(exe.with_file_name("vencord-assets"))
+    Ok(None)
 }
-
-fn bootstrap() -> Result<String, String> {
-    let dir = assets_dir()?;
+fn bootstrap_from(dir: &Path) -> Result<String, String> {
     let js = read_asset(&dir.join("Vencord.user.js"), 2_000_000, SCRIPT_SHA)?;
     let css = read_asset(&dir.join("browser.css"), 200_000, CSS_SHA)?;
     let css = serde_json::to_string(&css).map_err(|e| e.to_string())?;
-    // Replace the markers once. The newline prevents a final sourceURL comment
-    // in the upstream bundle from swallowing the closing brace.
     Ok(BOOTSTRAP
         .replacen("__RUSTCORD_VENCORD_CSS__", &css, 1)
         .replacen("__RUSTCORD_VENCORD_SCRIPT__", &format!("{js}\n"), 1))
 }
-pub fn assets_ready() -> Result<(), String> {
-    bootstrap().map(|_| ())
+async fn fetch_asset(
+    client: &reqwest::Client,
+    dir: &Path,
+    name: &str,
+    id: u64,
+    limit: usize,
+    sha: &str,
+) -> Result<(), String> {
+    let path = dir.join(name);
+    if read_asset(&path, limit as u64, sha).is_ok() {
+        return Ok(());
+    }
+    let url = format!("https://api.github.com/repos/Vencord/Vencord/releases/assets/{id}");
+    let mut response = client
+        .get(url)
+        .header("Accept", "application/octet-stream")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?;
+    if response.content_length().is_some_and(|n| n > limit as u64) {
+        return Err("Vencord asset exceeds size limit".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
+        if chunk.len() > limit.saturating_sub(bytes.len()) {
+            return Err("Vencord asset exceeds size limit".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if format!("{:x}", Sha256::digest(&bytes)) != sha {
+        return Err(format!("Official Vencord asset checksum mismatch: {name}"));
+    }
+    std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| format!("Could not install {name}: {e}"))?;
+    read_asset(&path, limit as u64, sha).map(|_| ())
 }
+fn prepare_assets() -> Result<String, String> {
+    if let Some(dir) = explicit_assets()? {
+        return bootstrap_from(&dir);
+    }
+    if let Ok(script) = adjacent_assets().and_then(|dir| bootstrap_from(&dir)) {
+        return Ok(script);
+    }
+    let dir = private_dir()?.join("assets-v1");
+    if let Ok(script) = bootstrap_from(&dir) {
+        return Ok(script);
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    runtime.block_on(async {
+        let client = reqwest::Client::builder()
+            .user_agent("RustCord Vencord Setup")
+            .timeout(Duration::from_secs(45))
+            .redirect(reqwest::redirect::Policy::limited(5))
+            .build()
+            .map_err(|e| e.to_string())?;
+        fetch_asset(
+            &client,
+            &dir,
+            "Vencord.user.js",
+            838533868,
+            2_000_000,
+            SCRIPT_SHA,
+        )
+        .await?;
+        fetch_asset(&client, &dir, "browser.css", 838533903, 200_000, CSS_SHA).await?;
+        bootstrap_from(&dir)
+    })
+}
+fn begin_setup(ctx: egui::Context) -> Receiver<Result<String, String>> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(prepare_assets());
+        ctx.request_repaint();
+    });
+    rx
+}
+
+const OPEN_PLUGINS: &str = r#"(() => {
+    if (location.origin !== 'https://discord.com') return;
+    const c = window.Vencord?.Components;
+    if (typeof c?.openSettingsTabModal === 'function' && c.PluginsTab) {
+        c.openSettingsTabModal(c.PluginsTab);
+    } else {
+        alert('Vencord is not ready. Sign in and allow Discord to finish loading, then try Plugins again.');
+    }
+})()"#;
 
 fn allowed_navigation(value: &str) -> bool {
     if value == "about:blank" {
@@ -94,6 +192,8 @@ fn bounds(rect: egui::Rect, scale: f32) -> wry::Rect {
 
 struct WebMode {
     view: Option<WebView>,
+    profile: Option<Box<WebContext>>,
+    setup: Option<Receiver<Result<String, String>>>,
     script: Option<String>,
     error: Option<String>,
 }
@@ -103,6 +203,23 @@ impl eframe::App for WebMode {
         #[cfg(target_os = "linux")]
         crate::linux::pump(ctx, self.view.is_some());
 
+        if let Some(rx) = &self.setup {
+            match rx.try_recv() {
+                Ok(Ok(script)) => {
+                    self.script = Some(script);
+                    self.setup = None;
+                }
+                Ok(Err(error)) => {
+                    self.error = Some(error);
+                    self.setup = None;
+                }
+                Err(TryRecvError::Disconnected) => {
+                    self.error = Some("Vencord setup stopped unexpectedly".into());
+                    self.setup = None;
+                }
+                Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(150)),
+            }
+        }
         egui::TopBottomPanel::top("compatibility_controls").show(ctx, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("Return to native RustCord").clicked() {
@@ -116,17 +233,34 @@ impl eframe::App for WebMode {
                         let _ = view.evaluate_script("location.reload()");
                     }
                 }
-                ui.label("Vencord web mode • experimental • session-only");
+                if ui
+                    .add_enabled(self.view.is_some(), egui::Button::new("Vencord Plugins"))
+                    .clicked()
+                {
+                    if let Some(view) = &self.view {
+                        let _ = view.evaluate_script(OPEN_PLUGINS);
+                    }
+                }
+                ui.label("Vencord web mode • experimental");
             });
         });
         if SWITCH.load(Ordering::SeqCst) {
             return;
         }
         egui::CentralPanel::default().show(ctx, |ui| {
+            if self.setup.is_some() {
+                ui.spinner();
+                ui.heading("Preparing Vencord");
+                ui.label("Downloading and verifying official plugin assets if needed…");
+                return;
+            }
             if let Some(error) = &self.error {
                 ui.heading("Vencord web mode could not start");
                 ui.label(error);
-                ui.label("See VENCORD-INTEGRATION.md for the pinned assets and setup.");
+                if ui.button("Retry setup").clicked() {
+                    self.error = None;
+                    self.setup = Some(begin_setup(ctx.clone()));
+                }
                 return;
             }
             let rect = ui.available_rect_before_wrap();
@@ -139,8 +273,19 @@ impl eframe::App for WebMode {
                     self.error = Some(error);
                     return;
                 }
-                let view = WebViewBuilder::new()
-                    .with_incognito(true)
+                let profile_dir = match private_dir() {
+                    Ok(dir) => dir.join("browser-profile"),
+                    Err(error) => {
+                        self.error = Some(error);
+                        return;
+                    }
+                };
+                if let Err(error) = std::fs::create_dir_all(&profile_dir) {
+                    self.error = Some(error.to_string());
+                    return;
+                }
+                let mut profile = Box::new(WebContext::new(Some(profile_dir)));
+                let view = WebViewBuilder::new_with_web_context(&mut profile)
                     .with_devtools(false)
                     .with_autoplay(true)
                     .with_background_color((30, 31, 34, 255))
@@ -152,7 +297,10 @@ impl eframe::App for WebMode {
                     .with_bounds(bounds(rect, scale))
                     .build_as_child(frame);
                 match view {
-                    Ok(view) => self.view = Some(view),
+                    Ok(view) => {
+                        self.view = Some(view);
+                        self.profile = Some(profile);
+                    }
                     Err(error) => self.error = Some(error.to_string()),
                 }
             }
@@ -166,10 +314,7 @@ pub fn run() -> eframe::Result<()> {
         crate::linux::prefer_x11();
         crate::linux::init();
     }
-    let (script, error) = match bootstrap() {
-        Ok(script) => (Some(script), None),
-        Err(error) => (None, Some(error)),
-    };
+    crate::cache::make_folders_private();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("RustCord — Vencord")
@@ -180,11 +325,13 @@ pub fn run() -> eframe::Result<()> {
     let result = eframe::run_native(
         "RustCord Vencord",
         options,
-        Box::new(move |_| {
+        Box::new(move |cc| {
             Ok(Box::new(WebMode {
                 view: None,
-                script,
-                error,
+                profile: None,
+                setup: Some(begin_setup(cc.egui_ctx.clone())),
+                script: None,
+                error: None,
             }))
         }),
     );

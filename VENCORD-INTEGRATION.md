@@ -3,9 +3,7 @@ Native RustCord, Rencord and all platform packaging remain intact. This mode
 uses the existing wry WebView (WebView2 / WebKitGTK / WKWebView). It does not
 launch Vesktop or require a separate client. No native account backend, voice
 engine or token handoff is started by the web mode. Navigation is restricted;
-no native IPC or arbitrary file access is exposed. Web sessions are incognito
-and may lose settings on exit; persistent profile and media support are not yet
-verified. Popups and downloads are intentionally disabled. Desktop-specific
+no native IPC or arbitrary file access is exposed. Web mode uses a separate persistent browser profile; media support is not yet verified. Popups and downloads are intentionally disabled. Desktop-specific
 Vencord plugins, web CORS behavior and platform WebKit compatibility are not
 guaranteed. This is an experimental browser-mode integration, not native
 egui plugin execution.
@@ -24,3 +22,6 @@ scope have not been provided. The public source branch contains original
 integration code only; no Vencord assets are checked in or published as part
 of a combined binary. Document the GPL-compatible permission and associated
 source obligations before distributing a combined release.
+
+## Automatic setup and plugin selection
+Open Settings > Plugins > Vencord > Open Vencord Plugins. The app checks verified adjacent files first, otherwise fetches the pinned official assets directly into the per-user config directory. The Vencord Plugins toolbar button opens the upstream plugin manager after Discord is ready. The separate browser profile now retains web login and settings; use Discord web logout for that profile. Native logout does not clear it. Desktop-only plugins, popup-dependent features and browser-incompatible plugins are not guaranteed. No GPL assets are bundled in the portable ZIP.

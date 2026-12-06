@@ -2,7 +2,7 @@ name: Windows prototype
 on:
   workflow_dispatch:
   push:
-    branches: [main, prototype/vencord-full-catalog]
+    branches: [main, fix/vencord-setup-and-picker]
   pull_request:
 permissions:
   contents: read
@@ -31,5 +31,5 @@ jobs:
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: rustcord-native-js-windows-x64
+          name: rustcord-vencord-picker-windows-x64
           path: dist/

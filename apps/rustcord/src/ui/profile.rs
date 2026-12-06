@@ -588,7 +588,11 @@ impl RustCord {
 
     /// The profile theme's two colours (0xRRGGBB), when themes are shown.
     fn theme_colors(&self, user: Id, guild: Option<Id>) -> Option<(u32, u32)> {
-        self.profile_for(user, guild)?.theme_colors().filter(|_| super::PROFILE_THEMES.load(std::sync::atomic::Ordering::Relaxed))
+        self.profile_for(user, guild)?.theme_colors().filter(|_| rencord::plugins::appearance::profile_theme_allowed(
+            super::PROFILE_THEMES.load(std::sync::atomic::Ordering::Relaxed),
+            self.rencord.enabled(rencord::plugins::appearance::NO_PROFILE_THEMES).is_some(),
+            user, self.store.me_id(),
+        ))
     }
 
     fn card_theme(&self, user: Id, guild: Option<Id>) -> Option<(Color32, Color32, Color32)> {
@@ -1136,7 +1140,7 @@ impl RustCord {
         let banner_color = profile
             .and_then(|p| p.accent_color())
             .map(rgb)
-            .or_else(|| profile.and_then(|p| p.theme_colors().filter(|_| super::PROFILE_THEMES.load(std::sync::atomic::Ordering::Relaxed))).map(|(a, _)| rgb(a)))
+            .or_else(|| self.theme_colors(user.id, guild).map(|(a, _)| rgb(a)))
             // Discord: the avatar's dominant colour (its 128 px WebP), dark
             // grey (primary-800) until that's known.
             .or_else(|| avatar_palette(ui.ctx(), &user))

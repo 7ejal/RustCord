@@ -637,8 +637,9 @@ impl RustCord {
                 // Discord's rail starts flush under the title bar. Home's count is
                 // incoming friend requests + message requests (DM pings get
                 // their own icons below it).
-                let home_badge = self.store.incoming_requests() as u32
-                    + self.store.channels.values().filter(|c| c.is_message_request && !c.is_spam).count() as u32;
+                let settings = self.rencord.enabled(rencord::plugins::appearance::NO_PENDING_COUNT).map(|e| &e.settings);
+                let home_badge = rencord::plugins::appearance::request_badge(self.store.incoming_requests() as u32, settings, "hideFriendRequestsCount")
+                    + rencord::plugins::appearance::request_badge(self.store.channels.values().filter(|c| c.is_message_request && !c.is_spam).count() as u32, settings, "hideMessageRequestsCount");
                 let home = server_icon(
                     ui,
                     &t,
@@ -1763,7 +1764,11 @@ impl RustCord {
         let fg = if sel { t.text_normal } else if resp.hovered() { t.interactive_hover } else { t.text_muted };
         super::paint_icon(ui.painter(), Rect::from_center_size(pos2(inner.left() + 18.0, inner.center().y), vec2(20.0, 20.0)), icon::FRIENDS, fg);
         ui.painter().text(pos2(inner.left() + 40.0, inner.center().y), Align2::LEFT_CENTER, "Friends", crate::style::medium(16.0), fg);
-        mention_badge(ui, pos2(inner.right() - 24.0, inner.center().y), self.store.incoming_requests() as u32);
+        mention_badge(ui, pos2(inner.right() - 24.0, inner.center().y), rencord::plugins::appearance::request_badge(
+            self.store.incoming_requests() as u32,
+            self.rencord.enabled(rencord::plugins::appearance::NO_PENDING_COUNT).map(|e| &e.settings),
+            "hideFriendRequestsCount",
+        ));
         if resp.clicked() {
             self.friends_open = true;
             self.requests_open = false;
@@ -1777,7 +1782,8 @@ impl RustCord {
         let requests = self.store.channels.values().filter(|c| c.is_message_request && !c.is_spam).count() as u32;
         let mut open: Option<Option<StorePage>> = None;
         for (glyph, label, page, badge) in [
-            (icon::MAIL, "Message Requests", None, requests),
+            (icon::MAIL, "Message Requests", None, rencord::plugins::appearance::request_badge(
+                requests, self.rencord.enabled(rencord::plugins::appearance::NO_PENDING_COUNT).map(|e| &e.settings), "hideMessageRequestsCount")),
             (icon::NITRO, "Nitro Home", Some(StorePage::Nitro), 0),
             (icon::SHOP, "Shop", Some(StorePage::Shop), 0),
             (icon::QUESTS, "Quests", Some(StorePage::Quests), 0),

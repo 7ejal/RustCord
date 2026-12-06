@@ -615,7 +615,15 @@
         "anonymiseByDefault"
       ],
       "status": "partial_unverified",
-      "parity_evidence": [],
+      "parity_evidence": [
+        {
+          "type": "native_unit_and_code_review",
+          "test": "crates/rencord/src/plugins/anonymise_file_names.rs::files_are_renamed_keeping_extension_and_spoiler",
+          "integration": "apps/rustcord/src/app.rs::send_message",
+          "limitations": "Existing unit behavior and corrected outgoing upload ordering; live attachment sending not yet tested.",
+          "result": "pass_unit_only"
+        }
+      ],
       "live_evidence": []
     },
     {
@@ -7014,10 +7022,24 @@
         "host_api_indicators": [],
         "parse_errors": 0
       },
-      "native": null,
+      "native": {
+        "default_enabled": false,
+        "id": "ForceOwnerCrown",
+        "name": "ForceOwnerCrown",
+        "settings": [],
+        "vencord": "ForceOwnerCrown"
+      },
       "missing_same_name_settings": [],
-      "status": "unsupported",
-      "parity_evidence": [],
+      "status": "partial_unverified",
+      "parity_evidence": [
+        {
+          "type": "native_unit_and_code_review",
+          "test": "crates/rencord/src/plugins/appearance.rs::crown_uses_real_owner_and_never_invents_one",
+          "integration": "apps/rustcord/src/ui/members.rs",
+          "limitations": "Crown override on native member list; upstream decorator surfaces still require UI review.",
+          "result": "pass_unit_only"
+        }
+      ],
       "live_evidence": []
     },
     {
@@ -8158,12 +8180,32 @@
         "host_api_indicators": [],
         "parse_errors": 0
       },
-      "native": null,
-      "missing_same_name_settings": [
-        "showFullUrl"
+      "native": {
+        "default_enabled": false,
+        "id": "ImageFilename",
+        "name": "ImageFilename",
+        "settings": [
+          {
+            "key": "showFullUrl",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "vencord": "ImageFilename"
+      },
+      "missing_same_name_settings": [],
+      "status": "partial_unverified",
+      "parity_evidence": [
+        {
+          "type": "native_unit_and_code_review",
+          "test": "crates/rencord/src/plugins/appearance.rs::image_title_uses_safe_url_parsing_and_real_host_boundaries",
+          "integration": "apps/rustcord/src/ui/chat.rs; apps/rustcord/src/ui/embeds.rs",
+          "limitations": "Filename/full URL and GIF provider recognition; image surfaces wired, UI unverified.",
+          "result": "pass_unit_only"
+        }
       ],
-      "status": "unsupported",
-      "parity_evidence": [],
       "live_evidence": []
     },
     {
@@ -9714,15 +9756,55 @@
         "host_api_indicators": [],
         "parse_errors": 0
       },
-      "native": null,
-      "missing_same_name_settings": [
-        "detectDiscordKotlin",
-        "ignoreSelf",
-        "latency",
-        "showMillis"
+      "native": {
+        "default_enabled": false,
+        "id": "MessageLatency",
+        "name": "MessageLatency",
+        "settings": [
+          {
+            "key": "latency",
+            "schema": {
+              "default": 2,
+              "max": 120,
+              "min": 0,
+              "type": "number"
+            }
+          },
+          {
+            "key": "detectDiscordKotlin",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "key": "showMillis",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "key": "ignoreSelf",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "vencord": "MessageLatency"
+      },
+      "missing_same_name_settings": [],
+      "status": "partial_unverified",
+      "parity_evidence": [
+        {
+          "type": "native_unit_and_code_review",
+          "test": "crates/rencord/src/plugins/appearance.rs::message_latency_threshold_and_clock_skew; latency_skips_bots_and_invalid_nonces_and_respects_preferences",
+          "integration": "apps/rustcord/src/ui/chat.rs",
+          "limitations": "Threshold, legacy offset, clock skew, precision, invalid nonce and own-message suppression tested. UI indicator layout not verified.",
+          "result": "pass_unit_only"
+        }
       ],
-      "status": "unsupported",
-      "parity_evidence": [],
       "live_evidence": []
     },
     {
@@ -11866,14 +11948,41 @@
         "host_api_indicators": [],
         "parse_errors": 0
       },
-      "native": null,
+      "native": {
+        "default_enabled": false,
+        "id": "NoPendingCount",
+        "name": "NoPendingCount",
+        "settings": [
+          {
+            "key": "hideFriendRequestsCount",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "key": "hideMessageRequestsCount",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          }
+        ],
+        "vencord": "NoPendingCount"
+      },
       "missing_same_name_settings": [
-        "hideFriendRequestsCount",
-        "hideMessageRequestsCount",
         "hidePremiumOffersCount"
       ],
-      "status": "unsupported",
-      "parity_evidence": [],
+      "status": "partial_unverified",
+      "parity_evidence": [
+        {
+          "type": "native_unit_and_code_review",
+          "test": "crates/rencord/src/plugins/appearance.rs::request_badges_are_independent",
+          "integration": "apps/rustcord/src/ui/sidebar.rs; apps/rustcord/src/ui/friends.rs",
+          "limitations": "Independent friend/message badge suppression. Native Nitro offer badge absent; no inert third toggle.",
+          "result": "pass_unit_only"
+        }
+      ],
       "live_evidence": []
     },
     {
@@ -11931,10 +12040,24 @@
         "host_api_indicators": [],
         "parse_errors": 0
       },
-      "native": null,
+      "native": {
+        "default_enabled": false,
+        "id": "NoProfileThemes",
+        "name": "NoProfileThemes",
+        "settings": [],
+        "vencord": "NoProfileThemes"
+      },
       "missing_same_name_settings": [],
-      "status": "unsupported",
-      "parity_evidence": [],
+      "status": "partial_unverified",
+      "parity_evidence": [
+        {
+          "type": "native_unit_and_code_review",
+          "test": "crates/rencord/src/plugins/appearance.rs::hide_other_themes_preserves_own_and_global_preference",
+          "integration": "apps/rustcord/src/ui/profile.rs",
+          "limitations": "Own profile remains unchanged; other users use unthemed colors. Native UI not yet exercised.",
+          "result": "pass_unit_only"
+        }
+      ],
       "live_evidence": []
     },
     {

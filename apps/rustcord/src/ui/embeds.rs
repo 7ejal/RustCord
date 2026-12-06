@@ -395,6 +395,7 @@ impl RustCord {
             };
             let r = ui.add(egui::Image::new(url).fit_to_exact_size(vec2(w, h)).rounding(8.0).sense(Sense::click()));
             super::note_media(ui, &r, &e.gif_url().unwrap_or_else(|| still.clone()), e.url.as_deref().unwrap_or(&media.url));
+            self.image_filename_tooltip(&r, e.url.as_deref().unwrap_or(&media.url));
             if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                 let image = e.gif_url().unwrap_or_else(|| still.clone());
                 let link = e.url.clone().unwrap_or_else(|| media.url.clone());
@@ -417,6 +418,7 @@ impl RustCord {
         let shown = media_sized(ui, img, w, h);
         let r = super::media_image(ui, super::anim(&shown), vec2(w, h), rounding, img.placeholder.as_deref());
         super::note_media(ui, &r, &url, &img.url);
+        self.image_filename_tooltip(&r, &img.url);
         if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
             actions.push(UiAction::View(crate::features::MediaView { image: url, video: None, link: img.url.clone(), size: Some((dw, dh)) }));
         }
@@ -784,6 +786,7 @@ impl RustCord {
                             let shown = media_sized(ui, th, w, h);
                             let r = super::media_image(ui, super::anim(&shown), vec2(w, h), 4.0, th.placeholder.as_deref());
                             super::note_media(ui, &r, &url, &th.url);
+                            self.image_filename_tooltip(&r, &th.url);
                             if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                                 actions.push(UiAction::View(crate::features::MediaView { image: url, video: None, link: th.url.clone(), size: Some((dw, dh)) }));
                             }
@@ -1025,6 +1028,7 @@ impl RustCord {
             super::paint_cover(ui, r, &super::anim(&shown), rounding);
             let resp = ui.interact(r, ui.id().with(("gallery", i, &img.url)), Sense::click());
             super::note_media(ui, &resp, &url, &img.url);
+            self.image_filename_tooltip(&resp, &img.url);
             if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                 actions.push(UiAction::View(crate::features::MediaView { image: url, video: None, link: img.url.clone(), size: Some(dims(img, (400.0, 300.0))) }));
             }
@@ -1146,6 +1150,7 @@ impl RustCord {
                     let url = media.best_url();
                     let r = ui.add(egui::Image::new(super::anim(&url)).fit_to_exact_size(vec2(85.0, 85.0)).rounding(8.0).sense(Sense::click()));
                     super::note_media(ui, &r, &url, &media.url);
+                    self.image_filename_tooltip(&r, &media.url);
                     if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                         let size = media.width.zip(media.height).map(|(w, h)| (w as f32, h as f32));
                         actions.push(UiAction::View(crate::features::MediaView { image: url, video: None, link: media.url.clone(), size }));
@@ -1167,6 +1172,7 @@ impl RustCord {
                     let shown = media_sized(ui, img, iw, ih);
                     let r = super::media_image(ui, super::anim(&shown), vec2(iw, ih), 8.0, img.placeholder.as_deref());
                     super::note_media(ui, &r, &url, &img.url);
+                    self.image_filename_tooltip(&r, &img.url);
                     if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                         let size = img.width.zip(img.height).map(|(w, h)| (w as f32, h as f32));
                         actions.push(UiAction::View(crate::features::MediaView { image: url, video: None, link: img.url.clone(), size }));

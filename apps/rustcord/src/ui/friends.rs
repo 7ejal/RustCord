@@ -240,7 +240,11 @@ impl RustCord {
 
     pub fn friends_ui(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
-        let pending = self.store.incoming_requests();
+        let pending = rencord::plugins::appearance::request_badge(
+            self.store.incoming_requests() as u32,
+            self.rencord.enabled(rencord::plugins::appearance::NO_PENDING_COUNT).map(|e| &e.settings),
+            "hideFriendRequestsCount",
+        ) as usize;
         let mut action = None;
         TopBottomPanel::top("friends_header")
             .exact_height(48.0)

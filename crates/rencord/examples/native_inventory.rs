@@ -15,5 +15,5 @@ fn main() {
         }).collect();
         json!({"id":meta.id,"name":meta.name,"vencord":meta.vencord_equivalent,"default_enabled":meta.default_enabled,"settings":settings})
     }).collect();
-    println!("{}",serde_json::to_string_pretty(&rows).unwrap());
+    println!("{}", serde_json::to_string_pretty(&rows).unwrap());
 }

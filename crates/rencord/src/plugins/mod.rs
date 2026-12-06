@@ -2,6 +2,7 @@
 //! module and register it in [`builtin`].
 
 mod always_trust;
+pub mod appearance;
 mod anonymise_file_names;
 mod better_nsfw_tag;
 mod clear_urls;
@@ -66,6 +67,11 @@ pub fn builtin() -> Vec<Box<dyn Plugin>> {
         Box::new(CallTimer),
         Box::new(ui_plugins::CharacterCounter),
         Box::new(ui_plugins::CopyUserURLs),
+        Box::new(appearance::ForceOwnerCrown),
+        Box::new(appearance::NoProfileThemes),
+        Box::new(appearance::NoPendingCount),
+        Box::new(appearance::ImageFilename),
+        Box::new(appearance::MessageLatency),
         Box::new(ui_plugins::ReplyTimestamp),
         Box::new(ui_plugins::NoTypingAnimation),
         Box::new(AlwaysTrust),
@@ -88,7 +94,7 @@ mod compatibility_tests {
         let entries = builtin();
         let catalog = crate::vencord_catalog::catalog();
         let names: std::collections::HashSet<_> = entries.iter().filter_map(|e|e.meta().vencord_equivalent).collect();
-        assert_eq!(names.len(),24);
+        assert_eq!(names.len(),29);
         assert!(names.iter().all(|name|catalog.iter().any(|row|row.name.as_str()==*name)));
         assert_eq!(entries.iter().filter(|e|e.meta().vencord_equivalent.is_some()).count(),names.len());
         for name in ["CharacterCounter","ReplyTimestamp","NoTypingAnimation","CopyUserURLs"] {

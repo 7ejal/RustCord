@@ -76,8 +76,7 @@ fn main() -> eframe::Result<()> {
     let demo = accounts::demo_mode();
     // The obsolete --vencord argument never launches another web client.
     if std::env::args_os().any(|a| a == "--vencord") {
-        eprintln!("Legacy web-client mode is removed; use native Plugins settings.");
-        return Ok(());
+        eprintln!("Legacy web-client mode is removed; opening native RustCord.");
     }
     // Before anything (the log, the saved accounts) is written there.
     cache::make_folders_private();

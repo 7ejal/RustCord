@@ -2237,6 +2237,20 @@ impl RustCord {
             });
     }
 
+    pub(super) fn image_filename_tooltip(&self, response: &egui::Response, url: &str) {
+        if let Some(plugin) = self.rencord.enabled(rencord::plugins::appearance::IMAGE_FILENAME) {
+            if let Some(title) = rencord::plugins::appearance::image_title(url, plugin.settings.bool("showFullUrl")) {
+                response.clone().on_hover_text(title);
+            }
+        }
+    }
+    fn message_latency_ui(&self, ui: &mut Ui, m: &Message) {
+        let Some(plugin) = self.rencord.enabled(rencord::plugins::appearance::MESSAGE_LATENCY) else { return };
+        let Some(info) = rencord::plugins::appearance::message_latency(m, self.store.me_id(), &plugin.settings) else { return };
+        let color = match info.level { 1 => Color32::from_rgb(235,182,76), 2 => self.theme.danger, 3 => Color32::from_rgb(70,175,117), _ => self.theme.text_muted };
+        ui.label(RichText::new("◷").size(13.0).color(color)).on_hover_text(info.tooltip);
+    }
+
     /// Image attachments (up to 550×350, like Discord), audio players and file cards.
     pub(super) fn attachments_ui(&self, ui: &mut Ui, attachments: &[Attachment], actions: &mut Vec<UiAction>) {
         let t = &self.theme;
@@ -2283,6 +2297,7 @@ impl RustCord {
                 };
                 let r = super::media_image(ui, url, vec2(w, h), 8.0, a.placeholder.as_deref());
                 super::note_media(ui, &r, if base.starts_with("bytes://") { base } else { &a.url }, &a.url);
+                self.image_filename_tooltip(&r, &a.url);
                 // Discord's "ALT" tag: the picture's description on hover.
                 if let Some(alt) = a.description.as_deref().filter(|d| !d.is_empty() && super::IMAGE_ALT.load(std::sync::atomic::Ordering::Relaxed)) {
                     let chip = Rect::from_min_size(pos2(r.rect.left() + 6.0, r.rect.bottom() - 26.0), vec2(34.0, 20.0));
@@ -2613,6 +2628,7 @@ impl RustCord {
                     ui.label(RichText::new(format!("({also})")).size(text_px() * 0.85).color(t.text_muted));
                 }
                 self.role_dot(ui, m);
+                self.message_latency_ui(ui, m);
                 super::bot_badge(ui, t, &m.author);
                 if let Some(e) = self.rencord.enabled("PlatformIndicators").filter(|e| e.settings.bool("messages")) {
                     if let Some(p) = self.store.presences.get(&m.author.id) {
@@ -2811,6 +2827,7 @@ impl RustCord {
                             ui.label(RichText::new(format!("({also})")).size(text_px() * 0.85).color(self.theme.text_muted));
                         }
                         self.role_dot(ui, m);
+                        self.message_latency_ui(ui, m);
                         if let Some((tag, badge)) = m.author.server_tag() {
                             if let (Some(pos), Some(guild)) = (self.tag_chip(ui, &tag, badge), m.author.server_tag_guild()) {
                                 actions.push(UiAction::OpenTag { guild, pos });

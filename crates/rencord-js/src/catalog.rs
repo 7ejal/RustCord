@@ -49,7 +49,8 @@ impl PluginRecord {
     }
     pub fn matches(&self, query: &str) -> bool {
         let q = query.trim().to_lowercase();
-        self.name.to_lowercase().contains(&q) || self.tags.iter().any(|tag| tag.to_lowercase().contains(&q))
+        self.name.to_lowercase().contains(&q)
+            || self.tags.iter().any(|tag| tag.to_lowercase().contains(&q))
     }
 }
 pub fn catalog() -> &'static [PluginRecord] {
@@ -59,7 +60,8 @@ pub fn catalog() -> &'static [PluginRecord] {
             serde_json::from_str(include_str!("catalog.json"))
                 .expect("validated embedded Vencord metadata");
         let categories: std::collections::HashMap<String, Vec<String>> =
-            serde_json::from_str(include_str!("catalog_categories.json")).expect("validated catalog tags");
+            serde_json::from_str(include_str!("catalog_categories.json"))
+                .expect("validated catalog tags");
         rows.into_iter()
             .map(|(name, target, patches, required)| PluginRecord {
                 tags: categories.get(&name).cloned().unwrap_or_default(),

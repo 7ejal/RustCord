@@ -18,6 +18,7 @@ function name(n){return n && (ts.isIdentifier(n)||ts.isStringLiteral(n)||ts.isNu
 function prop(o,k){return o.properties?.find(p=>name(p.name)===k);}
 function scalar(n){if(!n)return null;if(ts.isStringLiteral(n)||ts.isNumericLiteral(n))return ts.isNumericLiteral(n)?Number(n.text):n.text;if(n.kind===ts.SyntaxKind.TrueKeyword)return true;if(n.kind===ts.SyntaxKind.FalseKeyword)return false;return null;}
 function literal(n){if(!n)return null;if(ts.isArrayLiteralExpression(n))return n.elements.map(scalar);return scalar(n);}
+const previous=fs.existsSync(out)?JSON.parse(fs.readFileSync(out,'utf8')):null;
 const rows=[];
 for(const record of catalog){
  const entry=resolve(path.join(root,record.filePath));
@@ -99,6 +100,14 @@ for(const record of catalog){
  rows.push({name:record.name,target:record.target??'any',required:!!record.required,tags:record.tags??[],source:path.relative(root,entry),source_files:[...files].map(([file,sha256])=>({path:path.relative(root,file),sha256})).sort((a,b)=>a.path.localeCompare(b.path)),
    upstream:{properties:[...props].sort(),imports:[...imports].map(([module,symbols])=>({module,symbols:[...symbols].sort()})).sort((a,b)=>a.module.localeCompare(b.module)),settings:upstreamSettings,dependencies:[...dependencies].sort(),flux:[...flux].sort(),context_menus:[...contextMenus].sort(),patches_declared:patchCount,commands_declared:commandCount,has_patches:!!record.hasPatches,has_commands:!!record.hasCommands,jsx,host_api_indicators:[...risks].sort(),parse_errors:parseErrors},
    native:impl??null,missing_same_name_settings:missingSettings,status:impl?'partial_unverified':'unsupported',parity_evidence:[],live_evidence:[]});
+}
+for(const row of rows){
+ const old=previous?.plugins?.find(p=>p.name===row.name);
+ if(old&&JSON.stringify(old.source_files)===JSON.stringify(row.source_files)&&JSON.stringify(old.native)===JSON.stringify(row.native)){
+   row.parity_evidence=old.parity_evidence??[];
+   row.live_evidence=old.live_evidence??[];
+   row.status=old.status==='complete'&&row.parity_evidence.length&&row.live_evidence.length?'complete':row.status;
+ }
 }
 rows.sort((a,b)=>a.name.localeCompare(b.name,'en'));
 if(rows.length!==174||new Set(rows.map(x=>x.name)).size!==174)throw Error('Catalog count mismatch');

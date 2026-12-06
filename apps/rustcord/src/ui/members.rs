@@ -48,7 +48,11 @@ impl RustCord {
             .enabled("PlatformIndicators")
             .filter(|e| e.settings.bool("list"))
             .map(|e| e.settings.bool("colorMobileIndicator"));
-        let crowned = self.store.crowned_owner(gid);
+        let crowned = rencord::plugins::appearance::owner_crown(
+            self.store.crowned_owner(gid),
+            self.store.guilds.get(&gid).and_then(|g| g.guild.owner_id),
+            self.rencord.enabled(rencord::plugins::appearance::OWNER_CROWN).is_some(),
+        );
         let mut open: Option<(User, egui::Pos2)> = None;
         // Right-click: the member menu (moderation.rs).
         let mut menu: Option<(User, egui::Pos2)> = None;

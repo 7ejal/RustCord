@@ -62,3 +62,9 @@ Matching setting names are only a diagnostic, not proof of equivalent behavior; 
 - One catalog deserialization test initially failed because the categories file was encoded as pairs rather than an object; fixed the data format without changing the test. Retest: 61 Rencord + 45 rencord-js passed, plus 6 JavaScript checks.
 
 No parity certification is granted by this batch. The ledger retains 0 verified complete / 24 partial / 150 unsupported.
+
+## Implementation batch 2 — native presentation ports
+
+Implemented five independently configurable native presentation features: ForceOwnerCrown, NoProfileThemes, NoPendingCount, ImageFilename, and MessageLatency. Each has unit tests and an identified native UI integration site. See ledger entries for specific evidence and gaps. NoPendingCount suppresses actual friend/message request badges without removing pages; premium-offer badges are absent from native RustCord, so that upstream setting is not falsely represented as a functioning control. MessageLatency uses the message's real nonce and snowflake timestamp; it does not query users' devices. The previous --vencord argument now opens native mode rather than a web client.
+
+Registry: 29 partial/unverified implementations, 145 unsupported, zero complete. Tests: 67 Rencord + 45 rencord-js passed. Actual rendering and live Discord parity remain pending.

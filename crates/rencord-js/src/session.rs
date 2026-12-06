@@ -7,7 +7,11 @@ use rquickjs::{
     Context, Ctx, Error, Module, Object, Promise, Runtime, Value,
 };
 use serde_json::{json, Value as Json};
-use std::time::{Duration, Instant};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 const ERROR: &str = "Native plugin failed: unsupported API, invalid code, or resource limit";
 const MESSAGE_EVENTS: &str = r#"
@@ -35,26 +39,142 @@ fn source_for(name: &str) -> Option<&'static str> {
         _ => crate::translator::source_for(name),
     }
 }
-struct Api;
+type ModuleMap = BTreeMap<String, String>;
+#[derive(Clone)]
+struct Api {
+    modules: Arc<ModuleMap>,
+}
+
+fn valid_module_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 192
+        && !path.starts_with('/')
+        && path.split('/').all(|p| {
+            !p.is_empty()
+                && p != "."
+                && p != ".."
+                && p.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        })
+        && (path.ends_with(".js") || path.ends_with(".mjs"))
+}
+fn resolve_relative(base: &str, name: &str, modules: &ModuleMap) -> Option<String> {
+    if !(name.starts_with("./") || name.starts_with("../")) {
+        return None;
+    }
+    let mut parts: Vec<&str> = base.split('/').collect();
+    parts.pop();
+    for part in name.split('/') {
+        match part {
+            "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            p if !p.is_empty()
+                && p.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')) =>
+            {
+                parts.push(p)
+            }
+            _ => return None,
+        }
+    }
+    let joined = parts.join("/");
+    [
+        joined.clone(),
+        format!("{joined}.mjs"),
+        format!("{joined}.js"),
+        format!("{joined}/index.mjs"),
+        format!("{joined}/index.js"),
+    ]
+    .into_iter()
+    .find(|p| valid_module_path(p) && modules.contains_key(p))
+}
+fn parse_source(source: &str) -> Result<(String, Arc<ModuleMap>), String> {
+    if source.len() > MAX_SOURCE {
+        return Err("Source exceeds limit".into());
+    }
+    if source.trim_start().starts_with('{') {
+        let value: Json = serde_json::from_str(source).map_err(|_| "Invalid module bundle JSON")?;
+        if value["format"].as_str() != Some("rencord-module-bundle-v1") {
+            return Err("Unknown module bundle format".into());
+        }
+        let entry = value["entry"].as_str().ok_or("Bundle needs an entry")?;
+        let files = value["modules"]
+            .as_object()
+            .ok_or("Bundle needs a modules object")?;
+        if files.is_empty() || files.len() > 16 {
+            return Err("Bundle supports 1–16 local modules".into());
+        }
+        let mut modules = ModuleMap::new();
+        for (path, text) in files {
+            if !valid_module_path(path) {
+                return Err("Invalid bundle module path".into());
+            }
+            let text = text.as_str().ok_or("Module must be JavaScript text")?;
+            modules.insert(path.clone(), text.to_owned());
+        }
+        if !modules.contains_key(entry) {
+            return Err("Bundle entry not found".into());
+        }
+        Ok((entry.to_owned(), Arc::new(modules)))
+    } else {
+        Ok((
+            "local-plugin.mjs".into(),
+            Arc::new(BTreeMap::from([(
+                "local-plugin.mjs".into(),
+                source.to_owned(),
+            )])),
+        ))
+    }
+}
 impl Resolver for Api {
     fn resolve<'js>(&mut self, _: &Ctx<'js>, base: &str, name: &str) -> rquickjs::Result<String> {
         if source_for(name).is_some() {
-            Ok(name.into())
-        } else {
-            Err(Error::new_resolving(base, name))
+            return Ok(name.into());
         }
+        resolve_relative(base, name, &self.modules).ok_or_else(|| Error::new_resolving(base, name))
     }
 }
 impl Loader for Api {
     fn load<'js>(&mut self, cx: &Ctx<'js>, name: &str) -> rquickjs::Result<Module<'js, Declared>> {
-        Module::declare(
-            cx.clone(),
-            name,
-            source_for(name).ok_or_else(|| Error::new_loading(name))?,
-        )
+        let source = source_for(name)
+            .or_else(|| self.modules.get(name).map(String::as_str))
+            .ok_or_else(|| Error::new_loading(name))?;
+        Module::declare(cx.clone(), name, source)
     }
 }
 const INIT: &str = "globalThis.__rcSend = new Set(); globalThis.__rcEdit = new Set(); globalThis.__rcContext = {};";
+// Timers are local to one runtime. Host monotonic time is advanced by the
+// native UI loop; no sleeping, worker threads, host APIs, or catch-up storms.
+const TIMER_INIT: &str = r#"(() => {
+    let now=0, nextId=1;
+    const timers=new Map();
+    function schedule(repeat, callback, delay, args) {
+        if(typeof callback!=='function')throw TypeError('Timer callback must be a function');
+        if(timers.size>=32)throw Error('Timer limit exceeded');
+        const ms=Math.max(50,Math.min(86400000,Math.trunc(Number(delay)||0)));
+        const id=nextId++;
+        timers.set(id,{due:now+ms,ms,repeat,callback,args});
+        return id;
+    }
+    globalThis.setTimeout=(callback,delay,...args)=>schedule(false,callback,delay,args);
+    globalThis.setInterval=(callback,delay,...args)=>schedule(true,callback,delay,args);
+    globalThis.clearTimeout=globalThis.clearInterval=id=>{timers.delete(id);};
+    globalThis.__rcClock=value=>{now=Math.max(now,value);};
+    globalThis.__rcTimerDue=()=>{let due=-1;for(const t of timers.values())if(due<0||t.due<due)due=t.due;return due;};
+    globalThis.__rcClearTimers=()=>timers.clear();
+    globalThis.__rcPollTimers=async()=>{
+        const ready=[...timers.entries()].filter(([,t])=>t.due<=now).sort((a,b)=>a[1].due-b[1].due||a[0]-b[0]).slice(0,4);
+        for(const [id,t] of ready){
+            if(timers.get(id)!==t)continue;
+            if(t.repeat)t.due=now+t.ms;else timers.delete(id);
+            await t.callback(...t.args);
+        }
+        return 'ok';
+    };
+})()"#;
+
 const VALIDATE: &str = r#"(() => {
     const p=globalThis.__rcPlugin;
     if(!p||typeof p!=='object'||typeof p.name!=='string'||!p.name.trim()||p.name.length>128)throw Error('Invalid plugin');
@@ -118,12 +238,18 @@ fn settle<'js, T: rquickjs::FromJs<'js>>(
     Err("Plugin promise did not settle within its local job budget".into())
 }
 
+fn timer_due(value: f64) -> Option<u64> {
+    (value.is_finite() && value >= 0.0 && value <= u64::MAX as f64).then_some(value as u64)
+}
+
 pub struct Session {
     // Drop the context before its runtime.
     cx: Context,
     rt: Runtime,
     report: Json,
     started: bool,
+    origin: Instant,
+    next_timer: Option<u64>,
 }
 impl Session {
     pub fn new(source: &str, overrides: &str, me: Option<u64>) -> Result<Self, String> {
@@ -142,10 +268,14 @@ impl Session {
         let rt = Runtime::new().map_err(|_| ERROR)?;
         rt.set_memory_limit(16 * 1024 * 1024);
         rt.set_max_stack_size(256 * 1024);
-        rt.set_loader(Api, Api);
+        let (entry, modules) = parse_source(source)?;
+        let api = Api {
+            modules: modules.clone(),
+        };
+        rt.set_loader(api.clone(), api);
         let end = deadline(&rt);
         let cx = Context::full(&rt).map_err(|_| ERROR)?;
-        let report = cx.with(|ctx| -> Result<Json, String> {
+        let (report, next_timer) = cx.with(|ctx| -> Result<(Json, Option<u64>), String> {
             let err = |_| ERROR.to_string();
             let settings: Value = ctx
                 .json_parse(serde_json::to_string(&settings).unwrap())
@@ -156,41 +286,79 @@ impl Session {
             ctx.globals().set("__rcOverrides", settings).map_err(err)?;
             ctx.globals().set("__rcMe", user).map_err(err)?;
             ctx.eval::<(), _>(INIT).map_err(err)?;
-            let (module, p) = Module::declare(ctx.clone(), "local-plugin.mjs", source)
-                .map_err(err)?
-                .eval()
-                .map_err(err)?;
+            ctx.eval::<(), _>(TIMER_INIT).map_err(err)?;
+            let (module, p) = Module::declare(
+                ctx.clone(),
+                entry.as_str(),
+                modules.get(&entry).ok_or(ERROR)?.as_str(),
+            )
+            .map_err(err)?
+            .eval()
+            .map_err(err)?;
             settle::<()>(&ctx, p, end)?;
             let plugin: Object = module.get("default").map_err(err)?;
             ctx.globals().set("__rcPlugin", plugin).map_err(err)?;
             let raw: String = ctx.eval(VALIDATE).map_err(err)?;
-            serde_json::from_str(&raw).map_err(|_| ERROR.into())
+            let report = serde_json::from_str(&raw).map_err(|_| ERROR)?;
+            let due = ctx.eval::<f64, _>("__rcTimerDue()").map_err(err)?;
+            Ok((report, timer_due(due)))
         })?;
         Ok(Self {
             cx,
             rt,
             report,
             started: false,
+            origin: Instant::now(),
+            next_timer,
         })
     }
     pub fn report(&self) -> &Json {
         &self.report
     }
-    fn eval(&self, code: &str, input: Option<Json>) -> Result<String, String> {
+    fn elapsed_ms(&self) -> u64 {
+        self.origin.elapsed().as_millis().min(u64::MAX as u128) as u64
+    }
+    fn eval_at(&mut self, code: &str, input: Option<Json>, now: u64) -> Result<String, String> {
         let end = deadline(&self.rt);
-        self.cx.with(|ctx| {
-            let err = |_| ERROR.to_string();
-            if let Some(value) = input {
-                let v: Value = ctx.json_parse(value.to_string()).map_err(err)?;
-                ctx.globals().set("__rcInput", v).map_err(err)?;
-            }
-            let result = ctx
-                .eval::<Promise, _>(code)
-                .map_err(err)
-                .and_then(|p| settle(&ctx, p, end));
-            let _ = ctx.globals().remove("__rcInput");
-            result
-        })
+        let (result, due) = self
+            .cx
+            .with(|ctx| -> Result<(String, Option<u64>), String> {
+                let err = |_| ERROR.to_string();
+                ctx.globals().set("__rcHostNow", now as f64).map_err(err)?;
+                ctx.eval::<(), _>("__rcClock(__rcHostNow)").map_err(err)?;
+                if let Some(value) = input {
+                    let v: Value = ctx.json_parse(value.to_string()).map_err(err)?;
+                    ctx.globals().set("__rcInput", v).map_err(err)?;
+                }
+                let result = ctx
+                    .eval::<Promise, _>(code)
+                    .map_err(err)
+                    .and_then(|p| settle(&ctx, p, end));
+                let _ = ctx.globals().remove("__rcInput");
+                let result = result?;
+                let due = ctx.eval::<f64, _>("__rcTimerDue()").map_err(err)?;
+                Ok((result, timer_due(due)))
+            })?;
+        self.next_timer = due;
+        Ok(result)
+    }
+    fn eval(&mut self, code: &str, input: Option<Json>) -> Result<String, String> {
+        let now = self.elapsed_ms();
+        self.eval_at(code, input, now)
+    }
+    fn poll_at(&mut self, now: u64) -> Result<Option<Duration>, String> {
+        if !self.started {
+            return Ok(None);
+        }
+        if self.next_timer.is_some_and(|due| due <= now) {
+            self.eval_at("__rcPollTimers()", None, now)?;
+        }
+        Ok(self
+            .next_timer
+            .map(|due| Duration::from_millis(due.saturating_sub(now).max(10))))
+    }
+    pub fn poll_timers(&mut self) -> Result<Option<Duration>, String> {
+        self.poll_at(self.elapsed_ms())
     }
     pub fn start(&mut self) -> Result<(), String> {
         if !self.started {
@@ -202,7 +370,15 @@ impl Session {
     pub fn stop(&mut self) -> Result<(), String> {
         if self.started {
             self.started = false;
-            self.eval(STOP, None)?;
+            let result = self.eval(STOP, None);
+            deadline(&self.rt);
+            let clear = self
+                .cx
+                .with(|ctx| ctx.eval::<(), _>("__rcClearTimers()"))
+                .map_err(|_| ERROR.to_string());
+            self.next_timer = None;
+            result?;
+            clear?;
         }
         Ok(())
     }
@@ -309,6 +485,55 @@ mod tests {
         let mut s = Session::new(&src, "", Some(123)).unwrap();
         s.start().unwrap();
         s
+    }
+    #[test]
+    fn timer_lifecycle_and_repeat_are_bounded() {
+        let mut s=session("n:0,start(){this.id=setInterval(()=>this.n++,50);setTimeout(()=>this.n+=10,100)},onBeforeMessageSend(_,m){m.content=String(this.n)}");
+        assert!(s.poll_at(49).unwrap().is_some());
+        assert_eq!(s.execute(1, None, "x"), Ok(HookResult::Replace("0".into())));
+        s.poll_at(100).unwrap();
+        assert_eq!(
+            s.execute(1, None, "x"),
+            Ok(HookResult::Replace("11".into()))
+        );
+        s.poll_at(10_000).unwrap();
+        assert_eq!(
+            s.execute(1, None, "x"),
+            Ok(HookResult::Replace("12".into()))
+        );
+        s.stop().unwrap();
+        assert_eq!(s.poll_at(20_000).unwrap(), None);
+        assert!(s.next_timer.is_none());
+    }
+    #[test]
+    fn cancelled_timers_never_fire_and_limit_rejects() {
+        let mut s=session("n:0,start(){const id=setTimeout(()=>this.n++,50);clearTimeout(id)},onBeforeMessageSend(_,m){m.content=String(this.n)}");
+        assert_eq!(s.poll_at(100).unwrap(), None);
+        assert_eq!(s.execute(1, None, "x"), Ok(HookResult::Replace("0".into())));
+        let mut bad = Session::new(
+            "export default {name:'Limit',start(){for(let i=0;i<33;i++)setInterval(()=>{},100)}}",
+            "",
+            Some(1),
+        )
+        .unwrap();
+        assert!(bad.start().is_err());
+    }
+    #[test]
+    fn explicit_module_bundle_resolves_relative_dependencies_only() {
+        let bundle=json!({"format":"rencord-module-bundle-v1","entry":"src/main.mjs","modules":{
+            "src/main.mjs":"import {prefix} from '../lib/helper.js';export default {name:'Bundle',onBeforeMessageSend(_,m){m.content=prefix+m.content}}",
+            "lib/helper.js":"export const prefix='ok:';"
+        }}).to_string();
+        let mut s = Session::new(&bundle, "", Some(1)).unwrap();
+        s.start().unwrap();
+        assert_eq!(
+            s.execute(1, None, "x"),
+            Ok(HookResult::Replace("ok:x".into()))
+        );
+        let bad=json!({"format":"rencord-module-bundle-v1","entry":"main.mjs","modules":{"main.mjs":"import '../secret.js';export default {name:'Bad',start(){}}","secret.js":"throw Error('no')"}}).to_string();
+        assert!(Session::new(&bad, "", Some(1)).is_err());
+        let bad=json!({"format":"rencord-module-bundle-v1","entry":"../secret.js","modules":{"../secret.js":"export default {name:'Bad',start(){}}"}}).to_string();
+        assert!(Session::new(&bad, "", Some(1)).is_err());
     }
     #[test]
     fn selected_context_stores_and_navigation() {
@@ -438,7 +663,7 @@ mod tests {
         assert_eq!(
             s.execute(1, None, "x"),
             Ok(HookResult::Replace(
-                "undefined,undefined,undefined,undefined,undefined".into()
+                "undefined,undefined,undefined,undefined,function".into()
             ))
         );
     }

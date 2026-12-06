@@ -192,6 +192,16 @@ impl Plugin for VencordModulePlugin {
     fn stop(&mut self, _: &Cx) {
         self.reset(true);
     }
+    fn poll(&mut self, cx: &Cx) -> Option<std::time::Duration> {
+        let session = self.ensure(cx)?;
+        match session.poll_timers() {
+            Ok(next) => next,
+            Err(_) => {
+                self.reject();
+                None
+            }
+        }
+    }
     fn runtime_status(&self) -> Option<String> {
         Some(if self.failed {
             "Stopped after a plugin error. Change settings or toggle to retry.".into()

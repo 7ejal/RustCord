@@ -2946,7 +2946,12 @@
       "missing_same_name_settings": [],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "No Discord Webpack graph or concatenated React components in native egui.",
+        "safe_native_alternative": "Explicit typed native component interfaces; no Webpack patch emulation.",
+        "verified": false
+      }
     },
     {
       "name": "ConsoleJanitor",
@@ -5268,7 +5273,12 @@
       "missing_same_name_settings": [],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Browser redirect behavior is absent in native mode.",
+        "safe_native_alternative": "Explicit, user-approved native URL handling.",
+        "verified": false
+      }
     },
     {
       "name": "DontRoundMyTimestamps",
@@ -6392,7 +6402,12 @@
       ],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Paid entitlement bypass is excluded.",
+        "safe_native_alternative": "Use authorized emoji/sticker/profile functionality with normal entitlement checks.",
+        "verified": false
+      }
     },
     {
       "name": "FakeProfileThemes",
@@ -6750,7 +6765,12 @@
       "missing_same_name_settings": [],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Discord CSS cascade and DOM do not exist in egui.",
+        "safe_native_alternative": "Audit native layout and styling for corresponding visible defects.",
+        "verified": false
+      }
     },
     {
       "name": "FixImagesQuality",
@@ -13197,7 +13217,12 @@
       ],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Cannot bypass Discord permission enforcement.",
+        "safe_native_alternative": "Offer native controls only for authorized actions.",
+        "verified": false
+      }
     },
     {
       "name": "PermissionsViewer",
@@ -17730,7 +17755,12 @@
       ],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Cannot enumerate private/hidden channel data that the account is not authorized to access.",
+        "safe_native_alternative": "Render only channels for which visibility is known to be permitted.",
+        "verified": false
+      }
     },
     {
       "name": "ShowHiddenThings",
@@ -17809,7 +17839,12 @@
       "missing_same_name_settings": [],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Cannot expose data withheld by server permissions.",
+        "safe_native_alternative": "Display only authorized fields already delivered to the current user.",
+        "verified": false
+      }
     },
     {
       "name": "ShowMeYourName",
@@ -18912,7 +18947,12 @@
       ],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Paid entitlement bypass is excluded.",
+        "safe_native_alternative": "Use authorized media integrations respecting service restrictions.",
+        "verified": false
+      }
     },
     {
       "name": "SpotifyShareCommands",
@@ -22135,7 +22175,12 @@
       "missing_same_name_settings": [],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Vesktop-specific Electron integration is absent.",
+        "safe_native_alternative": "Port only applicable native desktop behaviors separately.",
+        "verified": false
+      }
     },
     {
       "name": "ViewIcons",
@@ -23334,7 +23379,12 @@
       "missing_same_name_settings": [],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Browser installability and service worker APIs are absent.",
+        "safe_native_alternative": "Native desktop installation, notifications and window lifecycle; verify equivalent user-visible behavior.",
+        "verified": false
+      }
     },
     {
       "name": "WebRichPresence (arRPC)",
@@ -23693,7 +23743,12 @@
       ],
       "status": "unsupported",
       "parity_evidence": [],
-      "live_evidence": []
+      "live_evidence": [],
+      "constraint": {
+        "limitation": "Chromium screen-share implementation is absent.",
+        "safe_native_alternative": "Validate native capture/voice behavior and correct native bugs directly.",
+        "verified": false
+      }
     },
     {
       "name": "WhoReacted",
@@ -24128,5 +24183,27 @@
       "parity_evidence": [],
       "live_evidence": []
     }
-  ]
+  ],
+  "runtime_evidence": {
+    "native_imports": "Explicit in-memory local module bundle, maximum 16 modules, 64 KiB source; relative imports only plus allowlisted APIs.",
+    "typescript": "Oxc 0.161.0 native TS/TSX syntax transformation; TS executes in QuickJS in test. React JSX runtime is not implemented.",
+    "timers": "Bounded per-session timer queue, native UI polling, cleanup on stop; no external asynchronous I/O.",
+    "unit_tests": {
+      "rencord": 67,
+      "rencord-js": 52,
+      "failed": 0
+    },
+    "windows_demo": {
+      "commit": "8eff32df0b4b0ba114669014900154284e633a24",
+      "ci_run": 47705541780,
+      "artifact": 16010374421,
+      "exe_sha256": "e66710e87f025e40ae4de67aa0019e4c726241dc5bf6d0e75a6fb715ac77a2d3",
+      "startup_ms": 473,
+      "working_set_mib": 9.0,
+      "cpu_one_core_percent": 0.31,
+      "sample_seconds": 5,
+      "threads": 29,
+      "result": "isolated demo window opened and survived sample; original client remained running; first attempt failed premature title check, retry passed; no plugin interaction or live Discord parity verified"
+    }
+  }
 }

@@ -3094,21 +3094,22 @@ impl RustCord {
                 if !e.settings.defs().is_empty() {
                     CollapsingHeader::new(RichText::new("Settings").color(t.header_secondary)).id_salt(("plugin_settings", i)).show(ui, |ui| {
                         if e.meta.id.starts_with("vencord-module-") {
-                            ui.label("Paste a local JavaScript module (export default definePlugin). For TypeScript use the offline strip-types helper. Only trusted code; plugins can observe received message events and change or cancel outgoing messages.");
+                            ui.label("Paste a local JavaScript module (export default definePlugin). TypeScript and TSX can be compiled locally; JSX still needs a supported native renderer. Only trusted code; plugins can observe received message events and change or cancel outgoing messages.");
                             let report_id = ui.id().with(("vencord_module_validation", i));
                             if let Some(status) = e.plugin.runtime_status() {
                                 ui.label(RichText::new(status).color(t.text_muted));
                             }
-                            if ui.add_enabled(!e.enabled, egui::Button::new("Import local JavaScript file")).clicked() {
-                                if let Some(path) = rfd::FileDialog::new().set_title("Import a trusted Vencord JavaScript module").add_filter("JavaScript", &["js", "mjs"]).pick_file() {
+                            if ui.add_enabled(!e.enabled, egui::Button::new("Import JS, TypeScript, TSX or module bundle")).clicked() {
+                                if let Some(path) = rfd::FileDialog::new().set_title("Import a trusted Vencord JavaScript module").add_filter("Plugin source", &["js", "mjs", "ts", "tsx", "json"]).pick_file() {
                                     let result = (|| -> Result<String, String> {
                                         use std::io::Read;
+                                        let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
                                         let file = std::fs::File::open(path).map_err(|_| "Cannot open selected file".to_string())?;
                                         let mut bytes = Vec::new();
                                         file.take(65537).read_to_end(&mut bytes).map_err(|_| "Cannot read selected file".to_string())?;
                                         if bytes.len() > 65536 { return Err("Plugin source exceeds 64 KiB".into()); }
-                                        let source = String::from_utf8(bytes).map_err(|_| "Plugin must be UTF-8 JavaScript".to_string())?;
-                                        Ok(source)
+                                        let source = String::from_utf8(bytes).map_err(|_| "Plugin must be UTF-8 source".to_string())?;
+                                        rencord::vencord_compiler::compile(&source, &extension)
                                     })();
                                     match result {
                                         Ok(source) => {

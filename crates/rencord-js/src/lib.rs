@@ -3,6 +3,7 @@
 pub mod catalog;
 pub mod translator;
 pub mod session;
+pub mod compiler;
 
 use rquickjs::{Context, Runtime};
 use serde_json::Value;

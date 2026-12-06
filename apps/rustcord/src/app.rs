@@ -4170,6 +4170,7 @@ impl eframe::App for RustCord {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.rencord.shutdown_plugins();
         self.save_nav();
         self.save_window_place();
         if self.zoom_unsaved.take().is_some() {
@@ -4216,6 +4217,7 @@ impl eframe::App for RustCord {
         self.close_to_tray(ctx);
         self.handle_shortcuts(ctx);
         self.pump_events();
+        if let Some(delay) = self.rencord.poll_plugins() { ctx.request_repaint_after(delay); }
         if let (Some(action), Some(ch)) = (DEV_ACTION.lock().ok().and_then(|mut a| a.take()), self.current_channel) {
             match action {
                 DevAction::Send(text) => self.send_message(ch, text),

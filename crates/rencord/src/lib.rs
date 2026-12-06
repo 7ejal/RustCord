@@ -13,6 +13,7 @@ pub mod settings;
 pub mod theme;
 pub use rencord_js::catalog as vencord_catalog;
 pub use rencord_js::session as vencord_translator;
+pub use rencord_js::compiler as vencord_compiler;
 
 pub use settings::{PluginSettings, SettingDef, SettingKind, SettingValue};
 
@@ -78,6 +79,7 @@ pub trait Plugin: Send {
     fn settings_changed(&mut self, _cx: &Cx) {}
     fn native_context(&mut self, _cx: &Cx, _snapshot: &serde_json::Value) {}
     fn runtime_status(&self) -> Option<String> { None }
+    fn poll(&mut self, _cx: &Cx) -> Option<std::time::Duration> { None }
 
     /// Called before a message is sent. Mutate it, or return `false` to cancel.
     fn before_send(&mut self, _cx: &Cx, _msg: &mut OutgoingMessage) -> bool {
@@ -266,6 +268,22 @@ impl Rencord {
         let me = self.me;
         for e in &mut self.entries {
             e.guarded(me, (), |p, cx| p.native_context(cx, snapshot));
+        }
+    }
+
+    /// Run only enabled plugin event loops; return the nearest repaint deadline.
+    pub fn poll_plugins(&mut self) -> Option<std::time::Duration> {
+        let mut next = None;
+        for e in self.entries.iter_mut().filter(|e|e.enabled) {
+            if let Some(delay) = e.guarded(self.me, None, |p,cx|p.poll(cx)) {
+                next = Some(next.map_or(delay, |old:std::time::Duration|old.min(delay)));
+            }
+        }
+        next
+    }
+    pub fn shutdown_plugins(&mut self) {
+        for e in self.entries.iter_mut().filter(|e|e.enabled) {
+            e.guarded(self.me,(),|p,cx|p.stop(cx));
         }
     }
 

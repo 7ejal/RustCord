@@ -34,6 +34,18 @@ impl PluginRecord {
             Compatibility::TargetSpecific
         }
     }
+    /// Metadata-based native backlog classification, not a runtime compatibility test.
+    pub fn native_requirement(&self, native: bool) -> &'static str {
+        if native {
+            "Native implementation"
+        } else if !matches!(self.target.as_str(), "any" | "web" | "browser") {
+            "Host-specific implementation needed"
+        } else if self.patches {
+            "Native patch port needed"
+        } else {
+            "Plugin source and API audit needed"
+        }
+    }
     pub fn matches(&self, query: &str) -> bool {
         self.name
             .to_lowercase()

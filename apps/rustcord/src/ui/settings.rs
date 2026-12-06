@@ -3046,7 +3046,8 @@ impl RustCord {
                         if ui.small_button("Open in Vencord").clicked() { open_web = true; }
                     }
                 });
-                ui.label(RichText::new(format!("{} • target: {}{}{}", status.label(), p.target,
+                ui.label(RichText::new(format!("{} • {}", status.label(), p.native_requirement(native.is_some()))).size(12.0).color(t.text_muted));
+                ui.label(RichText::new(format!("Target: {}{}{}", p.target,
                     if p.required { " • core" } else { "" },
                     if p.patches { " • upstream patch" } else { "" })).size(12.0).color(t.text_muted));
                 ui.separator();

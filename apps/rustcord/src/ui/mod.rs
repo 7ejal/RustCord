@@ -2205,6 +2205,19 @@ pub fn switch_mark(ui: &Ui, c: egui::Pos2, on: bool, color: Color32) {
     }
 }
 
+pub(super) fn character_counter(ui: &mut egui::Ui, t: &crate::style::Theme, draft: &str, limit: usize, colors: bool) {
+    let count = rencord::plugins::ui_plugins::character_count(draft);
+    let color = match rencord::plugins::ui_plugins::counter_level(count, limit, colors) {
+        1 => egui::Color32::from_rgb(219, 190, 76),
+        2 => egui::Color32::from_rgb(232, 147, 76),
+        3 => t.danger,
+        _ => t.text_muted,
+    };
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        ui.label(egui::RichText::new(format!("{count} / {limit}")).size(11.0).color(color));
+    });
+}
+
 pub fn format_timestamp(ts: &str) -> String {
     let Ok(dt) = chrono::DateTime::parse_from_rfc3339(ts) else { return String::new() };
     let local = dt.with_timezone(&chrono::Local);

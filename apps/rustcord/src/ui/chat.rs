@@ -2689,6 +2689,11 @@ impl RustCord {
                                 actions.push(UiAction::OpenTag { guild, pos });
                             }
                         }
+                        if self.rencord.enabled(rencord::plugins::ui_plugins::REPLY_TIMESTAMP_ID).is_some() {
+                            if let Some(stamp) = rencord::plugins::ui_plugins::reply_timestamp(&r.timestamp, &m.timestamp, super::time_fmt()) {
+                                ui.label(RichText::new(stamp).size(12.0).color(t.text_muted));
+                            }
+                        }
                         // A GIF / picture link (hidden in the message itself), an
                         // attachment or a sticker: Discord's italic placeholder and
                         // its picture icon, never the bare link.
@@ -4215,6 +4220,12 @@ impl RustCord {
                 self.send_message(ch, text);
             }
         }
+        if let Some(plugin) = self.rencord.enabled(rencord::plugins::ui_plugins::CHARACTER_COUNTER_ID) {
+            if !draft.is_empty() {
+                let limit = rencord::plugins::ui_plugins::chat_character_limit(self.store.me.as_ref().and_then(|u| u.premium_type));
+                super::character_counter(ui, &t, &draft, limit, plugin.settings.bool("colorEffects"));
+            }
+        }
         self.drafts.insert(ch, draft);
         if let Some(i) = remove {
             self.remove_upload(ch, i);
@@ -4314,10 +4325,13 @@ impl RustCord {
             // The dots bounce only while the window animates (focused, and
             // without Reduced Motion): in the background they stand still and
             // the window stays idle.
-            let animate = super::animating();
+            let animate = rencord::plugins::ui_plugins::animate_typing_dots(
+                super::animating(),
+                self.rencord.enabled(rencord::plugins::ui_plugins::NO_TYPING_ANIMATION_ID).is_some(),
+            );
             let now = if animate { ui.input(|i| i.time) as f32 } else { 0.0 };
             for k in 0..3 {
-                let phase = ((now * 2.4 - k as f32 * 0.35).rem_euclid(1.4) / 1.4 * std::f32::consts::TAU).sin().max(0.0);
+                let phase = if animate { ((now * 2.4 - k as f32 * 0.35).rem_euclid(1.4) / 1.4 * std::f32::consts::TAU).sin().max(0.0) } else { 0.0 };
                 let c = pos2(band.left() + 16.0 + 4.0 + k as f32 * 6.0, band.center().y - phase * 2.0);
                 p.circle_filled(c, 2.0, t.text_normal.gamma_multiply(0.5 + 0.5 * phase));
             }

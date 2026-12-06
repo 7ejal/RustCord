@@ -534,6 +534,8 @@ impl RustCord {
                                     ui.memory_mut(|m| m.request_focus(if self.forum.query.trim().is_empty() { title_id } else { egui::Id::new("forum_message") }));
                                 }
                             });
+                            let counter = self.rencord.enabled(rencord::plugins::ui_plugins::CHARACTER_COUNTER_ID)
+                                .map(|plugin| plugin.settings.bool("colorEffects"));
                             let Some(draft) = self.forum.draft.as_mut() else { return };
                             ui.add_space(8.0);
                             ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0_f32, t.border_subtle));
@@ -549,6 +551,11 @@ impl RustCord {
                                         .text_color(t.text_normal)
                                         .char_limit(2000),
                                 );
+                                if let Some(colors) = counter {
+                                    if !draft.message.is_empty() {
+                                        super::character_counter(ui, &t, &draft.message, 2000, colors);
+                                    }
+                                }
                                 let usable: Vec<&ForumTag> = channel.available_tags.iter().filter(|g| can_moderate || !g.moderated).collect();
                                 if !usable.is_empty() {
                                     ui.add_space(12.0);

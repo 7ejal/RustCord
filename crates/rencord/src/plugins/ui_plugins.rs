@@ -98,9 +98,98 @@ pub fn call_time(secs: u64, words: bool) -> String {
     }
 }
 
+
+pub const CHARACTER_COUNTER_ID: &str = "CharacterCounter";
+pub const REPLY_TIMESTAMP_ID: &str = "ReplyTimestamp";
+pub const NO_TYPING_ANIMATION_ID: &str = "NoTypingAnimation";
+
+/// Native port of the visible chat/forum character counter.
+pub struct CharacterCounter;
+impl Plugin for CharacterCounter {
+    fn meta(&self) -> PluginMeta {
+        meta(CHARACTER_COUNTER_ID, "Counts draft characters in chat and forum posts; optionally highlights the count near the limit.")
+    }
+    fn settings(&self) -> Vec<SettingDef> {
+        vec![SettingDef::bool("colorEffects", "Color effects", "Highlight the count near the character limit.", true)]
+    }
+}
+/// JavaScript counts UTF-16 code units, not Unicode scalar values.
+pub fn character_count(text: &str) -> usize {
+    text.encode_utf16().count()
+}
+pub fn chat_character_limit(premium_type: Option<u8>) -> usize {
+    if premium_type == Some(2) { 4000 } else { 2000 }
+}
+/// Native color categories: neutral, caution, warning, danger.
+pub fn counter_level(count: usize, limit: usize, color_effects: bool) -> u8 {
+    if !color_effects || limit == 0 { return 0; }
+    let percentage = count.saturating_mul(100) / limit;
+    match percentage { 0..=49 => 0, 50..=74 => 1, 75..=89 => 2, _ => 3 }
+}
+
+pub struct ReplyTimestamp;
+impl Plugin for ReplyTimestamp {
+    fn meta(&self) -> PluginMeta {
+        meta(REPLY_TIMESTAMP_ID, "Shows the original message time on loaded reply previews.")
+    }
+}
+/// The comparison is against the reply's day, not today's date.
+pub fn reply_timestamp(original: &str, reply: &str, time_format: &str) -> Option<String> {
+    let original = chrono::DateTime::parse_from_rfc3339(original).ok()?.with_timezone(&chrono::Local);
+    let reply = chrono::DateTime::parse_from_rfc3339(reply).ok()?.with_timezone(&chrono::Local);
+    let time = original.format(time_format);
+    Some(if original.date_naive() == reply.date_naive() {
+        format!("[{time}]")
+    } else {
+        format!("[{}, {time}]", original.format("%d/%m/%Y"))
+    })
+}
+
+pub struct NoTypingAnimation;
+impl Plugin for NoTypingAnimation {
+    fn meta(&self) -> PluginMeta {
+        meta(NO_TYPING_ANIMATION_ID, "Stops the bouncing typing indicator dots while keeping the indicator visible.")
+    }
+}
+pub fn animate_typing_dots(motion_allowed: bool, plugin_enabled: bool) -> bool {
+    motion_allowed && !plugin_enabled
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn character_counter_counts_utf16() {
+        assert_eq!(character_count("a😀"), 3);
+        assert_eq!(character_count("مرحبا"), 5);
+        assert_eq!(chat_character_limit(Some(2)), 4000);
+        assert_eq!(chat_character_limit(Some(1)), 2000);
+        assert_eq!(chat_character_limit(None), 2000);
+    }
+    #[test]
+    fn counter_thresholds() {
+        for (n, level) in [(0,0),(999,0),(1000,1),(1499,1),(1500,2),(1799,2),(1800,3),(2500,3)] {
+            assert_eq!(counter_level(n,2000,true),level);
+        }
+        assert_eq!(counter_level(2000,2000,false),0);
+    }
+    #[test]
+    fn timestamps_compare_reply_day_and_reject_invalid_dates() {
+        let date="2025-05-01T12:00:00Z";
+        let same=reply_timestamp(date,date,"%H:%M").unwrap();
+        assert_eq!(same.len(),7);
+        let different=reply_timestamp(date,"2025-05-04T12:00:00Z","%H:%M").unwrap();
+        assert!(different.contains('/'));
+        assert!(reply_timestamp("bad",date,"%H:%M").is_none());
+    }
+    #[test]
+    fn no_typing_animation_does_not_override_reduced_motion() {
+        assert!(animate_typing_dots(true,false));
+        assert!(!animate_typing_dots(true,true));
+        assert!(!animate_typing_dots(false,false));
+        assert!(!animate_typing_dots(false,true));
+    }
 
     #[test]
     fn show_me_your_name_picks_the_names_like_vencord() {

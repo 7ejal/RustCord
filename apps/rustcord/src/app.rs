@@ -4260,8 +4260,8 @@ impl eframe::App for RustCord {
         self.close_to_tray(ctx);
         self.handle_shortcuts(ctx);
         self.pump_events();
-        if self.rencord.poll_tasks() {
-            ctx.request_repaint_after(Duration::from_millis(50));
+        if let Some(delay) = self.rencord.poll_services() {
+            ctx.request_repaint_after(delay);
         }
         if let (Some(action), Some(ch)) = (DEV_ACTION.lock().ok().and_then(|mut a| a.take()), self.current_channel) {
             match action {

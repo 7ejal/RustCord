@@ -1,6 +1,8 @@
 //! Typed, read-only events and narrowly scoped, host-authorized store views.
 //! The application owns the store and decides which fields may be exposed.
 use crate::tasks::{TaskError, TaskRequest};
+use crate::timers::TimerRequest;
+use std::time::Duration;
 use discord::model::Id;
 use std::{cell::RefCell, collections::BTreeMap};
 
@@ -249,6 +251,7 @@ pub struct EventContext<'a> {
     pub(crate) storage_allowed: bool,
     pub(crate) writes: &'a RefCell<StorageWrites>,
     pub(crate) tasks: &'a RefCell<Vec<TaskRequest>>,
+    pub(crate) timers: &'a RefCell<Vec<TimerRequest>>,
 }
 impl EventContext<'_> {
     /// Only this plugin's current-account namespace is visible.
@@ -284,6 +287,20 @@ impl EventContext<'_> {
             return Err("Too many storage writes in one hook");
         }
         writes.push((key.to_owned(), value));
+        Ok(())
+    }
+    /// Queue a one-shot or repeating timer, scoped to the current activation.
+    /// An identical tag replaces the previous timer. No catch-up bursts.
+    pub fn schedule_timer(&self, tag: &'static str, delay: Duration, repeat: bool) -> Result<(), &'static str> {
+        let mut timers = self.timers.borrow_mut();
+        if timers.len() >= 4 { return Err("Too many timer requests"); }
+        timers.push(TimerRequest::schedule(tag, delay, repeat)?);
+        Ok(())
+    }
+    pub fn cancel_timer(&self, tag: &'static str) -> Result<(), &'static str> {
+        let mut timers = self.timers.borrow_mut();
+        if timers.len() >= 4 { return Err("Too many timer requests"); }
+        timers.push(TimerRequest::Cancel { tag });
         Ok(())
     }
     /// Schedule trusted pure work on the shared managed worker. Submission

@@ -92,3 +92,14 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   cleanup tests passed. Full native application and CI verification pending.
 - Catalog unchanged: 24 native registrations, 22 declared catalog mappings,
   152 unsupported catalog entries, zero fully verified.
+
+## Scoped native timer service
+- Event hooks can queue one-shot or repeating native timers and cancel by tag.
+  Four timers per plugin, 64 total, 50 ms to 24 h interval, eight callbacks
+  per UI poll; repeating timers never replay missed intervals. The native
+  update loop requests repaint only when a timer or worker result is pending.
+- Timer and job generations are invalidated on stop, restart, account change
+  or grant revocation. A failed permission-revocation save now leaves access
+  revoked for the current session and reports the persistence failure.
+- Deterministic scheduler and lifecycle tests passed: Rencord 89/89 and
+  Discord 57/57. No full native application or CI validation yet.

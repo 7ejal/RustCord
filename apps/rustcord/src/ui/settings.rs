@@ -3037,7 +3037,7 @@ impl RustCord {
                 }
                 if e.stats.calls > 0 {
                     CollapsingHeader::new("Diagnostics").id_salt(("rencord_diag", i)).show(ui, |ui| {
-                        ui.label(format!("Hooks: {} · Panics: {} · Pending jobs: {}", e.stats.calls, e.stats.panics, self.rencord.pending_tasks(i)));
+                        ui.label(format!("Hooks: {} · Panics: {} · Pending jobs: {} · Timers: {}", e.stats.calls, e.stats.panics, self.rencord.pending_tasks(i), self.rencord.pending_timers(i)));
                         ui.label(format!("Average hook: {:.2} µs · Longest: {:.2} µs",
                             e.stats.total_nanos as f64 / e.stats.calls as f64 / 1000.0, e.stats.max_nanos as f64 / 1000.0));
                     });

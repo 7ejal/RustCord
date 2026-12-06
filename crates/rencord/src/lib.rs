@@ -16,6 +16,7 @@ pub mod settings;
 pub mod services;
 pub mod theme;
 pub mod tasks;
+mod timers;
 
 pub use settings::{PluginSettings, SettingDef, SettingError, SettingKind, SettingValue};
 
@@ -31,7 +32,8 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::io::{self, Write};
 use std::cell::RefCell;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+use timers::TimerPool;
 use tasks::{Scope, TaskPool, TaskResult};
 
 #[derive(Clone, Debug)]
@@ -92,6 +94,7 @@ pub trait Plugin: Send {
     fn event_mask(&self) -> EventMask { EventMask::NONE }
     fn on_event(&mut self, _cx: &EventContext<'_>, _event: Event) {}
     fn on_task_result(&mut self, _cx: &Cx, _result: TaskResult) {}
+    fn on_timer(&mut self, _cx: &Cx, _tag: &str) {}
 
     /// Optional native message header name contribution. First provider wins.
     fn message_header_names(&self, _cx: &Cx, _nick: &str, _username: &str)
@@ -215,6 +218,7 @@ pub struct Rencord {
     event_sequence: u64,
     last_selection: Option<(Option<Id>, Option<Id>)>,
     tasks: TaskPool,
+    timers: TimerPool,
     pub theme: ThemeConfig,
 }
 
@@ -323,7 +327,7 @@ impl Rencord {
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error,
-            path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), theme: file.theme,
+            path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), timers: TimerPool::default(), theme: file.theme,
         };
         let desired: Vec<usize> = r.entries.iter().enumerate().filter(|(_, e)| e.enabled).map(|(i, _)| i).collect();
         for e in &mut r.entries { e.enabled = false; }
@@ -438,6 +442,7 @@ impl Rencord {
         self.drain_read_faults();
         if self.me == me { return; }
         self.tasks.cancel_invalid(|_| false);
+        self.timers.cancel_invalid(|_| false);
         let old = self.me;
         let active = self.active_order();
         let mut restart = Vec::new();
@@ -492,13 +497,14 @@ impl Rencord {
             if !self.entries[i].active() || !self.entries[i].plugin.event_mask().contains(event) { continue; }
             let writes = RefCell::new(Vec::new());
             let tasks = RefCell::new(Vec::new());
+            let timers = RefCell::new(Vec::new());
             let storage_allowed = me.is_some() && self.granted(i, Capability::AccountStorage);
             let data = if storage_allowed {
                 self.account_data.get(self.entries[i].meta.id).and_then(|d| d.get(&me.unwrap().to_string()))
             } else { None };
             self.entries[i].guarded(me, (), |p, cx| {
                 p.on_event(&EventContext { plugin: cx.settings, account_generation: generation, sequence, store,
-                    data, storage_allowed, writes: &writes, tasks: &tasks }, event);
+                    data, storage_allowed, writes: &writes, tasks: &tasks, timers: &timers }, event);
             });
             if !self.entries[i].enabled {
                 self.reconcile_dependencies();
@@ -508,6 +514,12 @@ impl Rencord {
             for (key, value) in writes.into_inner() {
                 if self.storage_set(i, &key, value).is_err() {
                     self.entries[i].last_service_error = Some("Account storage write rejected");
+                }
+            }
+            for request in timers.into_inner() {
+                let scope = Scope { plugin: i, account: generation, activation: self.entries[i].generation };
+                if let Err(error) = self.timers.apply(scope, request, Instant::now()) {
+                    self.entries[i].last_service_error = Some(error);
                 }
             }
             for request in tasks.into_inner() {
@@ -537,8 +549,10 @@ impl Rencord {
     fn cancel_stale_tasks(&mut self) {
         let entries = &self.entries;
         let account = self.account_generation;
-        self.tasks.cancel_invalid(|scope| scope.account == account &&
-            entries.get(scope.plugin).is_some_and(|e| e.enabled && e.generation == scope.activation));
+        let valid = |scope: Scope| scope.account == account &&
+            entries.get(scope.plugin).is_some_and(|e| e.active() && e.generation == scope.activation);
+        self.tasks.cancel_invalid(valid);
+        self.timers.cancel_invalid(valid);
     }
 
     fn deliver_task(&mut self, scope: Scope, result: TaskResult) {
@@ -565,6 +579,30 @@ impl Rencord {
 
     pub fn pending_tasks(&self, index: usize) -> usize { self.tasks.pending_for(index) }
 
+    pub fn pending_timers(&self, index: usize) -> usize { self.timers.pending_for(index) }
+
+    /// Native update loop: only schedule repaint when there is pending work.
+    pub fn poll_services(&mut self) -> Option<Duration> {
+        self.poll_services_at(Instant::now())
+    }
+
+    fn poll_services_at(&mut self, now: Instant) -> Option<Duration> {
+        let tasks_pending = self.poll_tasks();
+        self.cancel_stale_tasks();
+        for (scope, tag) in self.timers.due(now) {
+            if scope.account != self.account_generation || !self.entries.get(scope.plugin)
+                .is_some_and(|e| e.active() && e.generation == scope.activation) { continue; }
+            self.entries[scope.plugin].guarded(self.me, (), |p, cx| p.on_timer(cx, tag));
+            if !self.entries[scope.plugin].enabled {
+                self.reconcile_dependencies();
+                self.cancel_stale_tasks();
+            }
+        }
+        let delay = self.timers.next_delay(now);
+        if tasks_pending { Some(delay.unwrap_or(Duration::from_millis(50)).min(Duration::from_millis(50))) }
+        else { delay }
+    }
+
     pub fn dispatch_selection(&mut self, store: &dyn StoreView) {
         if self.me.is_none() || store.current_user().map(|user| user.id) != self.me { return; }
         let selection = (store.selected_guild(), store.selected_channel());
@@ -577,6 +615,7 @@ impl Rencord {
     pub fn shutdown(&mut self) {
         self.drain_read_faults();
         self.tasks.cancel_invalid(|_| false);
+        self.timers.cancel_invalid(|_| false);
         for i in self.active_order().into_iter().rev() {
             let _ = self.entries[i].deactivate(self.me);
         }
@@ -649,13 +688,17 @@ impl Rencord {
         }
         let previous = entry.grants.clone();
         if allowed { entry.grants.insert(capability); } else { entry.grants.remove(&capability); }
-        if let Err(err) = self.try_save() {
-            self.entries[index].grants = previous;
-            return Err(err.to_string());
-        }
+        let saved = self.try_save();
         if !allowed && previous.contains(&capability) {
             self.entries[index].generation = self.entries[index].generation.wrapping_add(1);
             self.cancel_stale_tasks();
+        }
+        if let Err(err) = saved {
+            if allowed {
+                self.entries[index].grants = previous;
+                return Err(err.to_string());
+            }
+            return Err(format!("Revoked for this session; could not save: {err}"));
         }
         Ok(())
     }
@@ -1480,5 +1523,48 @@ mod hook_pipeline_tests {
         assert_eq!(r.ui_policy(UiRequest::VoiceDuration { seconds:3723 }),Some(UiContribution::Text("1:02:03".into())));
         r.set_enabled(timer,false).unwrap();
         assert_eq!(r.ui_policy(UiRequest::VoiceDuration { seconds:3723 }),None);
+    }
+}
+
+#[cfg(test)]
+mod timer_lifecycle_tests {
+    use super::*;
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+    struct Probe { fired: Arc<AtomicUsize> }
+    impl Plugin for Probe {
+        fn meta(&self) -> PluginMeta {
+            PluginMeta { id:"TimerProbe", name:"TimerProbe", description:"", authors:&[], vencord_equivalent:None, default_enabled:false }
+        }
+        fn event_mask(&self) -> EventMask { EventMask::ACCOUNT }
+        fn on_event(&mut self, cx:&EventContext<'_>, event:Event) {
+            if matches!(event,Event::AccountChanged { signed_in:true }) {
+                cx.schedule_timer("tick",Duration::from_millis(100),true).unwrap();
+            }
+        }
+        fn on_timer(&mut self, _:&Cx, tag:&str) {
+            assert_eq!(tag,"tick");
+            self.fired.fetch_add(1,Ordering::Relaxed);
+        }
+    }
+    #[test]
+    fn timers_follow_activation_and_account_scope() {
+        let fired=Arc::new(AtomicUsize::new(0));
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe { fired:fired.clone() })]);
+        r.set_enabled(0,true).unwrap();
+        r.set_me(Some(Id(1)));
+        assert_eq!(r.pending_timers(0),1);
+        let later=Instant::now()+Duration::from_secs(1);
+        assert_eq!(r.poll_services_at(later),Some(Duration::from_millis(100)));
+        assert_eq!(fired.load(Ordering::Relaxed),1);
+        assert_eq!(r.poll_services_at(later),Some(Duration::from_millis(100)));
+        assert_eq!(fired.load(Ordering::Relaxed),1);
+        r.set_me(None);
+        assert_eq!(r.pending_timers(0),0);
+        assert_eq!(r.poll_services_at(later+Duration::from_secs(2)),None);
+        r.set_me(Some(Id(2)));
+        assert_eq!(r.pending_timers(0),1);
+        r.set_enabled(0,false).unwrap();
+        assert_eq!(r.pending_timers(0),0);
+        assert_eq!(fired.load(Ordering::Relaxed),1);
     }
 }

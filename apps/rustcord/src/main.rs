@@ -41,6 +41,7 @@ mod style;
 mod system_fonts;
 mod ui;
 mod updater;
+mod vencord_companion;
 mod video;
 mod window_frame;
 mod window_place;
@@ -69,6 +70,23 @@ fn app_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result<()> {
+    // Explicit companion mode never initializes native credentials, gateway, or voice.
+    match vencord_companion::parse(std::env::args_os().skip(1)) {
+        Ok(vencord_companion::Request::Native) => {}
+        Ok(vencord_companion::Request::Companion(path)) => {
+            if let Err(error) = vencord_companion::launch(path.as_deref()) {
+                eprintln!("Could not start Vencord companion: {error}");
+                #[cfg(windows)]
+                rfd::MessageDialog::new().set_title("Vencord companion").set_description(error.to_string()).show();
+                std::process::exit(1);
+            }
+            return Ok(());
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    }
     // Before anything (the log, the saved accounts) is written there.
     cache::make_folders_private();
     #[cfg(target_os = "linux")]

@@ -2990,6 +2990,31 @@ impl RustCord {
         );
         ui.add_space(12.0);
 
+        ui.group(|ui| {
+            ui.label(bold("Vencord compatibility (external companion)").color(t.header_primary));
+            ui.label(RichText::new("Use an independently installed Vesktop client for Vencord plugins. This switches out of native RustCord and ends active calls. Rencord remains available in native mode.").color(t.text_muted));
+            ui.hyperlink_to("Get Vesktop (separate application)", "https://github.com/Vencord/Vesktop/releases");
+            let automatic = ui.button("Switch to Vesktop").clicked();
+            let manual = ui.button("Choose installed companion executable…").clicked();
+            let selected = if manual { rfd::FileDialog::new().pick_file() } else { None };
+            let request = if automatic { Some(None) } else { selected.as_deref().map(Some) };
+            let error_id = ui.id().with("vencord_companion_error");
+            if let Some(path) = request {
+                match crate::vencord_companion::launch(path) {
+                    Ok(_) => {
+                        ui.data_mut(|d| d.remove::<String>(error_id));
+                        self.quit(ui.ctx());
+                    }
+                    Err(error) => {
+                        ui.data_mut(|d| d.insert_temp(error_id, error.to_string()));
+                    }
+                }
+            }
+            if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
+                ui.colored_label(t.danger, error);
+            }
+        });
+        ui.add_space(12.0);
         let mut toggles = Vec::new();
         let mut changes = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {

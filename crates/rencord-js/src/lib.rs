@@ -2,6 +2,7 @@
 //! token, DOM, module loader or arbitrary native capability is exported.
 pub mod catalog;
 pub mod translator;
+pub mod session;
 
 use rquickjs::{Context, Runtime};
 use serde_json::Value;

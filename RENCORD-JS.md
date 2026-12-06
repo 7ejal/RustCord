@@ -40,3 +40,16 @@ Four independently enabled Vencord Import slots under Native Rencord accept trus
 
 ## Native expansion
 See [VENCORD-NATIVE-COMPATIBILITY.md](VENCORD-NATIVE-COMPATIBILITY.md) for the complete per-entry backlog. The catalog distinguishes native implementations from patch ports, source/API audits and host-specific work. Registered native implementations do not guarantee identical upstream behavior. The web engine remains optional and is not used by native ports.
+
+## Stateful native module sessions (experimental)
+Imported modules now run in a bounded QuickJS session per enabled slot and signed-in account. State survives between message hooks until settings change, the slot is disabled, the account changes or the session fails. Source/settings are persisted; live JavaScript state is not written to disk. Account reset discards the runtime, including listener closures. Modules have no host network, filesystem, process, token, React, DOM, timer, or arbitrary Webpack access.
+
+Supported native subset:
+- `start`, `stop`, `onBeforeMessageSend`, `onBeforeMessageEdit`.
+- `@api/MessageEvents`: add/remove pre-send and pre-edit listeners.
+- `@webpack/common`: only `UserStore.getCurrentUser()`, returning the current user's ID, or null. Other stores are not provided.
+- `flux`: MESSAGE_CREATE, MESSAGE_UPDATE, MESSAGE_DELETE; reduced snapshots of messages already delivered to the native account. Delete dispatch contains IDs only. No arbitrary dispatch or history access.
+- Existing `@utils/types` and `@api/Settings` imports.
+- Promise-based computation that settles within 128 local jobs and a 25 ms deadline per evaluation. External asynchronous operations are unavailable.
+
+The native import slots have a local JS/MJS file picker (while disabled), structural validation and runtime status. Review code before enabling. A failing module leaves the original outgoing message untouched, discards its session and does not retry until settings or enablement change. Validation does not guarantee that runtime code works. Unsupported upstream patches and desktop APIs remain unsupported.

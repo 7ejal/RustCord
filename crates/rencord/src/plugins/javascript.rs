@@ -1,7 +1,9 @@
 //! One opt-in adapter for a locally authored JavaScript plugin expression.
 use crate::{Cx, Plugin, PluginMeta, SettingDef};
-use discord::model::{Id, OutgoingMessage};
+use discord::model::{Id, Message, OutgoingMessage};
+use rencord_js::session::Session;
 use rencord_js::{execute, HookResult};
+use serde_json::json;
 
 #[derive(Default)]
 pub struct JavaScriptPlugin {
@@ -54,36 +56,63 @@ impl Plugin for JavaScriptPlugin {
     }
 }
 
-/// Four independently enabled local module slots. No automatic downloading or execution.
+/// Independently enabled, isolated local module slots.
 pub struct VencordModulePlugin {
     slot: usize,
-    failed_config: Option<(String, String)>,
+    session: Option<Session>,
+    failed: bool,
 }
 impl VencordModulePlugin {
     pub fn new(slot: usize) -> Self {
         Self {
             slot,
-            failed_config: None,
+            session: None,
+            failed: false,
         }
     }
-    fn apply(&mut self, cx: &Cx, channel: Id, message: Option<Id>, content: &mut String) -> bool {
-        let source = cx.settings.text("source");
-        let overrides = cx.settings.text("overrides");
-        if source.trim().is_empty()
-            || self
-                .failed_config
-                .as_ref()
-                .is_some_and(|(s, o)| s == &source && o == &overrides)
-        {
-            return true;
+    fn reset(&mut self, stop: bool) {
+        if let Some(mut session) = self.session.take() {
+            if stop {
+                let _ = session.stop();
+            }
         }
-        match rencord_js::translator::execute(
-            &source,
-            &overrides,
-            channel.0,
-            message.map(|id| id.0),
-            content,
-        ) {
+        self.failed = false;
+    }
+    fn ensure(&mut self, cx: &Cx) -> Option<&mut Session> {
+        let me = cx.me?;
+        if self.failed {
+            return None;
+        }
+        if self.session.is_none() {
+            let source = cx.settings.text("source");
+            if source.trim().is_empty() {
+                return None;
+            }
+            let result = Session::new(&source, &cx.settings.text("overrides"), Some(me.0))
+                .and_then(|mut s| {
+                    s.start()?;
+                    Ok(s)
+                });
+            match result {
+                Ok(session) => self.session = Some(session),
+                Err(_) => {
+                    self.reject();
+                    return None;
+                }
+            }
+        }
+        self.session.as_mut()
+    }
+    fn reject(&mut self) {
+        self.session = None;
+        self.failed = true;
+        log::warn!("Native Vencord module rejected; change settings or toggle to retry");
+    }
+    fn apply(&mut self, cx: &Cx, channel: Id, message: Option<Id>, content: &mut String) -> bool {
+        let Some(session) = self.ensure(cx) else {
+            return true;
+        };
+        match session.execute(channel.0, message.map(|id| id.0), content) {
             Ok(HookResult::Keep) => true,
             Ok(HookResult::Cancel) => false,
             Ok(HookResult::Replace(text)) => {
@@ -91,12 +120,31 @@ impl VencordModulePlugin {
                 true
             }
             Err(_) => {
-                self.failed_config = Some((source, overrides));
-                log::warn!(
-                    "Native Vencord module rejected; change source/settings or toggle it to retry"
-                );
+                self.reject();
                 true
             }
+        }
+    }
+    fn event(&mut self, cx: &Cx, event: &str, msg: &Message) {
+        // Only data already received by this native account, no raw gateway
+        // payloads, hidden channels, attachments, credentials, or host I/O.
+        let Some(session) = self.ensure(cx) else {
+            return;
+        };
+        if !session.has_event(event) {
+            return;
+        }
+        let data = json!({
+            "id":msg.id.0.to_string(),
+            "channel_id":msg.channel_id.0.to_string(),
+            "guild_id":msg.guild_id.map(|id|id.0.to_string()),
+            "content":msg.content,
+            "author":{"id":msg.author.id.0.to_string(),"username":msg.author.username},
+            "timestamp":msg.timestamp,
+            "edited_timestamp":msg.edited_timestamp,
+        });
+        if session.dispatch(event, data).is_err() {
+            self.reject();
         }
     }
 }
@@ -114,14 +162,14 @@ impl Plugin for VencordModulePlugin {
             "Vencord Import 3",
             "Vencord Import 4",
         ];
-        PluginMeta{id:IDS[self.slot],name:NAMES[self.slot],description:"Native compatibility for synchronous Vencord message hooks; paste a trusted local JavaScript module.",authors:&["RustCord fork contributors"],vencord_equivalent:None,default_enabled:false}
+        PluginMeta{id:IDS[self.slot],name:NAMES[self.slot],description:"Native module sessions with message hooks, lifecycle and selected Flux events; trusted local code only.",authors:&["RustCord fork contributors"],vencord_equivalent:None,default_enabled:false}
     }
     fn settings(&self) -> Vec<SettingDef> {
         vec![
             SettingDef::text(
                 "source",
                 "JavaScript module",
-                "Paste a trusted local module; no filesystem, network, Webpack or React APIs.",
+                "Paste a trusted local module; limited native APIs, no filesystem, network or React.",
                 "",
                 true,
             ),
@@ -134,11 +182,42 @@ impl Plugin for VencordModulePlugin {
             ),
         ]
     }
-    fn start(&mut self, _: &Cx) {
-        self.failed_config = None;
+    fn start(&mut self, cx: &Cx) {
+        self.reset(true);
+        let _ = self.ensure(cx);
     }
     fn stop(&mut self, _: &Cx) {
-        self.failed_config = None;
+        self.reset(true);
+    }
+    fn runtime_status(&self) -> Option<String> {
+        Some(if self.failed {
+            "Stopped after a plugin error. Change settings or toggle to retry.".into()
+        } else if let Some(session) = &self.session {
+            format!(
+                "Running: {}",
+                session.report()["name"]
+                    .as_str()
+                    .unwrap_or("Imported module")
+            )
+        } else {
+            "Not running. Enable a compatible module while signed in.".into()
+        })
+    }
+    fn account_changed(&mut self, _: &Cx) {
+        self.reset(false);
+    }
+    fn settings_changed(&mut self, _: &Cx) {
+        self.reset(true);
+    }
+    fn message_create(&mut self, cx: &Cx, msg: &mut Message) {
+        self.event(cx, "MESSAGE_CREATE", msg);
+    }
+    fn message_update(&mut self, cx: &Cx, _: &Message, msg: &mut Message) {
+        self.event(cx, "MESSAGE_UPDATE", msg);
+    }
+    fn message_delete(&mut self, cx: &Cx, msg: &mut Message) -> crate::DeleteAction {
+        self.event(cx, "MESSAGE_DELETE", msg);
+        crate::DeleteAction::Remove
     }
     fn before_send(&mut self, cx: &Cx, msg: &mut OutgoingMessage) -> bool {
         self.apply(cx, msg.channel_id, None, &mut msg.content)
@@ -151,5 +230,72 @@ impl Plugin for VencordModulePlugin {
         content: &mut String,
     ) -> bool {
         self.apply(cx, channel, Some(message), content)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Rencord, SettingValue};
+    #[test]
+    fn native_module_session_lifecycle_and_account_isolation() {
+        let mut r = Rencord::load(None);
+        let idx = r
+            .entries()
+            .iter()
+            .position(|e| e.meta.id == "vencord-module-1")
+            .unwrap();
+        let source = "export default {name:'Counter',n:0,flux:{MESSAGE_CREATE(){this.n++}},onBeforeMessageSend(_,m){m.content=String(this.n)}}";
+        r.set_setting(idx, "source", SettingValue::Text(source.into()));
+        r.set_me(Some(Id(100)));
+        r.set_enabled(idx, true);
+        let mut message = Message::default();
+        r.message_create(&mut message);
+        let mut out = OutgoingMessage {
+            channel_id: Id(1),
+            content: "hi".into(),
+            ..Default::default()
+        };
+        assert!(r.before_send(&mut out));
+        assert_eq!(out.content, "1");
+        r.set_me(None);
+        out.content = "unchanged".into();
+        assert!(r.before_send(&mut out));
+        assert_eq!(out.content, "unchanged");
+        r.set_me(Some(Id(200)));
+        assert!(r.before_send(&mut out));
+        assert_eq!(out.content, "0");
+        r.message_create(&mut message);
+        r.set_enabled(idx, false);
+        r.set_enabled(idx, true);
+        assert!(r.before_send(&mut out));
+        assert_eq!(out.content, "0");
+    }
+    #[test]
+    fn failed_module_does_not_change_message_or_retry_until_reset() {
+        let mut r = Rencord::load(None);
+        let idx = r
+            .entries()
+            .iter()
+            .position(|e| e.meta.id == "vencord-module-1")
+            .unwrap();
+        r.set_me(Some(Id(1)));
+        r.set_setting(idx,"source",SettingValue::Text("export default {name:'Bad',onBeforeMessageSend(_,m){m.content='bad';throw Error()}}".into()));
+        r.set_enabled(idx, true);
+        let mut out = OutgoingMessage {
+            content: "original".into(),
+            ..Default::default()
+        };
+        assert!(r.before_send(&mut out));
+        assert_eq!(out.content, "original");
+        r.set_setting(
+            idx,
+            "source",
+            SettingValue::Text(
+                "export default {name:'Good',onBeforeMessageSend(_,m){m.content='new'}}".into(),
+            ),
+        );
+        assert!(r.before_send(&mut out));
+        assert_eq!(out.content, "new");
     }
 }

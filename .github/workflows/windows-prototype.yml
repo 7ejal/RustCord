@@ -2,7 +2,7 @@ name: Windows prototype
 on:
   workflow_dispatch:
   push:
-    branches: [main, prototype/native-vencord-expansion]
+    branches: [main, prototype/native-vencord-stateful]
   pull_request:
 permissions:
   contents: read
@@ -17,13 +17,13 @@ jobs:
         run: rustup show
       - name: Bootstrap fixture tests
         run: node prototype/test-vencord-bootstrap.cjs
-      - name: Native JavaScript runtime tests
-        run: cargo test --locked -p rencord-js -p rencord --lib --release
-
       - name: Rust compilation cache
         uses: Swatinem/rust-cache@v2
         with:
           key: native-translator-win
+      - name: Native JavaScript runtime tests
+        run: cargo test --locked -p rencord-js -p rencord --lib --release
+
       - name: Native build
         run: cargo build --locked --release -p rustcord
       - name: Engine tests
@@ -35,5 +35,5 @@ jobs:
           Get-FileHash dist/*.exe -Algorithm SHA256 | Format-Table -AutoSize | Out-File dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: rustcord-native-expansion-windows-x64
+          name: rustcord-native-stateful-windows-x64
           path: dist/

@@ -1395,6 +1395,7 @@ impl RustCord {
     }
 
     fn reset_session(&mut self) {
+        self.rencord.set_me(None);
         self.store = Store::default();
         self.registry.clear();
         self.registry_asked.clear();

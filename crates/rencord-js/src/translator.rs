@@ -26,7 +26,7 @@ export function definePluginSettings(defs) {
 }
 "#;
 struct Api;
-fn source_for(name: &str) -> Option<&'static str> {
+pub(crate) fn source_for(name: &str) -> Option<&'static str> {
     match name {
         "@utils/types" => Some(TYPES),
         "@api/Settings" => Some(SETTINGS),

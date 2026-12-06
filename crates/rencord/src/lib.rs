@@ -12,7 +12,7 @@ pub mod plugins;
 pub mod settings;
 pub mod theme;
 pub use rencord_js::catalog as vencord_catalog;
-pub use rencord_js::translator as vencord_translator;
+pub use rencord_js::session as vencord_translator;
 
 pub use settings::{PluginSettings, SettingDef, SettingKind, SettingValue};
 
@@ -74,6 +74,9 @@ pub trait Plugin: Send {
 
     fn start(&mut self, _cx: &Cx) {}
     fn stop(&mut self, _cx: &Cx) {}
+    fn account_changed(&mut self, _cx: &Cx) {}
+    fn settings_changed(&mut self, _cx: &Cx) {}
+    fn runtime_status(&self) -> Option<String> { None }
 
     /// Called before a message is sent. Mutate it, or return `false` to cancel.
     fn before_send(&mut self, _cx: &Cx, _msg: &mut OutgoingMessage) -> bool {
@@ -249,6 +252,11 @@ impl Rencord {
     }
 
     pub fn set_me(&mut self, me: Option<Id>) {
+        if self.me != me {
+            for e in &mut self.entries {
+                e.guarded(self.me, (), |p, cx| p.account_changed(cx));
+            }
+        }
         self.me = me;
     }
 
@@ -283,6 +291,7 @@ impl Rencord {
     pub fn set_setting(&mut self, index: usize, key: &str, value: SettingValue) {
         if let Some(e) = self.entries.get_mut(index) {
             e.settings.set(key, value);
+            e.guarded(self.me, (), |p, cx| p.settings_changed(cx));
             self.save();
         }
     }

@@ -3088,12 +3088,35 @@ impl RustCord {
                 if !e.settings.defs().is_empty() {
                     CollapsingHeader::new(RichText::new("Settings").color(t.header_secondary)).id_salt(("plugin_settings", i)).show(ui, |ui| {
                         if e.meta.id.starts_with("vencord-module-") {
-                            ui.label("Paste a local JavaScript module (export default definePlugin). For TypeScript use the offline strip-types helper. Only trusted code; plugins can change or cancel messages.");
+                            ui.label("Paste a local JavaScript module (export default definePlugin). For TypeScript use the offline strip-types helper. Only trusted code; plugins can observe received message events and change or cancel outgoing messages.");
                             let report_id = ui.id().with(("vencord_module_validation", i));
+                            if let Some(status) = e.plugin.runtime_status() {
+                                ui.label(RichText::new(status).color(t.text_muted));
+                            }
+                            if ui.add_enabled(!e.enabled, egui::Button::new("Import local JavaScript file")).clicked() {
+                                if let Some(path) = rfd::FileDialog::new().set_title("Import a trusted Vencord JavaScript module").add_filter("JavaScript", &["js", "mjs"]).pick_file() {
+                                    let result = (|| -> Result<String, String> {
+                                        use std::io::Read;
+                                        let file = std::fs::File::open(path).map_err(|_| "Cannot open selected file".to_string())?;
+                                        let mut bytes = Vec::new();
+                                        file.take(65537).read_to_end(&mut bytes).map_err(|_| "Cannot read selected file".to_string())?;
+                                        if bytes.len() > 65536 { return Err("Plugin source exceeds 64 KiB".into()); }
+                                        let source = String::from_utf8(bytes).map_err(|_| "Plugin must be UTF-8 JavaScript".to_string())?;
+                                        Ok(source)
+                                    })();
+                                    match result {
+                                        Ok(source) => {
+                                            changes.push((i, "source", SettingValue::Text(source)));
+                                            ui.data_mut(|d| d.insert_temp(report_id, "Imported locally, still disabled. Review the code and validate before enabling.".to_string()));
+                                        }
+                                        Err(error) => ui.data_mut(|d| d.insert_temp(report_id, error)),
+                                    }
+                                }
+                            }
                             if ui.button("Validate saved module").clicked() {
                                 let report = rencord::vencord_translator::inspect(&e.settings.text("source"), &e.settings.text("overrides"));
                                 let message = match report {
-                                    Ok(s) => format!("Supported structure: {s}. Actual hook behavior still needs testing."),
+                                    Ok(s) => format!("Supported structure: {s}. Structure validated; lifecycle and hook behavior still need testing."),
                                     Err(e) => e,
                                 };
                                 ui.data_mut(|d| d.insert_temp(report_id, message));

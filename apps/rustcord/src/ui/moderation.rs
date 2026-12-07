@@ -128,6 +128,7 @@ enum Pick {
     Ban,
     CopyId,
     Plugin(usize, u64, u64, &'static str),
+    Contextual(rencord::commands::MenuTarget,rencord::commands::CommandToken),
 }
 
 /// The menu's rows in groups, with Discord's separators between the groups
@@ -651,6 +652,14 @@ impl RustCord {
 
         let plugin_commands = crate::plugin_host::user_target(&self.store, uid, Some(g))
             .map(|target| self.rencord.user_commands(target)).unwrap_or_default();
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles);
+        let member_target=rencord::commands::MenuTarget::Member{guild:g,user:uid};
+        let mut contextual:Vec<_>=self.rencord.menu_commands(member_target,&view).into_iter().map(|t|(member_target,t)).collect();
+        if let Some(channel)=their_voice {
+            let target=rencord::commands::MenuTarget::VoiceParticipant{channel,user:uid};
+            contextual.extend(self.rencord.menu_commands(target,&view).into_iter().map(|t|(target,t)));
+        }
+        contextual.truncate(32);
         let mut rows = Rows { t: &t, pick: None, other_hovered: false, any: false, new_group: false };
         let mut roles_row: Option<Response> = None;
         let area = egui::Area::new(egui::Id::new("member_menu")).order(Order::Foreground).fixed_pos(pos).constrain(true).show(ctx, |ui| {
@@ -739,6 +748,9 @@ impl RustCord {
                 }
                 rows.group();
                 rows.item(ui, Some(icon::ID), "Copy User ID", false, Pick::CopyId);
+                for (target,token) in &contextual {
+                    rows.item(ui,None,token.label(),false,Pick::Contextual(*target,*token));
+                }
                 for (index, account, activation, command) in &plugin_commands {
                     rows.item(ui, None, command.label, false, Pick::Plugin(*index, *account, *activation, command.id));
                 }
@@ -871,6 +883,7 @@ impl RustCord {
             Pick::Kick => self.moderation.dialog = Some(Dialog::Kick { guild: g, user, reason: String::new() }),
             Pick::Ban => self.moderation.dialog = Some(Dialog::Ban { guild: g, user, reason: None, other: String::new(), history: 3600, history_open: false, error: false }),
             Pick::CopyId => self.ctx.copy_text(uid.to_string()),
+            Pick::Contextual(target,token)=>self.run_plugin_menu_command(target,token),
             Pick::Plugin(index, account, activation, command) => self.run_plugin_user_command(uid, Some(g), index, account, activation, command),
         }
     }

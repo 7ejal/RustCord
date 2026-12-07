@@ -10,6 +10,8 @@
 
 pub mod backup;
 pub mod commands;
+pub mod local_commands;
+pub mod message_hooks;
 pub mod dependencies;
 pub mod descriptor;
 pub mod events;
@@ -139,6 +141,8 @@ pub trait Plugin: Send {
         -> Option<(String, Option<String>)> { None }
 
     fn capabilities(&self) -> &'static [Capability] { &[] }
+    fn local_commands(&self)->&'static [local_commands::LocalCommand]{&[]}
+    fn run_local_command(&mut self,_cx:&ServiceContext<'_>,_path:&str,_args:&local_commands::Arguments)->local_commands::LocalResult{local_commands::LocalResult::Noop}
     fn user_commands(&self) -> &'static [UserCommand] { &[] }
     fn run_user_command(&mut self, _cx: &Cx, _command: &str, _target: UserTarget) -> Option<HostAction> { None }
     fn surface_items(&self, _cx: &Cx, _surface: Surface, _store: &dyn StoreView) -> Vec<SurfaceItem> { Vec::new() }
@@ -152,6 +156,9 @@ pub trait Plugin: Send {
     fn stop(&mut self, _cx: &Cx) {}
     fn try_start(&mut self,cx:&Cx)->Result<(),String> { self.start(cx); Ok(()) }
     fn try_stop(&mut self,cx:&Cx)->Result<(),String> { self.stop(cx); Ok(()) }
+
+    fn before_send_draft(&mut self,_cx:&Cx,_context:message_hooks::SendContext,_draft:&mut message_hooks::SendDraft)->bool{true}
+    fn before_edit_draft(&mut self,_cx:&Cx,_context:message_hooks::EditContext,_content:&mut String)->bool{true}
 
     /// Called before a message is sent. Mutate it, or return `false` to cancel.
     fn before_send(&mut self, _cx: &Cx, _msg: &mut OutgoingMessage) -> bool {
@@ -213,6 +220,7 @@ pub struct Entry {
     pub requirements: Requirements,
     pub capabilities: &'static [Capability],
     user_commands: &'static [UserCommand],
+    local_commands: &'static [local_commands::LocalCommand],
     hook_mask: HookMask,
     event_mask: EventMask,
     pub state: RuntimeState,
@@ -406,8 +414,8 @@ impl Rencord {
         let mut registration_errors = Vec::new();
         let mut migrated = false;
         for plugin in plugins {
-            let metadata = catch_unwind(AssertUnwindSafe(|| (plugin.meta(), plugin.descriptor(), plugin.settings(), plugin.requirements(),plugin.capabilities(),plugin.hook_mask(),plugin.event_mask(),plugin.user_commands())));
-            let Ok((meta, descriptor, defs, requirements,capabilities,hook_mask,event_mask,user_commands)) = metadata else {
+            let metadata = catch_unwind(AssertUnwindSafe(|| (plugin.meta(), plugin.descriptor(), plugin.settings(), plugin.requirements(),plugin.capabilities(),plugin.hook_mask(),plugin.event_mask(),plugin.user_commands(),plugin.local_commands())));
+            let Ok((meta, descriptor, defs, requirements,capabilities,hook_mask,event_mask,user_commands,local_commands)) = metadata else {
                 registration_errors.push("Plugin metadata panicked".into());
                 continue;
             };
@@ -431,6 +439,10 @@ impl Rencord {
             let mut command_ids=BTreeSet::new();
             if user_commands.len()>16 || user_commands.iter().any(|c|!descriptor::valid_id(c.id)||!command_ids.insert(c.id)||c.label.is_empty()||c.label.len()>128||c.label.chars().any(char::is_control)||!capabilities.contains(&c.capability)) {
                 registration_errors.push(format!("{}: Invalid user command declaration",meta.id));
+                continue;
+            }
+            if !local_commands::valid_specs(local_commands,capabilities){
+                registration_errors.push(format!("{}: Invalid local command declaration",meta.id));
                 continue;
             }
             let saved = file.plugins.get(meta.id).cloned();
@@ -492,7 +504,7 @@ impl Rencord {
                 account_data.insert(meta.id.to_string(), saved.account_data);
             }
             by_id.insert(meta.id, entries.len());
-            entries.push(Entry { plugin, meta, enabled: false, desired_enabled: enabled, descriptor, requirements, capabilities, user_commands, hook_mask, event_mask, state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, runtime_settings:settings.clone(), settings, config_extra:saved.extra, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
+            entries.push(Entry { plugin, meta, enabled: false, desired_enabled: enabled, descriptor, requirements, capabilities, user_commands, local_commands, hook_mask, event_mask, state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, runtime_settings:settings.clone(), settings, config_extra:saved.extra, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors, config_extra:file.extra,
@@ -703,7 +715,8 @@ impl Rencord {
             let authorized = match event {
                 Event::SelectionChanged { guild, channel } =>
                     guild == view.selected_guild() && channel == view.selected_channel(),
-                Event::MessageCreated { channel, message } | Event::MessageUpdated { channel, message } =>
+                Event::MessageCreated { channel, message } | Event::MessageUpdated { channel, message } |
+                    Event::MessageClicked {channel,message,..}=>
                     view.message(channel, message).is_some(),
                 Event::MessageDeleted { channel, .. } | Event::ChannelChanged { channel } |
                     Event::TypingChanged { channel } | Event::VoiceChanged { channel } =>
@@ -992,6 +1005,51 @@ impl Rencord {
         self.reconcile_dependencies();
         self.cancel_stale_tasks();
         result.filter(|action| action.capability() == cap && action.validate() && self.granted(index, cap))
+    }
+
+    pub fn local_suggestions(&self,input:&str,store:&dyn StoreView)->Vec<local_commands::Suggestion>{
+        if !local_commands::is_local(input)||self.me.is_none()||store.current_user().map(|u|u.id)!=self.me{return Vec::new();}
+        let needle=input.trim_start().to_ascii_lowercase();
+        let mut out=Vec::new();
+        for (index,e) in self.entries.iter().enumerate(){
+            if !e.active(){continue;}
+            for spec in e.local_commands{
+                if spec.capability.is_some_and(|c|!self.granted(index,c)){continue;}
+                let cmd=format!("/rencord {} {}",e.meta.id,spec.path);
+                if cmd.to_ascii_lowercase().starts_with(&needle) {
+                    out.push(local_commands::Suggestion{command:cmd,description:spec.description});
+                    if out.len()==32{return out;}
+                }
+            }
+        }
+        out
+    }
+
+    pub fn run_local_command(&mut self,input:&str,channel:Id,store:&dyn StoreView)->Result<local_commands::LocalResult,String>{
+        use local_commands::LocalResult;
+        self.drain_read_faults();
+        if !local_commands::is_local(input)||self.me.is_none()||store.current_user().map(|u|u.id)!=self.me||
+            store.selected_channel()!=Some(channel)||store.channel(channel).is_none(){
+            return Err("Local command context unavailable".into());
+        }
+        let words=local_commands::tokenize(input.trim())?;
+        let plugin=words.get(1).ok_or("Use /rencord Plugin command")?;
+        let index=*self.by_id.get(plugin.as_str()).ok_or("Unknown plugin")?;
+        let entry=&self.entries[index];
+        if !entry.active(){return Err("Plugin is not running".into());}
+        let first=words.get(2).ok_or("Missing command")?;
+        let two=words.get(3).map(|w|format!("{first} {w}"));
+        let spec=entry.local_commands.iter().find(|s|two.as_deref()==Some(s.path))
+            .or_else(||entry.local_commands.iter().find(|s|s.path==first)).copied().ok_or("Unknown local command")?;
+        if spec.capability.is_some_and(|c|!self.granted(index,c)){return Err("Command capability not granted".into());}
+        let count=if spec.path.contains(' '){4}else{3};
+        let args=local_commands::arguments(&spec,&words[count..],store)?;
+        let result=self.scoped(index,CallbackPhase::Command,Some(store),|p,cx|p.run_local_command(cx,spec.path,&args)).ok_or("Command failed")?;
+        match &result {
+            LocalResult::Text(s) if s.len()>256||s.chars().any(char::is_control)=>Err("Invalid local command result".into()),
+            LocalResult::Action(a) if spec.capability!=Some(a.capability())||!self.granted(index,a.capability())||!a.validate()=>Err("Unauthorized command result".into()),
+            _=>Ok(result),
+        }
     }
 
     /// Build bounded native context-menu contributions for a current authorized target.
@@ -1328,6 +1386,45 @@ impl Rencord {
         true
     }
 
+    pub fn prepare_send(&mut self,msg:&mut OutgoingMessage)->bool{
+        let mut working=msg.clone();
+        if !self.before_send(&mut working){return false;}
+        // Legacy hooks may change only supported draft fields. Copy no bytes,
+        // routing, nonce, captcha, or reply identity from a plugin result.
+        let draft=message_hooks::SendDraft::from_message(&working);
+        if !draft.valid(msg.uploads.len()){return false;}
+        working=msg.clone();
+        draft.apply(&mut working);
+        let context=message_hooks::SendContext {channel:msg.channel_id,reply:msg.message_reference.as_ref().map(|r|r.message_id)};
+        let mut draft=message_hooks::SendDraft::from_message(&working);
+        for i in self.interested(HookMask::DRAFT){
+            let mut stage=draft.clone();
+            match self.invoke(i,|p,cx|p.before_send_draft(cx,context,&mut stage)){
+                Some(true) if stage.valid(msg.uploads.len())=>draft=stage,
+                Some(true)|Some(false)=>return false,
+                None=>{}
+            }
+        }
+        draft.apply(&mut working);
+        *msg=working;
+        true
+    }
+
+    pub fn prepare_edit(&mut self,context:message_hooks::EditContext,content:&mut String)->bool{
+        let mut working=content.clone();
+        if !self.before_edit(context.channel,&mut working){return false;}
+        for i in self.interested(HookMask::DRAFT){
+            let mut stage=working.clone();
+            match self.invoke(i,|p,cx|p.before_edit_draft(cx,context,&mut stage)){
+                Some(true) if stage.len()<=64*1024=>working=stage,
+                Some(true)|Some(false)=>return false,
+                None=>{}
+            }
+        }
+        if working.len()>64*1024{return false;}
+        *content=working;true
+    }
+
     pub fn before_edit(&mut self, channel: Id, content: &mut String) -> bool {
         let hooks = self.interested(HookMask::EDIT);
         if hooks.is_empty() { return true; }
@@ -1556,7 +1653,7 @@ mod lifecycle_tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let p = Box::new(Probe { events: events.clone(), panic_start, panic_hook });
         let meta = p.meta();
-        r.entries.push(Entry { plugin: p, meta, enabled: false, desired_enabled: false, descriptor: Descriptor::default(), requirements:Requirements::default(),capabilities:&[],user_commands:&[],hook_mask:HookMask::ALL,event_mask:EventMask::NONE,state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, settings: PluginSettings::default(),runtime_settings:PluginSettings::default(), config_extra:BTreeMap::new(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
+        r.entries.push(Entry { plugin: p, meta, enabled: false, desired_enabled: false, descriptor: Descriptor::default(), requirements:Requirements::default(),capabilities:&[],user_commands:&[],local_commands:&[],hook_mask:HookMask::ALL,event_mask:EventMask::NONE,state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, settings: PluginSettings::default(),runtime_settings:PluginSettings::default(), config_extra:BTreeMap::new(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         r.by_id.insert("Probe", i);
         (r, i, events)
     }
@@ -2764,5 +2861,104 @@ mod phase_b_preference_tests {
         let ticket=r.request_preference(token,target,&view).unwrap();
         r.set_me(Some(Id(2)));
         assert!(r.confirm_preference(ticket,&View{account:Id(2),..view}).is_none());
+    }
+}
+
+#[cfg(test)]
+mod local_command_integration_tests {
+    use super::*;
+    use crate::events::{UserView,ChannelView,GuildView,MessageView};
+    use crate::local_commands::*;
+    struct Probe;
+    impl Plugin for Probe {
+        fn meta(&self)->PluginMeta{PluginMeta{id:"LocalProbe",name:"LocalProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:true}}
+        fn local_commands(&self)->&'static [LocalCommand]{
+            &[LocalCommand{path:"echo say",description:"Local echo",capability:None,args:&[
+                ArgumentSpec{name:"text",kind:ArgumentKind::Text{max_bytes:20},required:true,default:None},
+                ArgumentSpec{name:"count",kind:ArgumentKind::Integer{min:1,max:3},required:false,default:Some("2")},
+                ArgumentSpec{name:"style",kind:ArgumentKind::Choice(&["short","long"]),required:false,default:Some("short")},
+                ArgumentSpec{name:"peer",kind:ArgumentKind::User,required:false,default:None},
+            ]}]
+        }
+        fn run_local_command(&mut self,cx:&ServiceContext<'_>,_:&str,args:&Arguments)->LocalResult{
+            assert_eq!(cx.phase,CallbackPhase::Command);
+            let ArgumentValue::Text(text)=&args["text"] else{panic!()};
+            let ArgumentValue::Integer(n)=args["count"] else{panic!()};
+            LocalResult::Text(format!("{text}:{n}"))
+        }
+    }
+    struct View(Id);
+    impl StoreView for View{
+        fn current_user(&self)->Option<UserView<'_>>{Some(UserView{id:self.0,username:"me"})}
+        fn selected_channel(&self)->Option<Id>{Some(Id(5))}
+        fn selected_guild(&self)->Option<Id>{None}
+        fn channel(&self,id:Id)->Option<ChannelView<'_>>{(id==Id(5)).then_some(ChannelView{id,guild:None,name:None,kind:1})}
+        fn guild(&self,_:Id)->Option<GuildView<'_>>{None}
+        fn message(&self,_:Id,_:Id)->Option<MessageView<'_>>{None}
+        fn user(&self,id:Id)->Option<UserView<'_>>{(id==Id(2)).then_some(UserView{id,username:"peer"})}
+    }
+    #[test]
+    fn local_commands_validate_args_defaults_and_account_scope(){
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe)]);
+        r.set_me(Some(Id(1)));
+        let view=View(Id(1));
+        assert_eq!(r.local_suggestions("/rencord",&view).len(),1);
+        assert_eq!(r.run_local_command(r#"/rencord LocalProbe echo say text="hello world" peer=2"#,Id(5),&view).unwrap(),LocalResult::Text("hello world:2".into()));
+        for bad in [
+            "/rencord LocalProbe echo say",
+            "/rencord LocalProbe echo say text=x count=4",
+            "/rencord LocalProbe echo say text=x text=y",
+            "/rencord LocalProbe echo say text=x style=invalid",
+            "/rencord LocalProbe echo say text=x peer=3",
+            "/rencord Unknown echo say text=x",
+        ] {assert!(r.run_local_command(bad,Id(5),&view).is_err(),"{bad}");}
+        assert!(r.run_local_command("/rencord LocalProbe echo say text=x",Id(6),&view).is_err());
+        assert!(r.run_local_command("/rencord LocalProbe echo say text=x",Id(5),&View(Id(2))).is_err());
+        r.set_enabled(0,false).unwrap();
+        assert!(r.local_suggestions("/rencord",&view).is_empty());
+        assert!(r.run_local_command("/rencord LocalProbe echo say text=x",Id(5),&view).is_err());
+    }
+}
+
+#[cfg(test)]
+mod typed_draft_tests {
+    use super::*;
+    use crate::message_hooks::{SendContext,SendDraft,EditContext};
+    use discord::model::{Upload,UploadData,MessageReference};
+    struct Probe {cancel:bool}
+    impl Plugin for Probe{
+        fn meta(&self)->PluginMeta{PluginMeta{id:"DraftProbe",name:"DraftProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:true}}
+        fn before_send(&mut self,_:&Cx,msg:&mut OutgoingMessage)->bool{
+            msg.channel_id=Id(999);msg.nonce="changed".into();
+            msg.message_reference=None;
+            msg.uploads[0].data=UploadData::Memory(std::sync::Arc::from(&b"changed"[..]));
+            msg.content.push('!');
+            true
+        }
+        fn before_send_draft(&mut self,_:&Cx,context:SendContext,draft:&mut SendDraft)->bool{
+            assert_eq!(context,SendContext{channel:Id(5),reply:Some(Id(9))});
+            draft.upload_names[0]="renamed.png".into();draft.silent=true;
+            !self.cancel
+        }
+        fn before_edit_draft(&mut self,_:&Cx,context:EditContext,content:&mut String)->bool{
+            assert_eq!(context,EditContext{channel:Id(5),message:Id(9)});
+            content.push('!');!self.cancel
+        }
+    }
+    #[test]
+    fn draft_context_cannot_replace_routing_reply_or_upload_bytes(){
+        for cancel in [true,false] {
+            let mut r=Rencord::load_with(None,vec![Box::new(Probe{cancel})]);
+            let mut msg=OutgoingMessage{channel_id:Id(5),nonce:"original".into(),content:"test".into(),message_reference:Some(MessageReference{message_id:Id(9),channel_id:Id(5),..Default::default()}),uploads:vec![Upload{filename:"photo.png".into(),data:UploadData::Memory(std::sync::Arc::from(&b"original"[..]))}],..Default::default()};
+            assert_eq!(r.prepare_send(&mut msg),!cancel);
+            assert_eq!(msg.channel_id,Id(5));assert_eq!(msg.nonce,"original");
+            assert_eq!(msg.message_reference.unwrap().message_id,Id(9));
+            assert_eq!(&*msg.uploads[0].read_all().unwrap(),b"original");
+            assert_eq!(msg.content,if cancel{"test"}else{"test!"});
+            assert_eq!(msg.uploads[0].filename,if cancel{"photo.png"}else{"renamed.png"});
+            let mut edit="edit".into();
+            assert_eq!(r.prepare_edit(EditContext{channel:Id(5),message:Id(9)},&mut edit),!cancel);
+            assert_eq!(edit,if cancel{"edit"}else{"edit!"});
+        }
     }
 }

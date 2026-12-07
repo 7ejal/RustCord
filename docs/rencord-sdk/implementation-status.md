@@ -257,3 +257,12 @@ actual Store/adapter = 179 local passes. Native application source parsed,
 not built; native dialog and event-loop verification remains unverified.
 Scheduled events are not supported by the current host; compact gateway
 drops their data. No new catalog ports and no CI dispatch.
+
+## Phase C implementation batch: local commands, targets, message hooks
+Added a namespaced local slash registry with typed validation, subcommands
+and native composer source wiring. Extended contextual targets and wired
+friend/member/voice menus. Added bounded transactional typed send/edit
+hooks and message click events; preserve routing, upload bytes and reply
+identity at host send boundary. Local verification: 117 Rencord, 57 Discord,
+8 actual Store adapter tests (182 total). Native UI source parsed only;
+full native application verification pending. No new catalog plugins or CI.

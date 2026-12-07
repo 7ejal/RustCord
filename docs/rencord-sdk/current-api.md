@@ -111,3 +111,25 @@ individual catalog verification are tracked in the
   speculative data or requests added. Fine-grained draft selection, effective
   theme/appearance and richer media services remain their corresponding later
   phase integration tasks.
+
+### Phase C: typed local commands and draft hooks
+
+- Plugin::local_commands declares up to 32 local commands with a one- or
+  two-word path, typed named options, required fields and optional validated
+  defaults. Use /rencord PluginId command [subcommand] name=value; double
+  quotes support spaces. Unknown or malformed local commands remain local,
+  rather than falling through to Discord. Suggestions are bounded to 32.
+  Entity arguments resolve only against authorized loaded StoreView data.
+- MenuTarget now includes Global, Composer, User, Member, Role, Attachment,
+  VoiceParticipant and Profile as well as the existing guild/channel/message
+  targets. Native friend/member/voice menus use the new contextual tokens.
+  Other new target variants still require their native callsites.
+- prepare_send and prepare_edit provide staged typed draft hooks, immutable
+  routing/reply/edit context and bounded filename/text/silent transformations.
+  Legacy native send hooks are limited at the actual host boundary to safe
+  draft fields; routing, nonce, reply and original upload bytes stay host-owned.
+  The app checks length and existing send permissions after transformation.
+  Canceled/invalid edits retain the original edit draft. MessageClicked is a
+  typed, authorized observational event.
+- Keyboard shortcut dispatch, grouped menus, local presentation overlays,
+  remaining native target callsites and end-to-end UI verification remain open.

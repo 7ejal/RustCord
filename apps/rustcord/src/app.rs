@@ -3346,7 +3346,22 @@ impl RustCord {
         self.try_send_message(channel, content);
     }
 
+    pub fn run_local_plugin_command(&mut self,channel:Id,input:&str)->bool{
+        use rencord::local_commands::LocalResult;
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
+            .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences());
+        match self.rencord.run_local_command(input,channel,&view){
+            Ok(LocalResult::Noop)=>true,
+            Ok(LocalResult::Text(text))=>{self.toast(text,false);true}
+            Ok(LocalResult::Action(action))=>{self.apply_plugin_host_action(Some(action));true}
+            Err(error)=>{self.toast(error,true);false}
+        }
+    }
+
     pub fn try_send_message(&mut self, channel: Id, content: String) -> bool {
+        if rencord::local_commands::is_local(&content){
+            return self.run_local_plugin_command(channel,&content);
+        }
         let Some(me) = self.store.me.clone() else { return false };
         // Talking in a channel catches you up (no more bar or NEW line).
         if self.new_since.is_some_and(|n| n.channel == channel) {
@@ -3377,12 +3392,20 @@ impl RustCord {
             ..Default::default()
         };
 
-        if !self.rencord.before_send(&mut out) {
+        if !self.rencord.prepare_send(&mut out) {
             self.toast("A Rencord plugin blocked this message.", false);
             return false;
         }
         if out.content.trim().is_empty() && out.uploads.is_empty() {
             return false;
+        }
+        let Some(target)=self.store.channels.get(&channel) else{return false;};
+        if !self.store.can_send(target) {self.toast("You cannot send messages in this channel.",true);return false;}
+        let max=if me.premium_type==Some(2){4000}else{2000};
+        if out.content.encode_utf16().count()>max {self.toast("Message exceeds your account's message length limit.",true);return false;}
+        if target.guild_id.is_some()&&!out.uploads.is_empty()&&
+            self.store.channel_perms(target).is_some_and(|p|p&discord::model::permissions::ATTACH_FILES==0){
+            self.toast("Attachments are not allowed in this channel.",true);return false;
         }
         // Consume composer state only once the plugin pipeline accepts the send.
         self.uploads.remove(&channel);
@@ -3469,9 +3492,17 @@ impl RustCord {
             }
             return;
         }
-        if !self.rencord.before_edit(e.channel, &mut e.text) {
+        let original=e.text.clone();
+        if !self.rencord.prepare_edit(rencord::message_hooks::EditContext{channel:e.channel,message:e.msg}, &mut e.text) {
+            e.text=original;self.editing=Some(e);
             self.toast("A Rencord plugin blocked this edit.", false);
             return;
+        }
+        let valid=self.store.message(e.channel,e.msg).is_some_and(|m|Some(m.author.id)==self.store.me_id()&&!m.meta.deleted&&!m.meta.pending&&!m.meta.failed);
+        let max=if self.store.me.as_ref().and_then(|u|u.premium_type)==Some(2){4000}else{2000};
+        if !valid||e.text.trim().is_empty()||e.text.encode_utf16().count()>max {
+            e.text=original;self.editing=Some(e);
+            self.toast("Edit cannot be submitted.",true);return;
         }
         self.backend.send(Command::Edit { channel: e.channel, id: e.msg, content: e.text });
     }

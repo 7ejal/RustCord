@@ -482,6 +482,22 @@ impl StoreView for View<'_> {
             embed_count: m.embeds.len(),
         })
     }
+    fn attachment(&self, channel: Id, message: Id, attachment: Id) -> Option<AttachmentView<'_>> {
+        let a = self
+            .visible_message(channel, message)?
+            .attachments
+            .iter()
+            .find(|a| a.id == attachment)?;
+        Some(AttachmentView {
+            id: a.id,
+            filename: &a.filename,
+            content_type: a.content_type.as_deref(),
+            size: a.size,
+            width: a.width,
+            height: a.height,
+            description: a.description.as_deref(),
+        })
+    }
     fn attachments(
         &self,
         channel: Id,

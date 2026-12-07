@@ -5,13 +5,56 @@ use discord::model::Id;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuTarget {
+    Global,
+    Composer(Id),
+    User(Id),
+    Member {
+        guild: Id,
+        user: Id,
+    },
+    Role {
+        guild: Id,
+        role: Id,
+    },
+    Attachment {
+        channel: Id,
+        message: Id,
+        attachment: Id,
+    },
+    VoiceParticipant {
+        channel: Id,
+        user: Id,
+    },
+    Profile {
+        user: Id,
+        guild: Option<Id>,
+    },
     Channel(Id),
     Guild(Id),
-    Message { channel: Id, message: Id },
+    Message {
+        channel: Id,
+        message: Id,
+    },
 }
 impl MenuTarget {
     pub(crate) fn visible(self, store: &dyn StoreView) -> bool {
         match self {
+            Self::Global => store.current_user().is_some(),
+            Self::Composer(id) => {
+                store.selected_channel() == Some(id) && store.channel(id).is_some()
+            }
+            Self::User(id) => store.user(id).is_some(),
+            Self::Member { guild, user } => store.member(guild, user).is_some(),
+            Self::Role { guild, role } => store.role(guild, role).is_some(),
+            Self::Attachment {
+                channel,
+                message,
+                attachment,
+            } => store.attachment(channel, message, attachment).is_some(),
+            Self::VoiceParticipant { channel, user } => {
+                store.voice_participant(channel, user).is_some()
+            }
+            Self::Profile { user, guild } => store.profile(user, guild).is_some(),
             Self::Channel(id) => store.channel(id).is_some(),
             Self::Guild(id) => store.guild(id).is_some(),
             Self::Message { channel, message } => store.message(channel, message).is_some(),

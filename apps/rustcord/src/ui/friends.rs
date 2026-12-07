@@ -576,6 +576,10 @@ impl RustCord {
         let mut pick: Option<u8> = None;
         let plugin_commands = crate::plugin_host::user_target(&self.store, user, None)
             .map(|target| self.rencord.user_commands(target)).unwrap_or_default();
+        let target=rencord::commands::MenuTarget::User(user);
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles);
+        let contextual=self.rencord.menu_commands(target,&view);
+        let mut contextual_pick=None;
         let mut plugin_pick = None;
         let area = egui::Area::new(egui::Id::new("friend_menu"))
             .order(Order::Foreground)
@@ -636,6 +640,9 @@ impl RustCord {
                         ui.painter().hline(ui.max_rect().x_range().shrink(4.0), y, Stroke::new(1.0_f32, t.border_subtle));
                         ui.add_space(4.0);
                         row(ui, icon::CLOSE, "Remove Friend", true, 2);
+                        for token in &contextual {
+                            if super::ctx_row(ui,&t,None,token.label(),None,false,true).clicked(){contextual_pick=Some(*token);}
+                        }
                         for (index, account, activation, command) in &plugin_commands {
                             if super::ctx_row(ui, &t, None, command.label, None, false, true).clicked() {
                                 plugin_pick = Some((*index, *account, *activation, command.id));
@@ -643,6 +650,9 @@ impl RustCord {
                         }
                     });
             });
+        if let Some(token)=contextual_pick{
+            self.friend_menu=None;self.run_plugin_menu_command(target,token);return;
+        }
         if let Some((index, account, activation, command)) = plugin_pick {
             self.friend_menu = None;
             self.run_plugin_user_command(user, None, index, account, activation, command);

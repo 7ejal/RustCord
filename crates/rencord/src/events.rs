@@ -33,6 +33,11 @@ pub enum ConnectionState {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
+    MessageClicked {
+        channel: Id,
+        message: Id,
+        primary: bool,
+    },
     ConnectionChanged {
         state: ConnectionState,
     },
@@ -148,6 +153,7 @@ impl EventMask {
     pub const THEME: Self = Self(1 << 22);
     pub const CLIENT_PREFERENCES: Self = Self(1 << 23);
     pub const DRAFT: Self = Self(1 << 24);
+    pub const MESSAGE_CLICK: Self = Self(1 << 25);
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
@@ -167,6 +173,7 @@ impl Event {
             Self::ThemeChanged => EventMask::THEME,
             Self::ClientPreferencesChanged => EventMask::CLIENT_PREFERENCES,
             Self::DraftChanged { .. } => EventMask::DRAFT,
+            Self::MessageClicked { .. } => EventMask::MESSAGE_CLICK,
             Self::OwnMediaStateChanged => EventMask::VOICE,
             Self::VoiceConnectionChanged { .. } => EventMask::VOICE,
             Self::SelectionChanged { .. } => EventMask::SELECTION,
@@ -329,6 +336,14 @@ pub trait StoreView {
         _channel: Id,
         _message: Id,
     ) -> Option<crate::views::MessageDetails<'_>> {
+        None
+    }
+    fn attachment(
+        &self,
+        _channel: Id,
+        _message: Id,
+        _attachment: Id,
+    ) -> Option<crate::views::AttachmentView<'_>> {
         None
     }
     fn attachments(

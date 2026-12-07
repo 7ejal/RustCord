@@ -20,6 +20,7 @@ impl HookMask {
     pub const UI_POLICY: Self = Self(1 << 11);
     pub const IMAGE_TOOLTIP: Self = Self(1 << 12);
     pub const SURFACE: Self = Self(1 << 13);
+    pub const DRAFT: Self = Self(1 << 14);
 
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)

@@ -24,6 +24,7 @@ pub enum UiAction {
     /// "Wave to …" in a new DM: Wumpus's wave sticker, sent as Discord's greeting.
     Wave(Id),
     OpenContext { channel: Id, msg: Id, pos: Pos2 },
+    PluginMessageClick {channel:Id,message:Id,primary:bool},
     Reveal(Id, usize),
     LoadOlder(Id),
     Retry(Id),
@@ -1206,6 +1207,7 @@ impl RustCord {
 
     pub(super) fn apply_action(&mut self, action: UiAction) {
         match action {
+            UiAction::PluginMessageClick{channel,message,primary}=>self.emit_plugin_event(rencord::events::Event::MessageClicked{channel,message,primary}),
             UiAction::OpenContext { channel, msg, pos } => {
                 super::claim_menu_media(&self.ctx);
                 self.context_menu = Some(ContextMenu { channel, msg, pos, opened_frame: self.ctx.cumulative_pass_nr() })
@@ -2910,6 +2912,10 @@ impl RustCord {
         }
 
         if hovered {
+            if !on_toolbar&&!self.picking&&self.rencord.has_event_interest(rencord::events::Event::MessageClicked{channel:m.channel_id,message:m.id,primary:true}) {
+                let (primary,secondary)=ui.input(|i|(i.pointer.primary_clicked(),i.pointer.secondary_clicked()));
+                if primary||secondary{actions.push(UiAction::PluginMessageClick{channel:m.channel_id,message:m.id,primary});}
+            }
             let frame = ui.ctx().cumulative_pass_nr();
             ui.data_mut(|d| d.insert_temp(egui::Id::new("chat_hover_msg"), (m.id, frame)));
             if grouped {
@@ -3855,7 +3861,7 @@ impl RustCord {
         // While the command list is up, arrows move in it and Enter/Tab pick.
         let listing = {
             let d = self.drafts.get(&ch).map(String::as_str).unwrap_or("");
-            d.starts_with('/') && self.slash_listing(d) && self.compose.command.is_none() && self.compose.apps_dismissed.as_ref().map_or(true, |(c, x)| *c != ch || x != d)
+            d.starts_with('/') && !rencord::local_commands::is_local(d) && self.slash_listing(d) && self.compose.command.is_none() && self.compose.apps_dismissed.as_ref().map_or(true, |(c, x)| *c != ch || x != d)
         };
         if focused && listing {
             ui.input_mut(|i| {
@@ -4240,9 +4246,20 @@ impl RustCord {
                 }
             });
         }
+        if rencord::local_commands::is_local(&draft) {
+            let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+            ui.label("Local Rencord command — not sent to Discord");
+            for suggestion in self.rencord.local_suggestions(&draft,&view) {
+                if ui.small_button(&suggestion.command).on_hover_text(suggestion.description).clicked(){
+                    draft=format!("{} ",suggestion.command);
+                }
+            }
+        }
         self.render_plugin_surface(ui, rencord::surfaces::Surface::ComposerFooter { channel: ch });
         let send = send || send_clicked;
-        if send && self.compose.command.as_ref().is_some_and(|d| d.channel == ch) {
+        if send && rencord::local_commands::is_local(&draft) {
+            if self.run_local_plugin_command(ch,draft.trim()){draft.clear();}
+        } else if send && self.compose.command.as_ref().is_some_and(|d| d.channel == ch) {
             self.submit_command(ch);
         } else if send {
             let text = draft.trim().to_string();

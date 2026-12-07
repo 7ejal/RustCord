@@ -45,8 +45,14 @@
       "target": "Native local slash commands with typed options, choices, subcommands, autocomplete, results and cancellable execution; keyboard shortcut dispatcher",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "117 Rencord, 57 Discord, 8 actual Store adapter tests passed",
+          "note": "Full desktop compile and UI tests remain outstanding."
+        }
+      ],
+      "note": "Local typed commands, expanded context targets, transactional draft hooks and native source integration. Shortcut routing, remaining callsites and native UI verification still open."
     },
     {
       "id": "SDK-04",
@@ -55,8 +61,14 @@
       "target": "Unified contextual targets and grouped native contributions across message, channel/category/DM, guild, role, user/profile/member, voice and attachment",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "117 Rencord, 57 Discord, 8 actual Store adapter tests passed",
+          "note": "Full desktop compile and UI tests remain outstanding."
+        }
+      ],
+      "note": "Local typed commands, expanded context targets, transactional draft hooks and native source integration. Shortcut routing, remaining callsites and native UI verification still open."
     },
     {
       "id": "SDK-05",
@@ -65,8 +77,14 @@
       "target": "Message click and authorized send/edit context incl. message ID, reply, attachments, options; safe bounded async preparation if needed; deterministic cancellation",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "117 Rencord, 57 Discord, 8 actual Store adapter tests passed",
+          "note": "Full desktop compile and UI tests remain outstanding."
+        }
+      ],
+      "note": "Local typed commands, expanded context targets, transactional draft hooks and native source integration. Shortcut routing, remaining callsites and native UI verification still open."
     },
     {
       "id": "SDK-06",

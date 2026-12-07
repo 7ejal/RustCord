@@ -197,3 +197,7 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
 ## SDK-only documentation baseline
 - Inventory: all 19 public Vencord API namespaces plus eight supporting requirements, pinned to cc016948. New v1 target contracts, store/event mapping, 27 acceptance gates and machine-readable requirement ledger.
 - Native code unchanged from 9a13166; previously measured 158 local passes retained as historical evidence, no additional test run. No catalog port or CI dispatch. SDK remains incomplete.
+
+## Shared API and direct-patch documentation expansion
+- Detailed reference for 19 public namespaces and their cross-API lifecycle. Direct patch architecture and 18 native hook-family subgates mapped to existing 27 SDK requirements; all 135 patch-flagged entries have preliminary primary-family routing and descriptor-name source candidates. Individual behavioral audits remain pending.
+- No code changes, no additional plugin ports, no CI dispatch or new test run. Native SDK implementation and cross-platform verification remain incomplete; prior code baseline 9a13166.

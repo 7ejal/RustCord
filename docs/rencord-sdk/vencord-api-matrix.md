@@ -10,7 +10,7 @@ the latest Vencord release. Native implementation baseline: RustCord
 are included below. SettingsSync and native/Flux helpers are supporting
 infrastructure, not additional barrel exports.
 
-**Completion is functional native coverage, not a TypeScript ABI clone.**
+**Completion is functional native coverage, not a TypeScript ABI clone.** See [shared API reference](shared-api-reference.md) for operations and [direct patch reference](direct-patch-reference.md) for the additional native hook coverage required by direct Discord patches. The 18 patch families are subrequirements of this same SDK scope.
 No additional catalog plugin ports are part of this SDK phase. Existing
 built-ins can be migrated to shared APIs and used for regression coverage.
 Synthetic fixture plugins are for tests only.

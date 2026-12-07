@@ -274,5 +274,286 @@
       "verification_evidence": [],
       "note": "Baseline source inventory; no new verification in documentation commit."
     }
-  ]
+  ],
+  "direct_patch_families": [
+    {
+      "id": "PATCH-01",
+      "domain": "Message composition and send/edit: draft text/selection, paste policy, upload filename/display metadata, reply defaults, outgoing options, composer controls, validation",
+      "native_host": "app.rs, ui/chat.rs, compose_tools.rs, interactions.rs",
+      "parent_requirements": [
+        "SDK-03",
+        "SDK-05",
+        "SDK-06",
+        "SDK-19",
+        "SDK-20"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-02",
+      "domain": "Message rendering and local overlays: header/body/footer, reply preview, timestamps, mentions, markdown/codeblock presentation, visual filters, local history annotation",
+      "native_host": "ui/chat.rs, markdown.rs, highlight.rs, store.rs",
+      "parent_requirements": [
+        "SDK-05",
+        "SDK-08",
+        "SDK-09",
+        "SDK-19",
+        "SDK-20",
+        "SDK-23"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-03",
+      "domain": "Media and embeds: attachment layout/visibility, safe image metadata, alt text, zoom, tooltip, media viewer controls, link previews and authorized file actions",
+      "native_host": "ui/embeds.rs, ui/chat.rs, net_images.rs, media_copy.rs, video_player.rs",
+      "parent_requirements": [
+        "SDK-04",
+        "SDK-08",
+        "SDK-19",
+        "SDK-21",
+        "SDK-22",
+        "SDK-23"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-04",
+      "domain": "Message actions, search and navigation: hover controls, context menu, click, jump/scroll, supported search result actions and filters",
+      "native_host": "ui/chat.rs, ui/search.rs, ui/members.rs, app.rs",
+      "parent_requirements": [
+        "SDK-03",
+        "SDK-04",
+        "SDK-05",
+        "SDK-07",
+        "SDK-20",
+        "SDK-23"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-05",
+      "domain": "Reactions and expressions: authorized reaction views, picker sorting/filtering, normal favorites, available emoji/sticker metadata, supported edit actions",
+      "native_host": "ui/reactions.rs, ui/expression.rs, ui/emoji_frecency.rs, app.rs",
+      "parent_requirements": [
+        "SDK-03",
+        "SDK-04",
+        "SDK-08",
+        "SDK-18",
+        "SDK-20",
+        "SDK-23"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-06",
+      "domain": "Profile/user identity presentation: host-known profiles, roles, visible public connections, optional local aliases and decorations; separate local vs official identity",
+      "native_host": "ui/profile.rs, badges.rs, ui/moderation.rs, plugin_host.rs",
+      "parent_requirements": [
+        "SDK-04",
+        "SDK-09",
+        "SDK-10",
+        "SDK-11",
+        "SDK-19",
+        "SDK-20"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-07",
+      "domain": "Guild/channel/folder/DM navigation: rail and sidebar layout, folder presentation, pinned DMs, authorized target restoration, display counts",
+      "native_host": "ui/sidebar.rs, guild_menu.rs, channel_menu.rs, app.rs",
+      "parent_requirements": [
+        "SDK-03",
+        "SDK-04",
+        "SDK-12",
+        "SDK-18",
+        "SDK-20",
+        "SDK-23"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-08",
+      "domain": "Member, role and guild metadata: visible member list counts, owner/role presentation, role context, permission explanations and moderation metadata",
+      "native_host": "ui/members.rs, ui/moderation.rs, ui/ss_members.rs, store.rs",
+      "parent_requirements": [
+        "SDK-04",
+        "SDK-10",
+        "SDK-18",
+        "SDK-20",
+        "SDK-23"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-09",
+      "domain": "Presence/typing/activities: authorized status, incoming typing indicators, own activity display/filter preferences, local idle settings",
+      "native_host": "store.rs, app.rs, rpc.rs, ui/chat.rs, sidebar.rs",
+      "parent_requirements": [
+        "SDK-05",
+        "SDK-10",
+        "SDK-18",
+        "SDK-20",
+        "SDK-25"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-10",
+      "domain": "Voice/call/media controls: visible participant/call state, timer presentation, supported own audio controls, ordinary join behavior and user-initiated media UX",
+      "native_host": "voice_call.rs, audio.rs, golive.rs, ui/call.rs, voice_menu.rs",
+      "parent_requirements": [
+        "SDK-03",
+        "SDK-04",
+        "SDK-18",
+        "SDK-20",
+        "SDK-21",
+        "SDK-23"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-11",
+      "domain": "Notifications, read-state and relationships: badge presentation, own notification preferences, relationship invalidations, friend request ordering, bounded alerts",
+      "native_host": "store.rs, app.rs, ui/friends.rs, sidebar.rs",
+      "parent_requirements": [
+        "SDK-13",
+        "SDK-14",
+        "SDK-18",
+        "SDK-20",
+        "SDK-25"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-12",
+      "domain": "Settings, theme, accessibility and UI policy: typed preferences, local visual style, motion/contrast, approved UI controls and toolbox",
+      "native_host": "style.rs, ui/settings.rs, ui/mod.rs, theme.rs",
+      "parent_requirements": [
+        "SDK-02",
+        "SDK-16",
+        "SDK-17",
+        "SDK-18",
+        "SDK-23",
+        "SDK-26"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-13",
+      "domain": "Desktop navigation and files: validated link policy, approved browser/app integration, chooser export, native clipboard and OS window preferences",
+      "native_host": "clipboard.rs, media_copy.rs, ui/leaving.rs, window_frame.rs, tray.rs",
+      "parent_requirements": [
+        "SDK-04",
+        "SDK-21",
+        "SDK-22",
+        "SDK-23"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-14",
+      "domain": "Native application lifecycle and recovery: boot phases, startup presentation, error recovery, privacy-respecting diagnostics and local logs",
+      "native_host": "main.rs, app.rs, diagnostics.rs, backend.rs",
+      "parent_requirements": [
+        "SDK-01",
+        "SDK-13",
+        "SDK-25",
+        "SDK-26",
+        "SDK-27"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-15",
+      "domain": "External integrations: explicit consent for approved provider, typed bounded request/result, local decoration/metadata, privacy and cache",
+      "native_host": "backend.rs, rpc.rs, net_images.rs, plugin_host.rs",
+      "parent_requirements": [
+        "SDK-11",
+        "SDK-14",
+        "SDK-21",
+        "SDK-22",
+        "SDK-25"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-16",
+      "domain": "Authorized server settings and moderation: typed existing host operations, ordinary permissions and user confirmation, no lockout/permission bypass",
+      "native_host": "ui/server_settings.rs, ui/guild_menu.rs, ui/ss_safety.rs, app.rs",
+      "parent_requirements": [
+        "SDK-03",
+        "SDK-04",
+        "SDK-18",
+        "SDK-20",
+        "SDK-22"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-17",
+      "domain": "Runtime/platform-specific behavior: Electron/web/React-only helpers, web PWA/screen sharing, web CSS/console internals; use native existing functionality or justified not applicable",
+      "native_host": "main.rs, linux.rs, window_frame.rs, golive.rs",
+      "parent_requirements": [
+        "SDK-01",
+        "SDK-21",
+        "SDK-23",
+        "SDK-26",
+        "SDK-27"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    },
+    {
+      "id": "PATCH-18",
+      "domain": "Restricted or mixed behavior: entitlement/permission bypass, private data or credentials, fabricated official identity, service enforcement circumvention; only independently safe native functionality after review",
+      "native_host": "host-owned policy, no generic bypass hook",
+      "parent_requirements": [
+        "SDK-01",
+        "SDK-18",
+        "SDK-20",
+        "SDK-21",
+        "SDK-22",
+        "SDK-27"
+      ],
+      "status": "unverified",
+      "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
+      "verification_evidence": []
+    }
+  ],
+  "direct_patch_inventory_ref": "direct-patch-inventory.json"
 }

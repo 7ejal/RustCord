@@ -23,6 +23,9 @@ No new catalog ports until shared APIs and final verification are complete.
 | Document | Scope |
 |---|---|
 | [Vencord API matrix](vencord-api-matrix.md) | All 19 exported namespaces and eight supporting requirements, baseline gaps and explicit exclusions |
+| [Shared API reference](shared-api-reference.md) | Operations and native equivalents for all 19 public API namespaces; shared contribution lifecycle |
+| [Direct Discord patch reference](direct-patch-reference.md) | Upstream patch architecture, 18 native hook families, parent SDK requirements, real host callsites and acceptance tests |
+| [Direct patch inventory](direct-patch-inventory.json) | All 135 patch-flagged catalog entries mapped to primary families and candidate source paths |
 | [Native SDK v1 contracts](native-contracts-v1.md) | Detailed target contracts, lifecycle, settings, commands, native surfaces, services, security |
 | [Store and event reference](store-event-reference.md) | Upstream store families, native authorization, field and event coverage |
 | [SDK-only completion plan](sdk-completion-plan.md) | Dependency order, 27 acceptance gates, CI, native and benchmark verification |

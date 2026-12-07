@@ -22,6 +22,8 @@ certification. Use test fixtures rather than additional catalog ports.
 A requirement may be excluded only when the reason and safe native
 substitute are documented, not because implementation is difficult.
 
+The 18 direct-hook families in [direct patch reference](direct-patch-reference.md) are mandatory subgates of their parent SDK requirements for applicable supported behavior. The [direct patch inventory](direct-patch-inventory.json) routes all 135 flagged entries; each family must have fixture and host-callsite evidence or a justified exclusion. Inventory routing does not establish plugin parity. No new catalog ports are required to pass the SDK implementation gate.
+
 Track the 27 requirement IDs in sdk-requirements.json. The state moves from
 partial/missing/implemented-unverified to verified only after the relevant
 tests and integration gate pass; evidence must record commit, environment,

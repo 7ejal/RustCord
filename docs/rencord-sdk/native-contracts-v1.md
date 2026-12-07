@@ -1,6 +1,6 @@
 # Native SDK v1 target contracts
 
-**Design target, not a claim that these proposed interfaces compile today.**
+**Design target, not a claim that these proposed interfaces compile today.** For upstream shared operations and direct-patch hook families see [shared API reference](shared-api-reference.md) and [direct patch reference](direct-patch-reference.md).
 Actual current interfaces are in current-api.md and implemented-api.md.
 Existing public names should remain compatible until an explicit migration.
 Use Rust types and host-owned data, never Webpack/React shims. These are

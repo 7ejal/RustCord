@@ -1,0 +1,1764 @@
+{
+  "schema_version": 1,
+  "upstream_reference": "cc016948815d3eec824860949d1a53d7d428a807",
+  "catalog_entries": 174,
+  "patch_flagged_entries": 135,
+  "source_located": 135,
+  "entries": [
+    {
+      "name": "AccountPanelServerProfile",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/accountPanelServerProfile/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "AlwaysAnimate",
+      "inventory_target": "any",
+      "primary_family": "PATCH-12",
+      "source_candidates": [
+        "src/plugins/alwaysAnimate/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "AlwaysExpandRoles",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/alwaysExpandRoles/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "AlwaysTrust",
+      "inventory_target": "any",
+      "primary_family": "PATCH-13",
+      "source_candidates": [
+        "src/plugins/alwaysTrust/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "AnonymiseFileNames",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/anonymiseFileNames/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterFolders",
+      "inventory_target": "any",
+      "primary_family": "PATCH-07",
+      "source_candidates": [
+        "src/plugins/betterFolders/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterGifAltText",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/betterGifAltText/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterGifPicker",
+      "inventory_target": "any",
+      "primary_family": "PATCH-05",
+      "source_candidates": [
+        "src/plugins/betterGifPicker/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterRoleContext",
+      "inventory_target": "any",
+      "primary_family": "PATCH-08",
+      "source_candidates": [
+        "src/plugins/betterRoleContext/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterRoleDot",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/betterRoleDot/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterSearch",
+      "inventory_target": "any",
+      "primary_family": "PATCH-04",
+      "source_candidates": [
+        "src/plugins/betterSearch/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterSessions",
+      "inventory_target": "any",
+      "primary_family": "PATCH-14",
+      "source_candidates": [
+        "src/plugins/betterSessions/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterSettings",
+      "inventory_target": "any",
+      "primary_family": "PATCH-12",
+      "source_candidates": [
+        "src/plugins/betterSettings/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BetterUploadButton",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/betterUploadButton/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "BlurNSFW",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/blurNsfw/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "CallTimer",
+      "inventory_target": "any",
+      "primary_family": "PATCH-10",
+      "source_candidates": [
+        "src/plugins/callTimer/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "CharacterCounter",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/characterCounter/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ColorSighted",
+      "inventory_target": "any",
+      "primary_family": "PATCH-12",
+      "source_candidates": [
+        "src/plugins/colorSighted/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ConcatenatedComponentExtractor",
+      "inventory_target": "any",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/_core/concatenatedComponentExtractor.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ConsoleJanitor",
+      "inventory_target": "any",
+      "primary_family": "PATCH-14",
+      "source_candidates": [
+        "src/plugins/consoleJanitor/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ConsoleShortcuts",
+      "inventory_target": "any",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/consoleShortcuts/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "CopyFileContents",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/copyFileContents/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "CrashHandler",
+      "inventory_target": "any",
+      "primary_family": "PATCH-14",
+      "source_candidates": [
+        "src/plugins/crashHandler/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "CustomIdle",
+      "inventory_target": "any",
+      "primary_family": "PATCH-09",
+      "source_candidates": [
+        "src/plugins/customIdle/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "CustomRPC",
+      "inventory_target": "any",
+      "primary_family": "PATCH-09",
+      "source_candidates": [
+        "src/plugins/customRPC/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "Dearrow",
+      "inventory_target": "any",
+      "primary_family": "PATCH-15",
+      "source_candidates": [
+        "src/plugins/dearrow/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "Decor",
+      "inventory_target": "any",
+      "primary_family": "PATCH-15",
+      "source_candidates": [
+        "src/plugins/decor/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "DirectFileDownload",
+      "inventory_target": "desktop",
+      "primary_family": "PATCH-13",
+      "source_candidates": [
+        "src/plugins/directFileDownload.desktop/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "DisableCallIdle",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/disableCallIdle/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "DisableDeepLinks",
+      "inventory_target": "web",
+      "primary_family": "PATCH-13",
+      "source_candidates": [
+        "src/plugins/noDeepLinks.web/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "EditUsers",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/editUsers/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "Experiments",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/experiments/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ExpressionManager",
+      "inventory_target": "any",
+      "primary_family": "PATCH-05",
+      "source_candidates": [
+        "src/plugins/expressionManager/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "FakeNitro",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/fakeNitro/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "FakeProfileThemes",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/fakeProfileThemes/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "FavoriteEmojiFirst",
+      "inventory_target": "any",
+      "primary_family": "PATCH-05",
+      "source_candidates": [
+        "src/plugins/favEmojiFirst/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "FixCodeblockGap",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/fixCodeblockGap/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "FixImagesQuality",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/fixImagesQuality/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ForceOwnerCrown",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/forceOwnerCrown/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "FullSearchContext",
+      "inventory_target": "any",
+      "primary_family": "PATCH-04",
+      "source_candidates": [
+        "src/plugins/fullSearchContext/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "GameActivityToggle",
+      "inventory_target": "any",
+      "primary_family": "PATCH-09",
+      "source_candidates": [
+        "src/plugins/gameActivityToggle/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "GifPaste",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/gifPaste/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "GifProviderSwitcher",
+      "inventory_target": "any",
+      "primary_family": "PATCH-05",
+      "source_candidates": [
+        "src/plugins/gifProviderSwitcher/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "GreetStickerPicker",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/greetStickerPicker/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "HideMedia",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/hideAttachments/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "IgnoreActivities",
+      "inventory_target": "any",
+      "primary_family": "PATCH-09",
+      "source_candidates": [
+        "src/plugins/ignoreActivities/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "iLoveSpam",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/iLoveSpam/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ImageFilename",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/imageFilename/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ImageLink",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/imageLink/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ImageZoom",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/imageZoom/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ImplicitRelationships",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/implicitRelationships/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "IrcColors",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/ircColors/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "JumpToTop",
+      "inventory_target": "any",
+      "primary_family": "PATCH-04",
+      "source_candidates": [
+        "src/plugins/jumpToTop/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "KeepCurrentChannel",
+      "inventory_target": "any",
+      "primary_family": "PATCH-07",
+      "source_candidates": [
+        "src/plugins/keepCurrentChannel/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "LoadingQuotes",
+      "inventory_target": "any",
+      "primary_family": "PATCH-14",
+      "source_candidates": [
+        "src/plugins/loadingQuotes/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "MemberCount",
+      "inventory_target": "any",
+      "primary_family": "PATCH-08",
+      "source_candidates": [
+        "src/plugins/memberCount/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "MentionAvatars",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/mentionAvatars/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "MessageLatency",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/messageLatency/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "MessageLinkEmbeds",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/messageLinkEmbeds/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "MessageLogger",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/messageLogger/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "MoreQuickReactions",
+      "inventory_target": "any",
+      "primary_family": "PATCH-05",
+      "source_candidates": [
+        "src/plugins/moreQuickReactions/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "MutedServersActivityBadge",
+      "inventory_target": "any",
+      "primary_family": "PATCH-11",
+      "source_candidates": [
+        "src/plugins/mutedServersActivityBadge/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "MutualGroupDMs",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/mutualGroupDMs/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NewGuildSettings",
+      "inventory_target": "any",
+      "primary_family": "PATCH-16",
+      "source_candidates": [
+        "src/plugins/newGuildSettings/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoBlockedMessages",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/noBlockedMessages/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoDevtoolsWarning",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/noDevtoolsWarning/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoF1",
+      "inventory_target": "any",
+      "primary_family": "PATCH-12",
+      "source_candidates": [
+        "src/plugins/noF1/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoMaskedUrlPaste",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/noMaskedUrlPaste/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoMosaic",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/noMosaic/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoOnboardingDelay",
+      "inventory_target": "any",
+      "primary_family": "PATCH-16",
+      "source_candidates": [
+        "src/plugins/noOnboardingDelay/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoPendingCount",
+      "inventory_target": "any",
+      "primary_family": "PATCH-11",
+      "source_candidates": [
+        "src/plugins/noPendingCount/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoProfileThemes",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/noProfileThemes/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoReplyMention",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/noReplyMention/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoServerEmojis",
+      "inventory_target": "any",
+      "primary_family": "PATCH-05",
+      "source_candidates": [
+        "src/plugins/noServerEmojis/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoSystemBadge",
+      "inventory_target": "discordDesktop",
+      "primary_family": "PATCH-13",
+      "source_candidates": [
+        "src/plugins/noSystemBadge.discordDesktop/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NotificationVolume",
+      "inventory_target": "any",
+      "primary_family": "PATCH-11",
+      "source_candidates": [
+        "src/plugins/notificationVolume/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoTrack",
+      "inventory_target": "any",
+      "primary_family": "PATCH-14",
+      "source_candidates": [
+        "src/plugins/_core/noTrack.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoTypingAnimation",
+      "inventory_target": "any",
+      "primary_family": "PATCH-09",
+      "source_candidates": [
+        "src/plugins/noTypingAnimation/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "NoUnblockToJump",
+      "inventory_target": "any",
+      "primary_family": "PATCH-04",
+      "source_candidates": [
+        "src/plugins/noUnblockToJump/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "OnePingPerDM",
+      "inventory_target": "any",
+      "primary_family": "PATCH-11",
+      "source_candidates": [
+        "src/plugins/onePingPerDM/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "OpenInApp",
+      "inventory_target": "any",
+      "primary_family": "PATCH-13",
+      "source_candidates": [
+        "src/plugins/openInApp/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "OverrideForumDefaults",
+      "inventory_target": "any",
+      "primary_family": "PATCH-07",
+      "source_candidates": [
+        "src/plugins/overrideForumDefaults/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "PauseInvitesForever",
+      "inventory_target": "any",
+      "primary_family": "PATCH-16",
+      "source_candidates": [
+        "src/plugins/pauseInvitesForever/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "PermissionFreeWill",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/permissionFreeWill/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "PermissionsViewer",
+      "inventory_target": "any",
+      "primary_family": "PATCH-08",
+      "source_candidates": [
+        "src/plugins/permissionsViewer/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "PictureInPicture",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/pictureInPicture/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "PinDMs",
+      "inventory_target": "any",
+      "primary_family": "PATCH-07",
+      "source_candidates": [
+        "src/plugins/pinDms/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "PlainFolderIcon",
+      "inventory_target": "any",
+      "primary_family": "PATCH-07",
+      "source_candidates": [
+        "src/plugins/plainFolderIcon/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "PlatformIndicators",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/platformIndicators/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ReactErrorDecoder",
+      "inventory_target": "any",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/reactErrorDecoder/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "RelationshipNotifier",
+      "inventory_target": "any",
+      "primary_family": "PATCH-11",
+      "source_candidates": [
+        "src/plugins/relationshipNotifier/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ReplyTimestamp",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/replyTimestamp/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "RevealAllSpoilers",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/revealAllSpoilers/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ReverseImageSearch",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/reverseImageSearch/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ReviewDB",
+      "inventory_target": "any",
+      "primary_family": "PATCH-15",
+      "source_candidates": [
+        "src/plugins/reviewDB/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "RoleColorEverywhere",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/roleColorEverywhere/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "SecretRingToneEnabler",
+      "inventory_target": "any",
+      "primary_family": "PATCH-11",
+      "source_candidates": [
+        "src/plugins/secretRingTone/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "Settings",
+      "inventory_target": "any",
+      "primary_family": "PATCH-12",
+      "source_candidates": [
+        "src/plugins/_core/settings.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ShikiCodeblocks",
+      "inventory_target": "desktop",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/shikiCodeblocks.desktop/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ShowAllMessageButtons",
+      "inventory_target": "any",
+      "primary_family": "PATCH-04",
+      "source_candidates": [
+        "src/plugins/showAllMessageButtons/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ShowConnections",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/showConnections/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ShowHiddenChannels",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/showHiddenChannels/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ShowHiddenThings",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/showHiddenThings/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ShowMeYourName",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/showMeYourName/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ShowTimeoutDuration",
+      "inventory_target": "any",
+      "primary_family": "PATCH-08",
+      "source_candidates": [
+        "src/plugins/showTimeoutDuration/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "SilentTyping",
+      "inventory_target": "any",
+      "primary_family": "PATCH-09",
+      "source_candidates": [
+        "src/plugins/silentTyping/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "SortFriendRequests",
+      "inventory_target": "any",
+      "primary_family": "PATCH-11",
+      "source_candidates": [
+        "src/plugins/sortFriendRequests/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "SpotifyControls",
+      "inventory_target": "any",
+      "primary_family": "PATCH-15",
+      "source_candidates": [
+        "src/plugins/spotifyControls/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "SpotifyCrack",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/spotifyCrack/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "StickerPaste",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/stickerPaste/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "SuperReactionTweaks",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/superReactionTweaks/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "SupportHelper",
+      "inventory_target": "any",
+      "primary_family": "PATCH-14",
+      "source_candidates": [
+        "src/plugins/_core/supportHelper.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ThemeAttributes",
+      "inventory_target": "any",
+      "primary_family": "PATCH-12",
+      "source_candidates": [
+        "src/plugins/themeAttributes/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "TypingIndicator",
+      "inventory_target": "any",
+      "primary_family": "PATCH-09",
+      "source_candidates": [
+        "src/plugins/typingIndicator/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "TypingTweaks",
+      "inventory_target": "any",
+      "primary_family": "PATCH-09",
+      "source_candidates": [
+        "src/plugins/typingTweaks/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "Unindent",
+      "inventory_target": "any",
+      "primary_family": "PATCH-01",
+      "source_candidates": [
+        "src/plugins/unindent/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "UnlockedAvatarZoom",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/unlockedAvatarZoom/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "UserMessagesPronouns",
+      "inventory_target": "any",
+      "primary_family": "PATCH-02",
+      "source_candidates": [
+        "src/plugins/userMessagesPronouns/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "UserVoiceShow",
+      "inventory_target": "any",
+      "primary_family": "PATCH-06",
+      "source_candidates": [
+        "src/plugins/userVoiceShow/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "USRBG",
+      "inventory_target": "any",
+      "primary_family": "PATCH-15",
+      "source_candidates": [
+        "src/plugins/usrbg/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ValidReply",
+      "inventory_target": "any",
+      "primary_family": "PATCH-04",
+      "source_candidates": [
+        "src/plugins/validReply/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ValidUser",
+      "inventory_target": "any",
+      "primary_family": "PATCH-18",
+      "source_candidates": [
+        "src/plugins/validUser/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "restricted_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "VencordToolbox",
+      "inventory_target": "any",
+      "primary_family": "PATCH-12",
+      "source_candidates": [
+        "src/plugins/vencordToolbox/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "VesktopPatches",
+      "inventory_target": "vesktop",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/_core/vesktopPatches.vesktop.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "ViewIcons",
+      "inventory_target": "any",
+      "primary_family": "PATCH-03",
+      "source_candidates": [
+        "src/plugins/viewIcons/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "VoiceChatDoubleClick",
+      "inventory_target": "any",
+      "primary_family": "PATCH-10",
+      "source_candidates": [
+        "src/plugins/vcDoubleClick/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "VoiceDownload",
+      "inventory_target": "any",
+      "primary_family": "PATCH-10",
+      "source_candidates": [
+        "src/plugins/voiceDownload/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "VoiceMessages",
+      "inventory_target": "any",
+      "primary_family": "PATCH-10",
+      "source_candidates": [
+        "src/plugins/voiceMessages/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "VolumeBooster",
+      "inventory_target": "any",
+      "primary_family": "PATCH-10",
+      "source_candidates": [
+        "src/plugins/volumeBooster/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "WebContextMenus",
+      "inventory_target": "web",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/webContextMenus.web/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "WebKeybinds",
+      "inventory_target": "web",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/webKeybinds.web/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "WebPWA",
+      "inventory_target": "browser",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/webPWA.browser/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "WebScreenShare",
+      "inventory_target": "browser",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/webScreenShare.browser/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "WebScreenShareFixes",
+      "inventory_target": "web",
+      "primary_family": "PATCH-17",
+      "source_candidates": [
+        "src/plugins/webScreenShareFixes.web/index.ts"
+      ],
+      "source_location": "located",
+      "disposition": "platform_review",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    },
+    {
+      "name": "WhoReacted",
+      "inventory_target": "any",
+      "primary_family": "PATCH-05",
+      "source_candidates": [
+        "src/plugins/whoReacted/index.tsx"
+      ],
+      "source_location": "located",
+      "disposition": "native_hook_candidate",
+      "behavior_audit": "pending",
+      "verification_evidence": [],
+      "note": "Primary routing only; cross-family dependencies and individual patch semantics require audit."
+    }
+  ]
+}

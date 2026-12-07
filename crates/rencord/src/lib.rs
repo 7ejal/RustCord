@@ -456,6 +456,8 @@ pub struct Rencord {
     account_data: BTreeMap<String, BTreeMap<String, BTreeMap<String, serde_json::Value>>>,
     config_read_error: Option<String>,
     registration_errors: Vec<String>,
+    // Only a synchronous bulk startup transaction may defer persistence.
+    bulk_tasks: Option<Vec<(Scope, tasks::TaskRequest)>>,
     config_extra: BTreeMap<String, serde_json::Value>,
     path: Option<PathBuf>,
     me: Option<Id>,
@@ -829,6 +831,7 @@ impl Rencord {
             account_data,
             config_read_error,
             registration_errors,
+            bulk_tasks: None,
             config_extra: file.extra,
             path,
             me: None,
@@ -929,6 +932,9 @@ impl Rencord {
     pub fn try_save(&self) -> io::Result<()> {
         if let Some(error) = &self.config_read_error {
             return Err(io::Error::other(error.clone()));
+        }
+        if self.bulk_tasks.is_some() {
+            return Ok(());
         }
         let Some(path) = &self.path else {
             return Ok(());
@@ -1386,6 +1392,15 @@ impl Rencord {
             }
         }
         for request in tasks.into_inner() {
+            if let Some(queue) = self.bulk_tasks.as_mut() {
+                if queue.len() < 16 {
+                    queue.push((scope, request));
+                } else {
+                    self.entries[index].last_service_error =
+                        Some("Bulk startup task quota exceeded");
+                }
+                continue;
+            }
             let tag = request.tag;
             if let Err(error) = self.tasks.submit(scope, request) {
                 // Defer failures to next poll, never recursively invoke a plugin.
@@ -1671,6 +1686,99 @@ impl Rencord {
                 .map_err(|e| format!("Disabled for this session; could not save: {e}"));
             stopped?;
             saved?;
+        }
+        Ok(())
+    }
+
+    /// Confirmed dependency enable transaction. The selection must explicitly
+    /// contain all missing prerequisites. No file is committed or worker job
+    /// submitted until all selected startup callbacks have succeeded.
+    pub fn enable_batch(&mut self, indices: &[usize]) -> Result<(), String> {
+        self.drain_read_faults();
+        if let Some(error) = &self.config_read_error {
+            return Err(error.clone());
+        }
+        if indices.len() > self.entries.len() {
+            return Err("Invalid bulk selection".into());
+        }
+        let selected: BTreeSet<_> = indices.iter().copied().collect();
+        if selected.iter().any(|&i| i >= self.entries.len()) {
+            return Err("Unknown plugin".into());
+        }
+        let roots: Vec<_> = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(i, e)| e.active() || selected.contains(i))
+            .map(|(_, e)| e.meta.id)
+            .collect();
+        let order = dependencies::order_optional(&self.graph(), &self.optional_graph(), roots)
+            .map_err(|e| e.to_string())?;
+        self.validate_versions(&order).map_err(|e| e.to_string())?;
+        let start: Vec<_> = order
+            .into_iter()
+            .map(|id| self.by_id[id])
+            .filter(|&i| !self.entries[i].active())
+            .collect();
+        if start.iter().any(|i| !selected.contains(i)) {
+            return Err("Confirm all required plugins first".into());
+        }
+        if start.is_empty() {
+            return Ok(());
+        }
+        let previous_data = self.account_data.clone();
+        let desired: Vec<_> = start
+            .iter()
+            .map(|&i| (i, self.entries[i].desired_enabled))
+            .collect();
+        self.bulk_tasks = Some(Vec::new());
+        let mut activated = Vec::new();
+        let attempt = (|| {
+            for &i in &start {
+                self.entries[i].last_service_error = None;
+                self.activate_checked(i)?;
+                activated.push(i);
+                self.start_services(i)?;
+                if let Some(error) = self.entries[i].last_service_error {
+                    return Err(error.to_string());
+                }
+                self.entries[i].desired_enabled = true;
+            }
+            Ok::<(), String>(())
+        })();
+        let tasks = self.bulk_tasks.take().unwrap_or_default();
+        let committed = attempt.and_then(|()| self.try_save().map_err(|e| e.to_string()));
+        if let Err(error) = committed {
+            self.account_data = previous_data;
+            for (i, wanted) in desired {
+                self.entries[i].desired_enabled = wanted;
+            }
+            let mut cleanup_failed = false;
+            for i in activated.into_iter().rev() {
+                if self.entries[i].enabled && self.entries[i].deactivate(self.me).is_err() {
+                    cleanup_failed = true;
+                }
+            }
+            self.cancel_stale_tasks();
+            return Err(if cleanup_failed {
+                format!("{error}; rollback cleanup failed (plugin quarantined)")
+            } else {
+                error
+            });
+        }
+        for (scope, request) in tasks {
+            let tag = request.tag;
+            if let Err(error) = self.tasks.submit(scope, request) {
+                if self.task_rejections.len() < 32 {
+                    self.task_rejections.push((
+                        scope,
+                        TaskResult {
+                            tag,
+                            result: Err(error),
+                        },
+                    ));
+                }
+            }
         }
         Ok(())
     }
@@ -5881,5 +5989,85 @@ mod shortcut_tests {
         assert!(r.shortcut_command(7, &View(true)).is_none());
         r.set_enabled(0, false).unwrap();
         assert!(r.shortcut_command(6, &View(true)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod bulk_start_tests {
+    use super::*;
+    struct BulkProbe {
+        id: &'static str,
+        fail: bool,
+        required: &'static [&'static str],
+    }
+    impl Plugin for BulkProbe {
+        fn meta(&self) -> PluginMeta {
+            PluginMeta {
+                id: self.id,
+                name: self.id,
+                description: "",
+                authors: &[],
+                vencord_equivalent: None,
+                default_enabled: false,
+            }
+        }
+        fn requirements(&self) -> Requirements {
+            Requirements {
+                required: self.required,
+                conflicts: &[],
+            }
+        }
+        fn try_start(&mut self, _: &Cx) -> Result<(), String> {
+            if self.fail {
+                Err("fixture failure".into())
+            } else {
+                Ok(())
+            }
+        }
+    }
+    #[test]
+    fn bulk_start_rolls_back_on_dependency_start_failure() {
+        let mut r = Rencord::load_with(
+            None,
+            vec![
+                Box::new(BulkProbe {
+                    id: "Base",
+                    fail: false,
+                    required: &[],
+                }),
+                Box::new(BulkProbe {
+                    id: "Leaf",
+                    fail: true,
+                    required: &["Base"],
+                }),
+            ],
+        );
+        assert!(r.enable_batch(&[1]).is_err());
+        assert!(r.enable_batch(&[0, 1]).is_err());
+        assert!(!r.entries()[0].enabled);
+        assert!(!r.entries()[0].desired_enabled);
+        assert!(!r.entries()[1].desired_enabled);
+        assert!(r.bulk_tasks.is_none());
+    }
+    #[test]
+    fn bulk_start_commits_dependency_closure_in_order() {
+        let mut r = Rencord::load_with(
+            None,
+            vec![
+                Box::new(BulkProbe {
+                    id: "Base",
+                    fail: false,
+                    required: &[],
+                }),
+                Box::new(BulkProbe {
+                    id: "Leaf",
+                    fail: false,
+                    required: &["Base"],
+                }),
+            ],
+        );
+        r.enable_batch(&[1, 0]).unwrap();
+        assert!(r.entries().iter().all(|e| e.enabled && e.desired_enabled));
+        assert!(r.bulk_tasks.is_none());
     }
 }

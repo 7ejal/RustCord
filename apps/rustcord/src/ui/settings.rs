@@ -5196,8 +5196,15 @@ impl RustCord {
         }
         let mut toggle_errors = Vec::new();
         let had_toggles = !toggles.is_empty();
-        for (i, on) in toggles {
-            if let Err(error) = self.rencord.set_enabled(i, on) {
+        let (enable, disable): (Vec<_>, Vec<_>) = toggles.into_iter().partition(|(_, on)| *on);
+        for (i, _) in disable {
+            if let Err(error) = self.rencord.set_enabled(i, false) {
+                toggle_errors.push(error);
+            }
+        }
+        if !enable.is_empty() {
+            let indices = enable.iter().map(|(i, _)| *i).collect::<Vec<_>>();
+            if let Err(error) = self.rencord.enable_batch(&indices) {
                 toggle_errors.push(error);
             }
         }

@@ -890,8 +890,19 @@ impl Rencord {
 
     /// Native update loop: only schedule repaint when there is pending work.
     pub fn visible_notices(&self)->Vec<notices::RenderedNotice>{
-        self.notices.visible(Instant::now()).filter(|(token,_)|self.scope_valid(token.scope)&&self.granted(token.scope.plugin,Capability::LocalNotification))
-            .map(|(token,spec)|notices::RenderedNotice{token,plugin:self.entries[token.scope.plugin].meta.id,text:spec.text.clone(),tone:spec.tone}).take(4).collect()
+        let now=Instant::now();
+        let mut items:Vec<_>=self.notices.visible(now).filter(|(token,_)|self.scope_valid(token.scope)&&self.granted(token.scope.plugin,Capability::LocalNotification))
+            .map(|(token,spec)|notices::RenderedNotice{token,plugin:self.entries[token.scope.plugin].meta.id,text:spec.text.clone(),tone:spec.tone,action:self.notices.action(token,now).cloned()}).collect();
+        items.sort_by_key(|n|std::cmp::Reverse(match n.tone{services::Tone::Danger=>4,services::Tone::Warning=>3,services::Tone::Caution=>2,services::Tone::Normal=>1,services::Tone::Muted=>0}));
+        items.truncate(4);items
+    }
+    /// Resolve only the originating plugin's current command. The host then
+    /// runs the ordinary command/approval path, never a direct notice effect.
+    pub fn notice_command(&self,token:notices::NoticeToken,store:&dyn StoreView)->Option<(MenuTarget,CommandToken)>{
+        if !self.scope_valid(token.scope)||!self.granted(token.scope.plugin,Capability::LocalNotification){return None;}
+        let action=self.notices.action(token,Instant::now())?;
+        let command=self.menu_commands(action.target,store).into_iter().find(|c|c.index==token.scope.plugin&&c.command.id==action.command)?;
+        Some((action.target,command))
     }
     pub fn dismiss_notice(&mut self,token:notices::NoticeToken){
         self.notices.dismiss(token);

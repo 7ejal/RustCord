@@ -1948,6 +1948,13 @@ impl RustCord {
             }
             if let Some((tag, badge)) = &tag {
                 super::paint_tag_chip(ui, &painter, x, name_y, tag, badge.as_deref(), t);
+            } else if recipient.is_none() || self.rencord.ui_policy(UiRequest::PlatformIndicators(PlatformSurface::UserList)).is_none() {
+                if let Some(text)=self.plugin_row_label(rencord::surfaces::Surface::DmRow{channel:id}){
+                    let galley=painter.layout_no_wrap(text,FontId::proportional(11.0),t.text_muted);
+                    if x+galley.size().x<=inner.right()-right_pad {
+                        painter.galley(pos2(x,name_y-galley.size().y/2.0),galley,t.text_muted);
+                    }
+                }
             }
             if let Some(sub) = &sub {
                 sub.paint(ui, &painter, pos2(inner.left() + 52.0, inner.center().y + 9.0), t.text_muted);

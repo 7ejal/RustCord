@@ -485,7 +485,15 @@ impl EventContext<'_> {
         if !spec.valid(){return Err("Invalid notice");}
         let mut q=self.notice_requests.borrow_mut();
         if q.len()>=2{return Err("Too many notice requests");}
-        q.push(crate::notices::Request::Show(spec));Ok(())
+        q.push(crate::notices::Request::Show(spec,None));Ok(())
+    }
+    pub fn show_notice_with_action(&self,spec:crate::notices::NoticeSpec,action:crate::notices::NoticeAction)->Result<(),&'static str>{
+        if !self.notice_allowed{return Err("Local notifications not granted");}
+        if !spec.valid()||!action.valid(){return Err("Invalid notice action");}
+        if !self.store.is_some_and(|store|action.target.visible(store)){return Err("Notice action target unavailable");}
+        let mut q=self.notice_requests.borrow_mut();
+        if q.len()>=2{return Err("Too many notice requests");}
+        q.push(crate::notices::Request::Show(spec,Some(action)));Ok(())
     }
     pub fn dismiss_notice(&self,key:&str)->Result<(),&'static str>{
         if !self.notice_allowed||key.len()>64{return Err("Invalid notice request");}

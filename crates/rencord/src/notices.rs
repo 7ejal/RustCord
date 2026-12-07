@@ -1,4 +1,5 @@
 //! Bounded, account-scoped local notices. No Discord messages or OS notifications.
+use crate::commands::MenuTarget;
 use crate::services::Tone;
 use crate::tasks::Scope;
 use std::time::{Duration, Instant};
@@ -25,8 +26,25 @@ impl NoticeSpec {
     }
 }
 
+/// Optional native action; dispatch always revalidates the current target,
+/// plugin activation, command declaration and granted capability.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoticeAction {
+    pub target: MenuTarget,
+    pub command: String,
+}
+impl NoticeAction {
+    pub(crate) fn valid(&self) -> bool {
+        !self.command.is_empty()
+            && self.command.len() <= 64
+            && self
+                .command
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+    }
+}
 pub(crate) enum Request {
-    Show(NoticeSpec),
+    Show(NoticeSpec, Option<NoticeAction>),
     Dismiss(String),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,11 +58,13 @@ pub struct RenderedNotice {
     pub plugin: &'static str,
     pub text: String,
     pub tone: Tone,
+    pub action: Option<NoticeAction>,
 }
 struct Notice {
     token: NoticeToken,
     spec: NoticeSpec,
     expires: Instant,
+    action: Option<NoticeAction>,
 }
 #[derive(Default)]
 pub(crate) struct Notices {
@@ -68,8 +88,8 @@ impl Notices {
                     .retain(|n| n.token.scope != scope || n.spec.key != key);
                 Ok(())
             }
-            Request::Show(spec) => {
-                if !spec.valid() {
+            Request::Show(spec, action) => {
+                if !spec.valid() || action.as_ref().is_some_and(|a| !a.valid()) {
                     return Err("Invalid notice");
                 }
                 if let Some(n) = self
@@ -78,7 +98,7 @@ impl Notices {
                     .find(|n| n.token.scope == scope && n.spec.key == spec.key)
                 {
                     // Identical notice does not extend its lifetime.
-                    if n.spec == spec {
+                    if n.spec == spec && n.action == action {
                         return Ok(());
                     }
                     return Err("Notice key already active");
@@ -100,6 +120,7 @@ impl Notices {
                     },
                     spec,
                     expires,
+                    action,
                 });
                 self.cooldown.push((scope, now + Duration::from_secs(2)));
                 Ok(())
@@ -122,6 +143,13 @@ impl Notices {
             .iter()
             .filter(move |n| n.expires > now)
             .map(|n| (n.token, &n.spec))
+    }
+    pub fn action(&self, token: NoticeToken, now: Instant) -> Option<&NoticeAction> {
+        self.items
+            .iter()
+            .find(|n| n.token == token && n.expires > now)?
+            .action
+            .as_ref()
     }
     pub fn next_delay(&self, now: Instant) -> Option<Duration> {
         self.items
@@ -148,17 +176,52 @@ mod tests {
             tone: Tone::Normal,
             lifetime: Duration::from_secs(5),
         };
-        q.apply(scope, Request::Show(spec.clone()), now).unwrap();
-        q.apply(scope, Request::Show(spec.clone()), now).unwrap();
+        q.apply(scope, Request::Show(spec.clone(), None), now)
+            .unwrap();
+        q.apply(scope, Request::Show(spec.clone(), None), now)
+            .unwrap();
         assert_eq!(q.visible(now).count(), 1);
         let t = q.visible(now).next().unwrap().0;
         q.dismiss(t);
-        assert!(q.apply(scope, Request::Show(spec.clone()), now).is_err());
-        q.apply(scope, Request::Show(spec), now + Duration::from_secs(2))
-            .unwrap();
+        assert!(q
+            .apply(scope, Request::Show(spec.clone(), None), now)
+            .is_err());
+        q.apply(
+            scope,
+            Request::Show(spec, None),
+            now + Duration::from_secs(2),
+        )
+        .unwrap();
         q.dismiss(t);
         assert_eq!(q.visible(now).count(), 1);
         q.retain(|s| s.account == 2);
         assert_eq!(q.visible(now).count(), 0);
+    }
+    #[test]
+    fn action_is_bound_to_notice_and_expires() {
+        let now = Instant::now();
+        let scope = Scope {
+            plugin: 1,
+            account: 2,
+            activation: 3,
+        };
+        let mut q = Notices::default();
+        let spec = NoticeSpec {
+            key: "a".into(),
+            text: "Action".into(),
+            tone: Tone::Normal,
+            lifetime: Duration::from_secs(5),
+        };
+        let action = NoticeAction {
+            target: MenuTarget::Global,
+            command: "open".into(),
+        };
+        q.apply(scope, Request::Show(spec, Some(action.clone())), now)
+            .unwrap();
+        let token = q.visible(now).next().unwrap().0;
+        assert_eq!(q.action(token, now), Some(&action));
+        assert_eq!(q.action(token, now + Duration::from_secs(5)), None);
+        q.dismiss(token);
+        assert_eq!(q.action(token, now), None);
     }
 }

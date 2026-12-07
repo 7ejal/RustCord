@@ -3219,11 +3219,16 @@ impl RustCord {
                 Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
             }
         }
+        let mut toggle_errors=Vec::new();
+        let had_toggles=!toggles.is_empty();
         for (i, on) in toggles {
-            match self.rencord.set_enabled(i, on) {
-                Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
-                Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
+            if let Err(error)=self.rencord.set_enabled(i,on){
+                toggle_errors.push(error);
             }
+        }
+        if had_toggles{
+            if toggle_errors.is_empty(){ui.data_mut(|d| d.remove::<String>(error_id));}
+            else{ui.data_mut(|d| d.insert_temp(error_id,toggle_errors.join("\n")));}
         }
         for i in restarts {
             match self.rencord.restart(i) {

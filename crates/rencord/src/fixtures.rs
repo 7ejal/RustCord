@@ -190,7 +190,13 @@ impl Plugin for NativeSdkFixture {
         _: &str,
         value: &WidgetValue,
     ) -> LocalResult {
-        log::info!("SDK fixture widget interaction: {}",match value{WidgetValue::Toggle(_)=>"toggle",WidgetValue::Text(_)=>"text"});
+        log::info!(
+            "SDK fixture widget interaction: {}",
+            match value {
+                WidgetValue::Toggle(_) => "toggle",
+                WidgetValue::Text(_) => "text",
+            }
+        );
         match value {
             WidgetValue::Toggle(v) => {
                 self.checked = *v;

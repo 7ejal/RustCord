@@ -317,6 +317,15 @@ impl RustCord {
                                     _=>t.text_normal,
                                 };
                                 if ui.small_button("Dismiss").clicked(){self.rencord.dismiss_notice(n.token);}
+                                if n.action.is_some() {
+                                    let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles);
+                                    if let Some((target,token))=self.rencord.notice_command(n.token,&view){
+                                        if ui.small_button(token.label()).clicked(){
+                                            self.rencord.dismiss_notice(n.token);
+                                            self.run_plugin_menu_command(target,token);
+                                        }
+                                    }
+                                }
                                 ui.label(egui::RichText::new(format!("Local · {}: {}",n.plugin,n.text)).color(color));
                             });
                         }

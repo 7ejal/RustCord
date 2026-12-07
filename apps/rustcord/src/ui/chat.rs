@@ -25,6 +25,7 @@ pub enum UiAction {
     Wave(Id),
     OpenContext { channel: Id, msg: Id, pos: Pos2 },
     PluginMessageClick {channel:Id,message:Id,primary:bool},
+    PluginSurfaceAction {target:rencord::commands::MenuTarget,token:rencord::commands::CommandToken},
     Reveal(Id, usize),
     LoadOlder(Id),
     Retry(Id),
@@ -1207,6 +1208,7 @@ impl RustCord {
 
     pub(super) fn apply_action(&mut self, action: UiAction) {
         match action {
+            UiAction::PluginSurfaceAction{target,token}=>self.run_plugin_menu_command(target,token),
             UiAction::PluginMessageClick{channel,message,primary}=>self.emit_plugin_event(rencord::events::Event::MessageClicked{channel,message,primary}),
             UiAction::OpenContext { channel, msg, pos } => {
                 super::claim_menu_media(&self.ctx);
@@ -1666,6 +1668,11 @@ impl RustCord {
         // the view are skipped (just their space reserved) instead of being
         // laid out and re-parsed every frame.
         let heights_id = egui::Id::new(("message_heights", ch.0));
+        let surface_revision_id=heights_id.with("plugin_revision");
+        let revision=self.rencord.surface_layout_revision();
+        if ui.data(|d|d.get_temp::<u64>(surface_revision_id))!=Some(revision){
+            ui.data_mut(|d|{d.remove::<(f32,std::sync::Arc<HashMap<Id,f32>>)>(heights_id);d.insert_temp(surface_revision_id,revision);});
+        }
         let me = self.store.me_id();
         let list_rect = ui.max_rect();
         // Messages you missed: the first gets the red NEW line (as does a
@@ -2090,6 +2097,7 @@ impl RustCord {
             Forward,
             Edit,
             More,
+            Plugin(rencord::commands::CommandToken),
         }
         let t = &self.theme;
         let live = !m.meta.deleted && !m.meta.pending && !m.meta.failed;
@@ -2106,9 +2114,18 @@ impl RustCord {
                 tools.push(Tool::Edit);
             }
         }
+        const CELL: f32 = 32.0;
+        if live {
+            let surface=rencord::surfaces::Surface::MessageHover{channel:m.channel_id,message:m.id};
+            let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+            let remaining=(((rect.width()-36.0)/CELL).floor().max(0.0)as usize).saturating_sub(tools.len()+1).min(2);
+            for token in self.rencord.surface_items(surface,&view).into_iter().filter_map(|item|match item {
+                rencord::surfaces::RenderedItem::Button{token,..}=>Some(token),_=>None
+            }).take(remaining){tools.push(Tool::Plugin(token));}
+        }
         tools.push(Tool::More);
 
-        const CELL: f32 = 32.0;
+
         let width = CELL * tools.len() as f32 + 4.0;
         let top = (rect.top() - 16.0).max(ui.clip_rect().top() + 2.0);
         let bar = Rect::from_min_size(pos2(rect.right() - 16.0 - width, top), vec2(width, CELL + 4.0));
@@ -2150,6 +2167,10 @@ impl RustCord {
                 Tool::Edit => {
                     glyph(icon::EDIT);
                     ("Edit", UiAction::StartEdit { channel: m.channel_id, msg: m.id })
+                }
+                Tool::Plugin(token)=>{
+                    glyph(icon::MORE);
+                    (token.label(),UiAction::PluginSurfaceAction{target:rencord::commands::MenuTarget::Message{channel:m.channel_id,message:m.id},token:*token})
                 }
                 Tool::More => {
                     glyph(icon::MORE);
@@ -2832,7 +2853,13 @@ impl RustCord {
                     // Discord's header line is 22 px: the text follows 2 px sooner.
                     ui.add_space(-2.0);
                 }
+                if !grouped&&!system {
+                    let surface=rencord::surfaces::Surface::MessageHeader{channel:m.channel_id,message:m.id};
+                    if let Some(token)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginSurfaceAction{target:surface.target(),token});}
+                }
                 thread_card = self.message_body(ui, m, color, forced, editing, actions);
+                let surface=rencord::surfaces::Surface::MessageAccessory{channel:m.channel_id,message:m.id};
+                if let Some(token)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginSurfaceAction{target:surface.target(),token});}
             });
         });
         // Discord's spine down into the thread's card: from where the

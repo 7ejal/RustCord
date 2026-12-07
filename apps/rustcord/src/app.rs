@@ -3540,46 +3540,65 @@ impl RustCord {
         }
     }
 
-    /// Render bounded data-only contributions in an actual native extension slot.
-    pub fn render_plugin_surface(&mut self, ui: &mut egui::Ui, surface: rencord::surfaces::Surface) {
+    /// Render bounded data-only contributions. Read-only rendering can queue
+    /// an action for the normal native dispatcher; no host mutation in layout.
+    pub fn plugin_surface_ui(&self,ui:&mut egui::Ui,surface:rencord::surfaces::Surface)
+        ->Option<rencord::commands::CommandToken>{
         use rencord::surfaces::RenderedItem;
         use rencord::services::Tone;
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
+            .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
-                channel,
-                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                channel,text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
                 reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
                 upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
             }));
-        let items = self.rencord.surface_items(surface, &view);
-        if items.is_empty() { return; }
-        let mut picked = None;
-        ui.horizontal_wrapped(|ui| {
+        let items=self.rencord.surface_items(surface,&view);
+        if items.is_empty(){return None;}
+        let mut picked=None;
+        if matches!(surface,rencord::surfaces::Surface::RailTop|rencord::surfaces::Surface::RailBottom) {
+            for item in items.into_iter().filter(|i|matches!(i,RenderedItem::Button{..})).take(3) {
+                if let RenderedItem::Button{plugin,id,token}=item{
+                    ui.push_id((plugin,id),|ui|{
+                        ui.vertical_centered(|ui|{
+                            if ui.add_sized([36.0,32.0],egui::Button::new("⋯")).on_hover_text(format!("{plugin}: {}",token.label())).clicked(){picked=Some(token);}
+                        });
+                    });
+                }
+            }
+            return picked;
+        }
+        ui.horizontal_wrapped(|ui|{
             for item in items {
                 match item {
-                    RenderedItem::Label { plugin,id,text,tone } => {
-                        let color = match tone {
-                            Tone::Muted => self.theme.text_muted,
-                            Tone::Normal => self.theme.text_normal,
-                            Tone::Caution => egui::Color32::from_rgb(224,172,53),
-                            Tone::Warning => egui::Color32::from_rgb(240,128,48),
-                            Tone::Danger => self.theme.danger,
+                    RenderedItem::Label{plugin,id,text,tone}=>{
+                        let color=match tone {
+                            Tone::Muted=>self.theme.text_muted,Tone::Normal=>self.theme.text_normal,
+                            Tone::Caution=>egui::Color32::from_rgb(224,172,53),
+                            Tone::Warning=>egui::Color32::from_rgb(240,128,48),Tone::Danger=>self.theme.danger,
                         };
-                        ui.push_id((plugin,id), |ui| { ui.label(egui::RichText::new(text).size(12.0).color(color)); });
+                        ui.push_id((plugin,id),|ui|{ui.label(egui::RichText::new(text).size(12.0).color(color));});
                     }
-                    RenderedItem::Button { plugin,id,token } => {
-                        if ui.push_id((plugin,id), |ui| ui.small_button(token.label()).clicked()).inner {
-                            picked = Some(token);
-                        }
+                    RenderedItem::Button{plugin,id,token}=>{
+                        if ui.push_id((plugin,id),|ui|ui.small_button(token.label()).clicked()).inner{picked=Some(token);}
+                    }
+                    RenderedItem::Badge{plugin,id,text,tooltip}=>{
+                        ui.push_id((plugin,id),|ui|{
+                            ui.label(egui::RichText::new(format!("Local: {text}")).size(11.0).color(self.theme.text_muted))
+                                .on_hover_text(format!("{plugin}: {tooltip}"));
+                        });
                     }
                 }
             }
         });
-        if let Some(token) = picked { self.run_plugin_menu_command(surface.target(), token); }
+        picked
+    }
+
+    pub fn render_plugin_surface(&mut self,ui:&mut egui::Ui,surface:rencord::surfaces::Surface){
+        if let Some(token)=self.plugin_surface_ui(ui,surface){self.run_plugin_menu_command(surface.target(),token);}
     }
 
     pub fn run_plugin_menu_command(&mut self, target: rencord::commands::MenuTarget, token: rencord::commands::CommandToken) {

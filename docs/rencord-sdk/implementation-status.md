@@ -266,3 +266,10 @@ hooks and message click events; preserve routing, upload bytes and reply
 identity at host send boundary. Local verification: 117 Rencord, 57 Discord,
 8 actual Store adapter tests (182 total). Native UI source parsed only;
 full native application verification pending. No new catalog plugins or CI.
+
+## Phase D initial native surface integration
+Added six actual source-wired UI surfaces for message hover/header/accessory,
+profile badges and server rail top/bottom; bounded local-only badge rendering
+and cache invalidation. Local verification: 118 Rencord, 57 Discord, 8 actual
+Store adapter tests (183 total). Desktop source syntax parsed, native compile
+and UI interaction still outstanding. No additional plugin ports or CI dispatch.

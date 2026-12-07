@@ -133,3 +133,15 @@ individual catalog verification are tracked in the
   typed, authorized observational event.
 - Keyboard shortcut dispatch, grouped menus, local presentation overlays,
   remaining native target callsites and end-to-end UI verification remain open.
+
+### Native surface expansion
+
+- Additional shared surfaces: MessageHover, MessageHeader, MessageAccessory,
+  ProfileBadges, RailTop and RailBottom. Message hover buttons use a maximum
+  of two available cells, rail controls use up to three compact buttons,
+  and profile badges are visibly identified as local. Header and accessory
+  rows use the existing measured native layout and scoped action dispatcher.
+- surface_layout_revision changes on activation, settings and account
+  changes and invalidates cached row measurements; store-driven dynamic
+  content is remeasured when visible. Full virtualization/layout regression
+  and additional per-row decoration/toolbar variants remain unverified.

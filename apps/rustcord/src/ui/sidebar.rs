@@ -634,6 +634,7 @@ impl RustCord {
             .max_height(list_h)
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
+                self.render_plugin_surface(ui,rencord::surfaces::Surface::RailTop);
                 // Discord's rail starts flush under the title bar. Home's count is
                 // incoming friend requests + message requests (DM pings get
                 // their own icons below it).
@@ -851,6 +852,7 @@ impl RustCord {
                 if rail_tip(rail_button(ui, &t, super::add_server::RAIL_DISCOVER, "rail-discover"), &t, "Discover").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab("https://discord.com/discovery/servers"));
                 }
+                self.render_plugin_surface(ui,rencord::surfaces::Surface::RailBottom);
                 // Discord's bottom padding: the last icon ends 8 px above the panel.
                 ui.add_space(24.0);
             });

@@ -101,20 +101,32 @@
       "reference": "MessagePopover \u2014 MessagePopover.tsx",
       "baseline": "Missing: hover toolbar contract",
       "target": "Native per-message hover action buttons, authorized target tokens and fixed layout bounds",
-      "status": "missing",
+      "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
+          "note": "UI wiring parsed only; no full desktop build."
+        }
+      ],
+      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
     },
     {
       "id": "SDK-08",
       "reference": "MessageAccessories \u2014 MessageAccessories.tsx",
       "baseline": "Missing: generic message body/footer slot",
       "target": "Native bounded message accessories, links/buttons, layout measurement and virtualization",
-      "status": "missing",
+      "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
+          "note": "UI wiring parsed only; no full desktop build."
+        }
+      ],
+      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
     },
     {
       "id": "SDK-09",
@@ -123,8 +135,14 @@
       "target": "Generic inline header decorations, badges and tooltips, same measurement/render ordering",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
+          "note": "UI wiring parsed only; no full desktop build."
+        }
+      ],
+      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
     },
     {
       "id": "SDK-10",
@@ -141,10 +159,16 @@
       "reference": "Badges \u2014 Badges.ts",
       "baseline": "Missing: generic plugin profile badge API",
       "target": "Ordered, local-only badges with host-approved icons, tooltip and optional action; distinguish custom badges from official Discord status",
-      "status": "missing",
+      "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
+          "note": "UI wiring parsed only; no full desktop build."
+        }
+      ],
+      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
     },
     {
       "id": "SDK-12",
@@ -153,8 +177,14 @@
       "target": "General native rail top/bottom/footer contributions with stable ordering, accessible action tokens",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
+          "note": "UI wiring parsed only; no full desktop build."
+        }
+      ],
+      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
     },
     {
       "id": "SDK-13",
@@ -284,8 +314,14 @@
       "target": "Shared native widget vocabulary, dialogs, menu sections, accessibility, deterministic host rendering",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
+          "note": "UI wiring parsed only; no full desktop build."
+        }
+      ],
+      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
     },
     {
       "id": "SDK-24",

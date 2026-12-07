@@ -1121,6 +1121,20 @@ impl Rencord {
         Some(ticket.change)
     }
 
+    /// Layout cache revision changes on activation, settings, account and
+    /// scoped state invalidations. No per-message retained plugin state.
+    pub fn surface_layout_revision(&self)->u64{
+        use std::hash::{Hash,Hasher};
+        let mut hash=std::collections::hash_map::DefaultHasher::new();
+        self.account_generation.hash(&mut hash);
+        for e in &self.entries{
+            if e.active()&&e.hook_mask.contains(HookMask::SURFACE){
+                e.meta.id.hash(&mut hash);e.generation.hash(&mut hash);e.settings_revision.hash(&mut hash);
+            }
+        }
+        hash.finish()
+    }
+
     pub fn surface_items(&self, surface: Surface, store: &dyn StoreView) -> Vec<RenderedItem> {
         let target = surface.target();
         if self.me.is_none() || store.current_user().map(|u| u.id) != self.me ||
@@ -1136,6 +1150,7 @@ impl Rencord {
                 if !item.valid() || !seen.insert(item.id()) { continue; }
                 match item {
                     SurfaceItem::Label { id, text, tone } => output.push(RenderedItem::Label { plugin:entry.meta.id,id,text,tone }),
+                    SurfaceItem::Badge{id,text,tooltip}=>output.push(RenderedItem::Badge{plugin:entry.meta.id,id,text,tooltip}),
                     SurfaceItem::Button { id, command } => {
                         let commands = entry.read(self.me, Vec::new(), |p,cx| p.menu_commands(cx,target));
                         if let Some(command) = commands.into_iter().take(16).find(|c| c.id == command && c.valid() && self.granted(index,c.capability)) {
@@ -2371,6 +2386,23 @@ mod native_surface_tests {
                 SurfaceItem::Button { id:"bad",command:"unknown" },
             ]
         }
+    }
+    #[test]
+    fn badge_and_layout_revision_are_bounded_and_lifecycle_scoped(){
+        let valid=SurfaceItem::Badge{id:"badge",text:"Local".into(),tooltip:"Fixture".into()};
+        assert!(valid.valid());
+        assert!(!SurfaceItem::Badge{id:"badge",text:"x".repeat(65),tooltip:"Fixture".into()}.valid());
+        assert!(!SurfaceItem::Badge{id:"badge",text:"ok".into(),tooltip:"bad\n".into()}.valid());
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe)]);
+        r.set_me(Some(Id(1)));
+        let initial=r.surface_layout_revision();
+        r.set_enabled(0,true).unwrap();
+        assert_ne!(initial,r.surface_layout_revision());
+        let active=r.surface_layout_revision();
+        r.set_enabled(0,false).unwrap();
+        assert_ne!(active,r.surface_layout_revision());
+        assert_eq!(initial,r.surface_layout_revision());
+        assert!(r.surface_items(Surface::MessageHover{channel:Id(2),message:Id(4)},&View(true)).is_empty());
     }
     #[test]
     fn surfaces_are_bounded_authorized_and_use_scoped_commands() {

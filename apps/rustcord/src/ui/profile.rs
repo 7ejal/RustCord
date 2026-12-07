@@ -2144,6 +2144,10 @@ impl RustCord {
                 let inset = self.popout_inset(user.id, guild);
                 let frame = Frame::none().rounding(8.0).show(ui, |ui| {
                     out = self.profile_card(ui, POPOUT_W + 2.0 * inset, &user, guild, bg, Some(&mut draft), CardKind::Popout, inset, &mut actions);
+                    let surface=rencord::surfaces::Surface::ProfileBadges{user:user.id,guild};
+                    if let Some(token)=self.plugin_surface_ui(ui,surface){
+                        actions.push(UiAction::PluginSurfaceAction{target:surface.target(),token});
+                    }
                 });
                 let rect = frame.response.rect;
                 ui.painter().set(bg_slot, with_popout_shadow(self.popout_shapes(rect, user.id, guild), rect));

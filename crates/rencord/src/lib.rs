@@ -512,10 +512,9 @@ impl Rencord {
                 self.cancel_stale_tasks();
                 continue;
             }
-            for (key, value) in writes.into_inner() {
-                if self.storage_set(i, &key, value).is_err() {
-                    self.entries[i].last_service_error = Some("Account storage write rejected");
-                }
+            let writes = writes.into_inner();
+            if !writes.is_empty() && self.storage_write_batch(i, writes).is_err() {
+                self.entries[i].last_service_error = Some("Account storage write rejected");
             }
             for request in timers.into_inner() {
                 let scope = Scope { plugin: i, account: generation, activation: self.entries[i].generation };
@@ -761,26 +760,65 @@ impl Rencord {
     }
 
     pub fn storage_set(&mut self, index: usize, key: &str, value: Option<serde_json::Value>) -> Result<(), String> {
+        self.storage_write_batch(index, vec![(key.to_owned(), value)])
+    }
+
+    fn storage_write_batch(&mut self, index: usize, writes: events::StorageWrites) -> Result<(), String> {
         let account = self.me.ok_or("Account storage requires a signed-in account")?.to_string();
         let entry = self.entries.get(index).ok_or("Unknown plugin")?;
         if !entry.enabled || !self.granted(index, Capability::AccountStorage) { return Err("Account storage is not granted".into()); }
-        if key.is_empty() || key.len() > 64 || !key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-') {
-            return Err("Invalid storage key".into());
-        }
-        let id = entry.meta.id.to_string();
-        let previous = self.account_data.get(&id).cloned();
-        let mut candidate = previous.clone().unwrap_or_default();
+        let id = entry.meta.id;
+        let mut candidate = self.account_data.get(id).cloned().unwrap_or_default();
         let data = candidate.entry(account.clone()).or_default();
-        if let Some(value) = value { data.insert(key.to_owned(), value); } else { data.remove(key); }
+        for (key, value) in writes {
+            if !events::valid_storage_key(&key) { return Err("Invalid storage key".into()); }
+            if let Some(value) = value {
+                data.insert(key, value);
+            } else {
+                data.remove(&key);
+            }
+        }
         if data.len() > 128 || serde_json::to_vec(data).map_err(|e| e.to_string())?.len() > 64 * 1024 {
             return Err("Plugin account storage quota exceeded".into());
         }
         if data.is_empty() { candidate.remove(&account); }
         if candidate.len() > 16 { return Err("Plugin account quota exceeded".into()); }
-        self.account_data.insert(id.clone(), candidate);
-        if let Err(err) = self.try_save() {
-            match previous { Some(data) => { self.account_data.insert(id, data); }, None => { self.account_data.remove(&id); } }
-            return Err(err.to_string());
+        self.persist_account_data(id, candidate)
+    }
+
+    pub fn has_current_account_data(&self, index: usize) -> bool {
+        let Some(me) = self.me else { return false };
+        self.entries.get(index).and_then(|entry| self.account_data.get(entry.meta.id))
+            .is_some_and(|accounts| accounts.contains_key(&me.to_string()))
+    }
+
+    /// User-initiated cleanup also works after disable or revocation.
+    pub fn clear_current_account_data(&mut self, index: usize) -> Result<(), String> {
+        let account = self.me.ok_or("Account storage requires a signed-in account")?;
+        let id = self.entries.get(index).ok_or("Unknown plugin")?.meta.id;
+        let Some(mut accounts) = self.account_data.get(id).cloned() else { return Ok(()) };
+        if accounts.remove(&account.to_string()).is_none() { return Ok(()); }
+        self.persist_account_data(id, accounts)?;
+        self.entries[index].generation = self.entries[index].generation.wrapping_add(1);
+        self.cancel_stale_tasks();
+        Ok(())
+    }
+
+    fn persist_account_data(
+        &mut self,
+        id: &str,
+        data: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+    ) -> Result<(), String> {
+        let previous = self.account_data.remove(id);
+        if !data.is_empty() {
+            self.account_data.insert(id.to_owned(), data);
+        }
+        if let Err(error) = self.try_save() {
+            self.account_data.remove(id);
+            if let Some(previous) = previous {
+                self.account_data.insert(id.to_owned(), previous);
+            }
+            return Err(error.to_string());
         }
         Ok(())
     }
@@ -1307,6 +1345,23 @@ mod service_tests {
         assert!(matches!(r.run_message_action(index, "translate", &mut msg), ActionOutcome::Denied(_)));
     }
 
+    #[test]
+    fn oversized_storage_batch_keeps_previous_values() {
+        let mut r = Rencord::load_with(None, vec![Box::new(StorageProbe)]);
+        r.set_enabled(0, true).unwrap();
+        r.set_me(Some(Id(1)));
+        r.set_grant(0, Capability::AccountStorage, true).unwrap();
+        r.storage_set(0, "existing", Some(serde_json::json!(7))).unwrap();
+
+        let batch = vec![
+            ("existing".into(), Some(serde_json::json!(8))),
+            ("large".into(), Some(serde_json::json!("x".repeat(64 * 1024)))),
+        ];
+        assert!(r.storage_write_batch(0, batch).is_err());
+        assert_eq!(r.storage_get(0, "existing"), Some(&serde_json::json!(7)));
+        assert_eq!(r.storage_get(0, "large"), None);
+    }
+
     struct StorageProbe;
     impl Plugin for StorageProbe {
         fn meta(&self) -> PluginMeta {
@@ -1339,8 +1394,21 @@ mod service_tests {
         assert_eq!(r.storage_get(0,"key"),Some(&serde_json::json!(7)));
         r.set_grant(0,Capability::AccountStorage,false).unwrap();
         assert!(r.storage_get(0,"key").is_none());
+        assert!(r.has_current_account_data(0));
+        let generation = r.entries[0].generation;
+        r.config_read_error = Some("test persistence failure".into());
+        assert!(r.clear_current_account_data(0).is_err());
+        assert_eq!(r.entries[0].generation, generation);
+        assert!(r.has_current_account_data(0));
+        r.config_read_error = None;
+        r.clear_current_account_data(0).unwrap();
+        assert_ne!(r.entries[0].generation, generation);
+        assert!(!r.has_current_account_data(0));
         r.set_grant(0,Capability::AccountStorage,true).unwrap();
-        r.storage_set(0,"key",None).unwrap();
+        let path = r.path.clone();
+        drop(r);
+        let mut r = Rencord::load_with(path, vec![Box::new(StorageProbe)]);
+        r.set_me(Some(Id(1)));
         assert!(r.storage_get(0,"key").is_none());
         r.set_me(Some(Id(2)));
         assert_eq!(r.storage_get(0,"key"),Some(&serde_json::json!(8)));

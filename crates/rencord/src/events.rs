@@ -8,6 +8,12 @@ use std::{cell::RefCell, collections::BTreeMap};
 
 pub(crate) type StorageWrites = Vec<(String, Option<serde_json::Value>)>;
 
+pub(crate) fn valid_storage_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 64
+        && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     AccountChanged {
@@ -268,12 +274,7 @@ impl EventContext<'_> {
         if !self.storage_allowed {
             return Err("Account storage not granted");
         }
-        if key.is_empty()
-            || key.len() > 64
-            || !key
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-        {
+        if !valid_storage_key(key) {
             return Err("Invalid storage key");
         }
         if value

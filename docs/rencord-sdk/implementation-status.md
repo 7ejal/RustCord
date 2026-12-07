@@ -128,3 +128,13 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   zero fully verified entries.
 - Main-server locked library tests passed, 90 Rencord and 57 Discord.
   The native app and manual CI workflow remain pending.
+
+## Account storage manager slice
+
+- Each event hook's queued account writes commit as one batch. A validation,
+  quota or persistence error preserves the prior values.
+- The manager can clear one plugin's data for the signed-in account after
+  confirmation, including after disable or grant revocation. A successful
+  clear invalidates that plugin's pending jobs and timers.
+- Main-server locked library tests passed, 91 Rencord and 57 Discord.
+  Native manager interaction and the manual CI workflow remain pending.

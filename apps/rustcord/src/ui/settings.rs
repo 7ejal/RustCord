@@ -3006,6 +3006,7 @@ impl RustCord {
         let mut toggles = Vec::new();
         let mut grants = Vec::new();
         let mut restarts = Vec::new();
+        let mut clear_data = Vec::new();
         let mut changes = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {
             if !query.is_empty() && !e.meta.name.to_lowercase().contains(&query)
@@ -3051,6 +3052,22 @@ impl RustCord {
                         }
                     }
                 }
+                if self.rencord.has_current_account_data(i) {
+                    let confirm_id = ui.id().with(("rencord_clear_data", i, self.rencord.account_generation()));
+                    let confirm = ui.data(|d| d.get_temp::<bool>(confirm_id)).unwrap_or(false);
+                    ui.horizontal(|ui| {
+                        let label = if confirm { "Confirm clearing account data" } else { "Clear this account's plugin data" };
+                        if ui.button(label).clicked() {
+                            if confirm {
+                                clear_data.push(i);
+                            }
+                            ui.data_mut(|d| d.insert_temp(confirm_id, !confirm));
+                        }
+                        if confirm && ui.button("Cancel").clicked() {
+                            ui.data_mut(|d| d.remove::<bool>(confirm_id));
+                        }
+                    });
+                }
                 if !e.settings.defs().is_empty() {
                     CollapsingHeader::new(RichText::new("Settings").color(t.header_secondary)).id_salt(("plugin_settings", i)).show(ui, |ui| {
                         for def in e.settings.defs() {
@@ -3062,6 +3079,12 @@ impl RustCord {
                 }
             });
             ui.add_space(8.0);
+        }
+        for i in clear_data {
+            match self.rencord.clear_current_account_data(i) {
+                Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
+                Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
+            }
         }
         for (i, capability, granted) in grants {
             match self.rencord.set_grant(i, capability, granted) {

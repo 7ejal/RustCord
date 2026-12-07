@@ -14,36 +14,114 @@ pub struct ClearUrls;
 /// matches any TLD.
 const DEFAULT_RULES: &[&str] = &[
     // Generic campaign / click trackers
-    "utm_*", "fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "yclid",
-    "mc_cid", "mc_eid", "_openstat", "igshid", "igsh", "mkt_tok", "trk", "trkCampaign",
-    "sc_campaign", "_hsenc", "_hsmi", "__hssc", "__hstc", "__hsfp", "hsCtaTracking",
-    "oly_anon_id", "oly_enc_id", "vero_id", "vero_conv", "wickedid", "rb_clickid", "s_cid",
-    "_ga", "_gl", "ga_*", "ttclid", "twclid", "li_fat_id", "srsltid", "_branch_match_id",
+    "utm_*",
+    "fbclid",
+    "gclid",
+    "gclsrc",
+    "dclid",
+    "gbraid",
+    "wbraid",
+    "msclkid",
+    "yclid",
+    "mc_cid",
+    "mc_eid",
+    "_openstat",
+    "igshid",
+    "igsh",
+    "mkt_tok",
+    "trk",
+    "trkCampaign",
+    "sc_campaign",
+    "_hsenc",
+    "_hsmi",
+    "__hssc",
+    "__hstc",
+    "__hsfp",
+    "hsCtaTracking",
+    "oly_anon_id",
+    "oly_enc_id",
+    "vero_id",
+    "vero_conv",
+    "wickedid",
+    "rb_clickid",
+    "s_cid",
+    "_ga",
+    "_gl",
+    "ga_*",
+    "ttclid",
+    "twclid",
+    "li_fat_id",
+    "srsltid",
+    "_branch_match_id",
     "_branch_referrer",
     // YouTube / Spotify share ids
-    "si@youtube.com", "si@youtu.be", "si@open.spotify.com", "feature@youtube.com",
-    "pp@youtube.com", "context@open.spotify.com",
+    "si@youtube.com",
+    "si@youtu.be",
+    "si@open.spotify.com",
+    "feature@youtube.com",
+    "pp@youtube.com",
+    "context@open.spotify.com",
     // Twitter / X
-    "s@twitter.com", "t@twitter.com", "s@x.com", "t@x.com", "ref_src@twitter.com",
-    "ref_url@twitter.com", "ref_src@x.com", "ref_url@x.com",
+    "s@twitter.com",
+    "t@twitter.com",
+    "s@x.com",
+    "t@x.com",
+    "ref_src@twitter.com",
+    "ref_url@twitter.com",
+    "ref_src@x.com",
+    "ref_url@x.com",
     // Reddit
-    "share_id@reddit.com", "rdt@reddit.com", "ref_source@reddit.com",
+    "share_id@reddit.com",
+    "rdt@reddit.com",
+    "ref_source@reddit.com",
     // Amazon
-    "pd_rd_*@amazon.*", "pf_rd_*@amazon.*", "ref@amazon.*", "ref_@amazon.*", "_encoding@amazon.*",
-    "psc@amazon.*", "content-id@amazon.*", "crid@amazon.*", "sprefix@amazon.*", "dib@amazon.*",
-    "dib_tag@amazon.*", "qid@amazon.*", "sr@amazon.*", "th@amazon.*", "linkCode@amazon.*",
+    "pd_rd_*@amazon.*",
+    "pf_rd_*@amazon.*",
+    "ref@amazon.*",
+    "ref_@amazon.*",
+    "_encoding@amazon.*",
+    "psc@amazon.*",
+    "content-id@amazon.*",
+    "crid@amazon.*",
+    "sprefix@amazon.*",
+    "dib@amazon.*",
+    "dib_tag@amazon.*",
+    "qid@amazon.*",
+    "sr@amazon.*",
+    "th@amazon.*",
+    "linkCode@amazon.*",
     // AliExpress
-    "spm@aliexpress.com", "scm@aliexpress.com", "algo_*@aliexpress.com", "aff_*@aliexpress.com",
+    "spm@aliexpress.com",
+    "scm@aliexpress.com",
+    "algo_*@aliexpress.com",
+    "aff_*@aliexpress.com",
     // Google search result links
-    "ved@google.*", "ei@google.*", "sca_esv@google.*", "sxsrf@google.*", "gs_lcrp@google.*",
-    "sourceid@google.*", "aqs@google.*", "uact@google.*", "oq@google.*",
+    "ved@google.*",
+    "ei@google.*",
+    "sca_esv@google.*",
+    "sxsrf@google.*",
+    "gs_lcrp@google.*",
+    "sourceid@google.*",
+    "aqs@google.*",
+    "uact@google.*",
+    "oq@google.*",
     // TikTok / Facebook / Instagram / LinkedIn
-    "_r@tiktok.com", "_t@tiktok.com", "is_from_webapp@tiktok.com", "sender_device@tiktok.com",
-    "tt_medium@tiktok.com", "tt_content@tiktok.com", "mibextid@facebook.com", "rdid@facebook.com",
-    "sfnsn@facebook.com", "trackingId@linkedin.com", "refId@linkedin.com", "lipi@linkedin.com",
+    "_r@tiktok.com",
+    "_t@tiktok.com",
+    "is_from_webapp@tiktok.com",
+    "sender_device@tiktok.com",
+    "tt_medium@tiktok.com",
+    "tt_content@tiktok.com",
+    "mibextid@facebook.com",
+    "rdid@facebook.com",
+    "sfnsn@facebook.com",
+    "trackingId@linkedin.com",
+    "refId@linkedin.com",
+    "lipi@linkedin.com",
     "rcm@linkedin.com",
     // News sites
-    "smid@nytimes.com", "smtyp@nytimes.com",
+    "smid@nytimes.com",
+    "smtyp@nytimes.com",
 ];
 
 struct Rule {
@@ -66,12 +144,24 @@ impl Rule {
             Some(p) => (p, true),
             None => (param, false),
         };
-        Some(Rule { param: param.to_string(), prefix, domain })
+        Some(Rule {
+            param: param.to_string(),
+            prefix,
+            domain,
+        })
     }
 
     fn matches(&self, host: &str, key: &str) -> bool {
-        let key_ok = if self.prefix { key.starts_with(&self.param) } else { key == self.param };
-        key_ok && self.domain.as_deref().map_or(true, |d| domain_matches(host, d))
+        let key_ok = if self.prefix {
+            key.starts_with(&self.param)
+        } else {
+            key == self.param
+        };
+        key_ok
+            && self
+                .domain
+                .as_deref()
+                .map_or(true, |d| domain_matches(host, d))
     }
 }
 
@@ -112,7 +202,10 @@ fn clean_url(raw: &str, rules: &[Rule]) -> Option<String> {
     let query = url.query().unwrap_or("").to_string();
     let tracked = |segment: &str| {
         let name = segment.split('=').next().unwrap_or(segment);
-        let name = url::form_urlencoded::parse(name.as_bytes()).next().map(|(k, _)| k.into_owned()).unwrap_or_default();
+        let name = url::form_urlencoded::parse(name.as_bytes())
+            .next()
+            .map(|(k, _)| k.into_owned())
+            .unwrap_or_default();
         rules.iter().any(|r| r.matches(&host, &name))
     };
     let segments: Vec<&str> = query.split('&').collect();
@@ -170,7 +263,9 @@ fn clean_text(text: &str, rules: &[Rule]) -> String {
 }
 
 impl Plugin for ClearUrls {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND.union(crate::hooks::HookMask::EDIT) }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::SEND.union(crate::hooks::HookMask::EDIT)
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
@@ -214,7 +309,11 @@ mod tests {
     use super::*;
 
     fn defaults() -> Vec<Rule> {
-        DEFAULT_RULES.iter().copied().filter_map(Rule::parse).collect()
+        DEFAULT_RULES
+            .iter()
+            .copied()
+            .filter_map(Rule::parse)
+            .collect()
     }
 
     #[test]
@@ -240,19 +339,28 @@ mod tests {
 
     #[test]
     fn amazon_path_ref() {
-        let out = clean_text("https://www.amazon.co.uk/dp/B000/ref=sr_1_1?qid=1&keywords=x", &defaults());
+        let out = clean_text(
+            "https://www.amazon.co.uk/dp/B000/ref=sr_1_1?qid=1&keywords=x",
+            &defaults(),
+        );
         assert_eq!(out, "https://www.amazon.co.uk/dp/B000?keywords=x");
     }
 
     #[test]
     fn markdown_around_a_link_survives() {
-        let out = clean_text("||https://youtu.be/x?si=abc|| and **https://example.com/?utm_source=a**", &defaults());
+        let out = clean_text(
+            "||https://youtu.be/x?si=abc|| and **https://example.com/?utm_source=a**",
+            &defaults(),
+        );
         assert_eq!(out, "||https://youtu.be/x|| and **https://example.com/**");
     }
 
     #[test]
     fn kept_parameters_are_not_rewritten() {
-        let out = clean_text("https://example.com/p?sig=a%20b%2F&flag&utm_source=x&q=c+d", &defaults());
+        let out = clean_text(
+            "https://example.com/p?sig=a%20b%2F&flag&utm_source=x&q=c+d",
+            &defaults(),
+        );
         assert_eq!(out, "https://example.com/p?sig=a%20b%2F&flag&q=c+d");
     }
 

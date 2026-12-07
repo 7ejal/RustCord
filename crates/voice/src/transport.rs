@@ -172,17 +172,20 @@ pub(crate) fn endpoint(raw: &str) -> Result<String, &'static str> {
         return Err("Invalid Discord voice endpoint");
     }
     if let Some((_, path)) = raw.split_once('/') {
-        let plain = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~' | b'/');
+        let plain =
+            |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~' | b'/');
         if path.is_empty()
             || path.len() > 128
             || !path.bytes().all(plain)
-            || path.split('/').any(|seg| seg.is_empty() || seg == "." || seg == "..")
+            || path
+                .split('/')
+                .any(|seg| seg.is_empty() || seg == "." || seg == "..")
         {
             return Err("Invalid Discord voice endpoint");
         }
     }
-    let mut url = url::Url::parse(&format!("wss://{raw}"))
-        .map_err(|_| "Invalid Discord voice endpoint")?;
+    let mut url =
+        url::Url::parse(&format!("wss://{raw}")).map_err(|_| "Invalid Discord voice endpoint")?;
     let host = url.host_str().ok_or("Missing Discord voice host")?;
     if !host.ends_with(".discord.media") || url.username() != "" || url.password().is_some() {
         return Err("Voice endpoint is outside Discord media");
@@ -256,7 +259,12 @@ fn call_codecs() -> Value {
 /// RustCord: other people's cameras. The video SSRCs an announcement (opcode 12) gives
 /// its user: `None` when it says nothing about video, an empty list when the camera is off.
 fn camera_sources(data: &Value) -> Option<Vec<(u32, Option<u32>)>> {
-    let ssrc = |value: &Value| value.as_u64().and_then(|v| u32::try_from(v).ok()).filter(|v| *v != 0);
+    let ssrc = |value: &Value| {
+        value
+            .as_u64()
+            .and_then(|v| u32::try_from(v).ok())
+            .filter(|v| *v != 0)
+    };
     let streams = data.get("streams").and_then(Value::as_array);
     let primary = data.get("video_ssrc");
     if streams.is_none() && primary.is_none() {
@@ -273,7 +281,9 @@ fn camera_sources(data: &Value) -> Option<Vec<(u32, Option<u32>)>> {
                 sources.push((value, ssrc(&stream["rtx_ssrc"])));
             }
         }
-        if streams.is_none() && let Some(value) = primary.and_then(ssrc) {
+        if streams.is_none()
+            && let Some(value) = primary.and_then(ssrc)
+        {
             sources.push((value, ssrc(&data["rtx_ssrc"])));
         }
     }
@@ -285,13 +295,24 @@ fn camera_sources(data: &Value) -> Option<Vec<(u32, Option<u32>)>> {
 fn decode_cameras(
     receivers: &mut crate::video_receive::Receivers,
     dave: &mut Dave,
-    decoders: &std::collections::HashMap<u64, (crate::video_receive::DecoderQueue, crate::video_receive::Lost)>,
+    decoders: &std::collections::HashMap<
+        u64,
+        (
+            crate::video_receive::DecoderQueue,
+            crate::video_receive::Lost,
+        ),
+    >,
     mut first: Option<crate::video_receive::Received>,
 ) {
     while let Some(received) = first.take().or_else(|| receivers.pop_timed()) {
         let user = received.user;
-        let Some(frame) = crate::stream::decrypt_video(receivers, dave, user, &received.data) else { continue };
-        let queued = decoders.get(&user).is_some_and(|(queue, _)| matches!(crate::video_receive::offer(queue, frame), Ok(true)));
+        let Some(frame) = crate::stream::decrypt_video(receivers, dave, user, &received.data)
+        else {
+            continue;
+        };
+        let queued = decoders.get(&user).is_some_and(|(queue, _)| {
+            matches!(crate::video_receive::offer(queue, frame), Ok(true))
+        });
         if !queued {
             receivers.require_keyframe(user);
         }
@@ -303,19 +324,38 @@ fn receive_camera(
     rtp: crate::crypto::Rtp,
     receivers: &mut crate::video_receive::Receivers,
     dave: &mut Dave,
-    decoders: &std::collections::HashMap<u64, (crate::video_receive::DecoderQueue, crate::video_receive::Lost)>,
+    decoders: &std::collections::HashMap<
+        u64,
+        (
+            crate::video_receive::DecoderQueue,
+            crate::video_receive::Lost,
+        ),
+    >,
     reports: &mut crate::video_feedback::ReceiveReports,
 ) {
     // Authenticated network probes never reach media decoding.
     if !dave.ready || rtp.payload_type == crate::crypto::PROBE_PAYLOAD_TYPE {
         return;
     }
-    let Some(rtp) = crate::stream::stream_video_packet(receivers, rtp) else { return };
+    let Some(rtp) = crate::stream::stream_video_packet(receivers, rtp) else {
+        return;
+    };
     if !receivers.has_source(rtp.ssrc) {
         return;
     }
-    reports.receive(rtp.ssrc, rtp.sequence, rtp.timestamp, std::time::Instant::now());
-    let first = receivers.push_timed(rtp.ssrc, rtp.sequence, rtp.timestamp, rtp.marker, &rtp.payload);
+    reports.receive(
+        rtp.ssrc,
+        rtp.sequence,
+        rtp.timestamp,
+        std::time::Instant::now(),
+    );
+    let first = receivers.push_timed(
+        rtp.ssrc,
+        rtp.sequence,
+        rtp.timestamp,
+        rtp.marker,
+        &rtp.payload,
+    );
     decode_cameras(receivers, dave, decoders, first);
 }
 
@@ -339,12 +379,18 @@ fn camera_feedback(
 ) {
     let now = Instant::now();
     rate.observe(feedback.loss, feedback.bitrate);
-    let missing = if rtx_ssrc != 0 { history.request(&feedback.nacks, now) } else { !feedback.nacks.is_empty() };
+    let missing = if rtx_ssrc != 0 {
+        history.request(&feedback.nacks, now)
+    } else {
+        !feedback.nacks.is_empty()
+    };
     if feedback.keyframe || missing {
         video.stats.keyframe_request();
     }
     if (feedback.keyframe || missing) && now >= *next_keyframe {
-        video.keyframe.store(true, std::sync::atomic::Ordering::Release);
+        video
+            .keyframe
+            .store(true, std::sync::atomic::Ordering::Release);
         *next_keyframe = now + Duration::from_millis(500);
     }
 }
@@ -402,7 +448,10 @@ pub(crate) async fn open_socket(
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     use tokio_tungstenite::tungstenite::http::HeaderValue;
     let mut request = url.into_client_request()?;
-    if let Some(ua) = USER_AGENT.get().and_then(|ua| HeaderValue::from_str(ua).ok()) {
+    if let Some(ua) = USER_AGENT
+        .get()
+        .and_then(|ua| HeaderValue::from_str(ua).ok())
+    {
         let headers = request.headers_mut();
         headers.insert("user-agent", ua);
         headers.insert("origin", HeaderValue::from_static("https://discord.com"));
@@ -643,7 +692,10 @@ fn receive_audio(
     if !dave.ready || !dave.contains(user) || deafened {
         return None;
     }
-    let opus = dave.session.decrypt(user, davey::MediaType::AUDIO, &rtp.payload).ok()?;
+    let opus = dave
+        .session
+        .decrypt(user, davey::MediaType::AUDIO, &rtp.payload)
+        .ok()?;
     crate::health::count(&crate::health::PACKETS);
     mixer.push(rtp.ssrc, rtp.sequence, opus);
     None
@@ -678,9 +730,16 @@ pub(crate) async fn run(
     use std::sync::atomic::Ordering as Atomic;
     // RustCord: other people's cameras, one decoder each.
     let mut receivers = crate::video_receive::Receivers::default();
-    let mut decoders: std::collections::HashMap<u64, (crate::video_receive::DecoderQueue, crate::video_receive::Lost)> = std::collections::HashMap::new();
+    let mut decoders: std::collections::HashMap<
+        u64,
+        (
+            crate::video_receive::DecoderQueue,
+            crate::video_receive::Lost,
+        ),
+    > = std::collections::HashMap::new();
     let mut receive_reports = crate::video_feedback::ReceiveReports::new(std::time::Instant::now());
-    let mut transport_feedback = crate::transport_feedback::TransportFeedback::new(std::time::Instant::now());
+    let mut transport_feedback =
+        crate::transport_feedback::TransportFeedback::new(std::time::Instant::now());
     let mut next_sink_wants = Instant::now();
     let mut next_receive_report = Instant::now();
     let mut next_transport_feedback = Instant::now();

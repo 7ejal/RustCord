@@ -7,8 +7,8 @@ use crate::features::FriendsTab;
 use crate::style::{bold, icon, icon_font, overlay, Theme};
 use discord::model::{Activity, Id, User};
 use eframe::egui::{
-    self, epaint::Shadow, pos2, vec2, Align2, CentralPanel, Color32, FontId, Frame, Key, Margin, Order, Rect, Response,
-    RichText, ScrollArea, Sense, SidePanel, Stroke, TopBottomPanel, Ui,
+    self, epaint::Shadow, pos2, vec2, Align2, CentralPanel, Color32, FontId, Frame, Key, Margin,
+    Order, Rect, Response, RichText, ScrollArea, Sense, SidePanel, Stroke, TopBottomPanel, Ui,
 };
 
 /// Width of Discord's "Active Now" column.
@@ -24,18 +24,30 @@ fn strong(size: f32) -> FontId {
 }
 
 fn shadow() -> Shadow {
-    Shadow { offset: vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(140) }
+    Shadow {
+        offset: vec2(0.0, 8.0),
+        blur: 24.0,
+        spread: 0.0,
+        color: Color32::from_black_alpha(140),
+    }
 }
 
 /// `top` painted over an opaque `base` (for status-dot rings on hover).
 fn over(base: Color32, top: Color32) -> Color32 {
     let k = 255 - top.a() as u16;
     let mix = |b: u8, t: u8| (t as u16 + b as u16 * k / 255).min(255) as u8;
-    Color32::from_rgb(mix(base.r(), top.r()), mix(base.g(), top.g()), mix(base.b(), top.b()))
+    Color32::from_rgb(
+        mix(base.r(), top.r()),
+        mix(base.g(), top.g()),
+        mix(base.b(), top.b()),
+    )
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 /// "just now", "20m", "3h", "1d": how long an activity has been going.
@@ -67,7 +79,11 @@ fn clock(ms: u64) -> String {
 /// A listening activity's artist line: Spotify sends "A; B", Discord shows
 /// "A, B".
 fn artists(a: &Activity) -> String {
-    let s = a.state.clone().or_else(|| a.details.clone()).unwrap_or_else(|| a.name.clone());
+    let s = a
+        .state
+        .clone()
+        .or_else(|| a.details.clone())
+        .unwrap_or_else(|| a.name.clone());
     if a.name == "Spotify" {
         s.replace("; ", ", ")
     } else {
@@ -85,9 +101,18 @@ enum Pill {
 
 /// One of the header's pill tabs, with an optional red count badge.
 fn pill(ui: &mut Ui, t: &Theme, label: &str, kind: Pill, badge: usize) -> Response {
-    let galley = ui.painter().layout_no_wrap(label.to_string(), FontId::proportional(16.0), Color32::PLACEHOLDER);
-    let badge_g = (badge > 0).then(|| ui.painter().layout_no_wrap(badge.to_string(), strong(12.0), Color32::WHITE));
-    let badge_w = badge_g.as_ref().map_or(0.0, |g| (g.size().x + 9.0).max(16.0));
+    let galley = ui.painter().layout_no_wrap(
+        label.to_string(),
+        FontId::proportional(16.0),
+        Color32::PLACEHOLDER,
+    );
+    let badge_g = (badge > 0).then(|| {
+        ui.painter()
+            .layout_no_wrap(badge.to_string(), strong(12.0), Color32::WHITE)
+    });
+    let badge_w = badge_g
+        .as_ref()
+        .map_or(0.0, |g| (g.size().x + 9.0).max(16.0));
     let w = 24.0 + galley.size().x + if badge_w > 0.0 { badge_w + 8.0 } else { 0.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 32.0), Sense::click());
     let hovered = resp.hovered();
@@ -100,30 +125,55 @@ fn pill(ui: &mut Ui, t: &Theme, label: &str, kind: Pill, badge: usize) -> Respon
     };
     ui.painter().rect_filled(rect, 8.0, fill);
     let text_w = galley.size().x;
-    ui.painter().galley(pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0), galley, fg);
+    ui.painter().galley(
+        pos2(rect.left() + 12.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        fg,
+    );
     if let Some(g) = badge_g {
-        let b = Rect::from_min_size(pos2(rect.left() + 12.0 + text_w + 8.0, rect.center().y - 8.0), vec2(badge_w, 16.0));
-        ui.painter().rect_filled(b, 8.0, Color32::from_rgb(0xf2, 0x3f, 0x43));
-        ui.painter().galley(b.center() - g.size() / 2.0, g, Color32::WHITE);
+        let b = Rect::from_min_size(
+            pos2(rect.left() + 12.0 + text_w + 8.0, rect.center().y - 8.0),
+            vec2(badge_w, 16.0),
+        );
+        ui.painter()
+            .rect_filled(b, 8.0, Color32::from_rgb(0xf2, 0x3f, 0x43));
+        ui.painter()
+            .galley(b.center() - g.size() / 2.0, g, Color32::WHITE);
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// A round 36px action button (message, more, accept, …). `tint` colours
 /// the glyph on hover (green accept, red ignore).
-fn round_button(ui: &mut Ui, t: &Theme, center: egui::Pos2, id: egui::Id, glyph: Option<&str>, tip: &str, tint: Option<Color32>) -> Response {
+fn round_button(
+    ui: &mut Ui,
+    t: &Theme,
+    center: egui::Pos2,
+    id: egui::Id,
+    glyph: Option<&str>,
+    tip: &str,
+    tint: Option<Color32>,
+) -> Response {
     let r = Rect::from_center_size(center, vec2(36.0, 36.0));
-    let b = ui.interact(r, id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let b = ui
+        .interact(r, id, Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
     ui.painter().circle_filled(center, 18.0, t.bg_secondary);
-    let color = if b.hovered() { tint.unwrap_or(t.interactive_hover) } else { t.interactive_normal };
+    let color = if b.hovered() {
+        tint.unwrap_or(t.interactive_hover)
+    } else {
+        t.interactive_normal
+    };
     match glyph {
         Some(g) => {
-            ui.painter().text(center, Align2::CENTER_CENTER, g, icon_font(17.0), color);
+            ui.painter()
+                .text(center, Align2::CENTER_CENTER, g, icon_font(17.0), color);
         }
         // Vertical "more" dots.
         None => {
             for dy in [-5.0, 0.0, 5.0] {
-                ui.painter().circle_filled(center + vec2(0.0, dy), 1.8, color);
+                ui.painter()
+                    .circle_filled(center + vec2(0.0, dy), 1.8, color);
             }
         }
     }
@@ -154,14 +204,33 @@ impl RowSub {
     fn paint(&self, ui: &Ui, painter: &egui::Painter, pos: egui::Pos2, color: Color32) {
         let font = FontId::proportional(14.0);
         let with_icon = |glyph: &str, text: &str| {
-            painter.text(pos2(pos.x + 7.0, pos.y), Align2::CENTER_CENTER, glyph, icon_font(13.0), color);
-            super::paint_text_emoji(ui, painter, pos2(pos.x + 18.0, pos.y), text, font.clone(), color)
+            painter.text(
+                pos2(pos.x + 7.0, pos.y),
+                Align2::CENTER_CENTER,
+                glyph,
+                icon_font(13.0),
+                color,
+            );
+            super::paint_text_emoji(
+                ui,
+                painter,
+                pos2(pos.x + 18.0, pos.y),
+                text,
+                font.clone(),
+                color,
+            )
         };
         match self {
             RowSub::Game(glyph, name, more) => {
                 let r = with_icon(glyph, name);
                 if *more > 0 {
-                    painter.text(pos2(r.right() + 4.0, pos.y), Align2::LEFT_CENTER, format!("+{more}"), font, color);
+                    painter.text(
+                        pos2(r.right() + 4.0, pos.y),
+                        Align2::LEFT_CENTER,
+                        format!("+{more}"),
+                        font,
+                        color,
+                    );
                 }
             }
             RowSub::Voice => {
@@ -213,17 +282,29 @@ impl RustCord {
         if let Some(n) = self.store.friend_nickname(id) {
             return n.to_string();
         }
-        self.store.users.get(&id).map(|u| u.display_name().to_string()).unwrap_or_else(|| "Unknown".into())
+        self.store
+            .users
+            .get(&id)
+            .map(|u| u.display_name().to_string())
+            .unwrap_or_else(|| "Unknown".into())
     }
 
     fn row_sub(&self, id: Id, status: &str) -> RowSub {
-        if let Some(p) = self.store.presences.get(&id).filter(|_| status != "offline") {
+        if let Some(p) = self
+            .store
+            .presences
+            .get(&id)
+            .filter(|_| status != "offline")
+        {
             let acts: Vec<&Activity> = p.activities.iter().filter(|a| a.kind != 4).collect();
             if let Some(a) = acts.first() {
                 // Spotify & co. show the artist ("state"), games their name.
                 let (glyph, text) = match a.kind {
                     2 => (icon::HEADPHONES, artists(a)),
-                    1 => (icon::PLAY, a.details.clone().unwrap_or_else(|| a.name.clone())),
+                    1 => (
+                        icon::PLAY,
+                        a.details.clone().unwrap_or_else(|| a.name.clone()),
+                    ),
                     _ => (icon::GAME, a.name.clone()),
                 };
                 return RowSub::Game(glyph, text, acts.len() - 1);
@@ -231,7 +312,11 @@ impl RustCord {
             if self.store.voice_channel_of(id).is_some() {
                 return RowSub::Voice;
             }
-            if let Some(super::SubLine::Status { custom: Some((emoji, text)), .. }) = super::SubLine::of(p) {
+            if let Some(super::SubLine::Status {
+                custom: Some((emoji, text)),
+                ..
+            }) = super::SubLine::of(p)
+            {
                 return RowSub::Custom(emoji, text);
             }
         }
@@ -244,24 +329,53 @@ impl RustCord {
         let mut action = None;
         TopBottomPanel::top("friends_header")
             .exact_height(48.0)
-            .frame(Frame::none().fill(t.page(t.bg_primary)).inner_margin(Margin::symmetric(16.0, 0.0)))
+            .frame(
+                Frame::none()
+                    .fill(t.page(t.bg_primary))
+                    .inner_margin(Margin::symmetric(16.0, 0.0)),
+            )
             .show_inside(ui, |ui| {
                 let full = ui.max_rect().expand2(vec2(16.0, 0.0));
-                ui.painter().hline(full.x_range(), full.bottom() - 0.5, Stroke::new(1.0_f32, t.border_subtle));
+                ui.painter().hline(
+                    full.x_range(),
+                    full.bottom() - 0.5,
+                    Stroke::new(1.0_f32, t.border_subtle),
+                );
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.label(RichText::new(icon::PEOPLE).font(icon_font(20.0)).color(t.text_muted));
-                    ui.label(RichText::new("Friends").font(strong(16.0)).color(t.header_primary));
+                    ui.label(
+                        RichText::new(icon::PEOPLE)
+                            .font(icon_font(20.0))
+                            .color(t.text_muted),
+                    );
+                    ui.label(
+                        RichText::new("Friends")
+                            .font(strong(16.0))
+                            .color(t.header_primary),
+                    );
                     let (dot, _) = ui.allocate_exact_size(vec2(12.0, 32.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 2.0, t.interactive_muted);
+                    ui.painter()
+                        .circle_filled(dot.center(), 2.0, t.interactive_muted);
                     ui.spacing_mut().item_spacing.x = 16.0;
-                    for (tab, label, badge) in [(FriendsTab::Online, "Online", 0), (FriendsTab::All, "All", 0), (FriendsTab::Pending, "Pending", pending)] {
-                        let kind = if self.friends_tab == tab { Pill::Selected } else { Pill::Normal };
+                    for (tab, label, badge) in [
+                        (FriendsTab::Online, "Online", 0),
+                        (FriendsTab::All, "All", 0),
+                        (FriendsTab::Pending, "Pending", pending),
+                    ] {
+                        let kind = if self.friends_tab == tab {
+                            Pill::Selected
+                        } else {
+                            Pill::Normal
+                        };
                         if pill(ui, &t, label, kind, badge).clicked() {
                             action = Some(FriendAction::Tab(tab));
                         }
                     }
-                    let kind = if self.friends_tab == FriendsTab::AddFriend { Pill::BrandSelected } else { Pill::Brand };
+                    let kind = if self.friends_tab == FriendsTab::AddFriend {
+                        Pill::BrandSelected
+                    } else {
+                        Pill::Brand
+                    };
                     if pill(ui, &t, "Add Friend", kind, 0).clicked() {
                         action = Some(FriendAction::Tab(FriendsTab::AddFriend));
                     }
@@ -273,10 +387,23 @@ impl RustCord {
                 .exact_width(ACTIVE_NOW_W)
                 .resizable(false)
                 .show_separator_line(false)
-                .frame(Frame::none().fill(t.page(t.bg_primary)).inner_margin(Margin { left: 17.0, right: 16.0, top: 14.0, bottom: 0.0 }))
+                .frame(
+                    Frame::none()
+                        .fill(t.page(t.bg_primary))
+                        .inner_margin(Margin {
+                            left: 17.0,
+                            right: 16.0,
+                            top: 14.0,
+                            bottom: 0.0,
+                        }),
+                )
                 .show_inside(ui, |ui| {
                     let full = ui.max_rect();
-                    ui.painter().vline(full.left() - 17.0, ui.clip_rect().y_range(), Stroke::new(1.0_f32, t.border_subtle));
+                    ui.painter().vline(
+                        full.left() - 17.0,
+                        ui.clip_rect().y_range(),
+                        Stroke::new(1.0_f32, t.border_subtle),
+                    );
                     if let Some(a) = self.active_now_ui(ui, &t) {
                         action = Some(a);
                     }
@@ -302,23 +429,51 @@ impl RustCord {
                 FriendsTab::Blocked | FriendsTab::AddFriend => r.kind == 2,
             })
             .map(|r| {
-                let user = self.store.users.get(&r.id).cloned().or_else(|| r.user.clone()).unwrap_or_default();
-                Row { id: r.id, kind: r.kind, name: self.friend_name(r.id), user }
+                let user = self
+                    .store
+                    .users
+                    .get(&r.id)
+                    .cloned()
+                    .or_else(|| r.user.clone())
+                    .unwrap_or_default();
+                Row {
+                    id: r.id,
+                    kind: r.kind,
+                    name: self.friend_name(r.id),
+                    user,
+                }
             })
-            .filter(|r| query.is_empty() || r.name.to_lowercase().contains(&query) || r.user.username.to_lowercase().contains(&query))
+            .filter(|r| {
+                query.is_empty()
+                    || r.name.to_lowercase().contains(&query)
+                    || r.user.username.to_lowercase().contains(&query)
+            })
             .collect();
         // Received before sent, then by name.
         rows.sort_by_cached_key(|r| (r.kind == 4, r.name.to_lowercase()));
         // Dev aid: RUSTCORD_DUMP_FRIENDS=1 logs each row's text once (for
         // comparing with the web client).
         static DUMPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-        if crate::diagnostics::dev_var_os("RUSTCORD_DUMP_FRIENDS").is_some() && !rows.is_empty() && ui.ctx().input(|i| i.time) > 6.0 && !DUMPED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        if crate::diagnostics::dev_var_os("RUSTCORD_DUMP_FRIENDS").is_some()
+            && !rows.is_empty()
+            && ui.ctx().input(|i| i.time) > 6.0
+            && !DUMPED.swap(true, std::sync::atomic::Ordering::Relaxed)
+        {
             for r in &rows {
                 let status = self.store.status_of(r.id).to_string();
                 let sub = match self.row_sub(r.id, &status) {
-                    RowSub::Game(_, s, more) => format!("{s}{}", if more > 0 { format!(" +{more}") } else { String::new() }),
+                    RowSub::Game(_, s, more) => format!(
+                        "{s}{}",
+                        if more > 0 {
+                            format!(" +{more}")
+                        } else {
+                            String::new()
+                        }
+                    ),
                     RowSub::Voice => "In voice".into(),
-                    RowSub::Custom(e, s) => format!("{}{s}", if e.is_some() { "[emoji] " } else { "" }),
+                    RowSub::Custom(e, s) => {
+                        format!("{}{s}", if e.is_some() { "[emoji] " } else { "" })
+                    }
                     RowSub::Text(s) => s,
                 };
                 log::info!("friend row: {} | {sub}", r.name);
@@ -327,7 +482,16 @@ impl RustCord {
 
         let notice = self.blocked_notice && tab != FriendsTab::Blocked;
         CentralPanel::default()
-            .frame(Frame::none().fill(t.page(t.bg_primary)).inner_margin(Margin { left: 14.0, right: 16.0, top: 16.0, bottom: 0.0 }))
+            .frame(
+                Frame::none()
+                    .fill(t.page(t.bg_primary))
+                    .inner_margin(Margin {
+                        left: 14.0,
+                        right: 16.0,
+                        top: 16.0,
+                        bottom: 0.0,
+                    }),
+            )
             .show_inside(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 if notice {
@@ -344,11 +508,20 @@ impl RustCord {
                         .fill(Color32::from_black_alpha(31))
                         .stroke(Stroke::new(1.0_f32, overlay(0.2)))
                         .rounding(8.0)
-                        .inner_margin(Margin { left: 12.0, right: 12.0, top: 9.0, bottom: 9.0 })
+                        .inner_margin(Margin {
+                            left: 12.0,
+                            right: 12.0,
+                            top: 9.0,
+                            bottom: 9.0,
+                        })
                         .show(ui, |ui| {
                             ui.set_width(w - 26.0);
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(icon::SEARCH).font(icon_font(15.0)).color(t.text_muted));
+                                ui.label(
+                                    RichText::new(icon::SEARCH)
+                                        .font(icon_font(15.0))
+                                        .color(t.text_muted),
+                                );
                                 ui.add_space(4.0);
                                 let field = egui::TextEdit::singleline(&mut self.friends_search)
                                     .id(egui::Id::new("friends_search_edit"))
@@ -358,9 +531,20 @@ impl RustCord {
                                     .desired_width(ui.available_width() - 24.0);
                                 ui.add(field);
                                 if !self.friends_search.is_empty() {
-                                    let (r, b) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
+                                    let (r, b) =
+                                        ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
                                     let b = b.on_hover_cursor(egui::CursorIcon::PointingHand);
-                                    ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(12.0), if b.hovered() { t.header_primary } else { t.text_muted });
+                                    ui.painter().text(
+                                        r.center(),
+                                        Align2::CENTER_CENTER,
+                                        icon::CLOSE,
+                                        icon_font(12.0),
+                                        if b.hovered() {
+                                            t.header_primary
+                                        } else {
+                                            t.text_muted
+                                        },
+                                    );
                                     if b.clicked() {
                                         self.friends_search.clear();
                                     }
@@ -378,16 +562,27 @@ impl RustCord {
                     _ => format!("Blocked – {n}"),
                 };
                 let section = |ui: &mut Ui, text: String| {
-                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::hover());
-                    ui.painter().text(pos2(r.left() + 10.0, r.top() + 25.0), Align2::LEFT_CENTER, text, FontId::proportional(14.0), t.text_normal);
+                    let (r, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 50.0), Sense::hover());
+                    ui.painter().text(
+                        pos2(r.left() + 10.0, r.top() + 25.0),
+                        Align2::LEFT_CENTER,
+                        text,
+                        FontId::proportional(14.0),
+                        t.text_normal,
+                    );
                 };
                 if rows.is_empty() {
                     ui.add_space(60.0);
                     ui.vertical_centered(|ui| {
                         let msg = match tab {
-                            _ if !query.is_empty() => "Wumpus looked, but couldn't find anyone with that name.",
+                            _ if !query.is_empty() => {
+                                "Wumpus looked, but couldn't find anyone with that name."
+                            }
                             FriendsTab::Online => "No one's around to play with Wumpus.",
-                            FriendsTab::Pending => "There are no pending friend requests. Here's Wumpus for now.",
+                            FriendsTab::Pending => {
+                                "There are no pending friend requests. Here's Wumpus for now."
+                            }
                             FriendsTab::Blocked => "You can't unblock the Wumpus.",
                             _ => "Wumpus is waiting on friends. You don't have to, though!",
                         };
@@ -395,28 +590,41 @@ impl RustCord {
                     });
                     return;
                 }
-                ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    if tab == FriendsTab::Pending && received > 0 || tab != FriendsTab::Pending {
-                        section(ui, title(if tab == FriendsTab::Pending { received } else { rows.len() }));
-                    }
-                    let mut prev_hovered = true;
-                    for (i, row) in rows.iter().enumerate() {
-                        if tab == FriendsTab::Pending && row.kind == 4 && (i == 0 || rows[i - 1].kind != 4) {
-                            if i > 0 {
-                                ui.add_space(8.0);
+                ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        if tab == FriendsTab::Pending && received > 0 || tab != FriendsTab::Pending
+                        {
+                            section(
+                                ui,
+                                title(if tab == FriendsTab::Pending {
+                                    received
+                                } else {
+                                    rows.len()
+                                }),
+                            );
+                        }
+                        let mut prev_hovered = true;
+                        for (i, row) in rows.iter().enumerate() {
+                            if tab == FriendsTab::Pending
+                                && row.kind == 4
+                                && (i == 0 || rows[i - 1].kind != 4)
+                            {
+                                if i > 0 {
+                                    ui.add_space(8.0);
+                                }
+                                section(ui, format!("Sent – {}", rows.len() - received));
+                                prev_hovered = true;
                             }
-                            section(ui, format!("Sent – {}", rows.len() - received));
-                            prev_hovered = true;
+                            let (a, hovered) = self.friend_row(ui, &t, row, prev_hovered);
+                            prev_hovered = hovered;
+                            if a.is_some() {
+                                action = a;
+                            }
                         }
-                        let (a, hovered) = self.friend_row(ui, &t, row, prev_hovered);
-                        prev_hovered = hovered;
-                        if a.is_some() {
-                            action = a;
-                        }
-                    }
-                    ui.add_space(12.0);
-                });
+                        ui.add_space(12.0);
+                    });
             });
 
         self.apply_friend_action(action);
@@ -424,7 +632,13 @@ impl RustCord {
     }
 
     /// One row of the friends list. Returns its action and whether it's hovered.
-    fn friend_row(&self, ui: &mut Ui, t: &Theme, row: &Row, prev_hovered: bool) -> (Option<FriendAction>, bool) {
+    fn friend_row(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        row: &Row,
+        prev_hovered: bool,
+    ) -> (Option<FriendAction>, bool) {
         let mut action = None;
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::click());
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -436,17 +650,39 @@ impl RustCord {
         if hovered {
             ui.painter().rect_filled(rect, 8.0, t.bg_hover);
         } else if !prev_hovered {
-            ui.painter().hline(rect.left() + 10.0..=rect.right() - 10.0, rect.top() + 0.5, Stroke::new(1.0_f32, overlay(0.12)));
+            ui.painter().hline(
+                rect.left() + 10.0..=rect.right() - 10.0,
+                rect.top() + 0.5,
+                Stroke::new(1.0_f32, overlay(0.12)),
+            );
         }
         let status = self.store.status_of(row.id).to_string();
-        let av = Rect::from_min_size(pos2(rect.left() + 10.0, rect.center().y - 16.0), vec2(32.0, 32.0));
-        paint_avatar(ui, av, Some(super::avatar_uri(&row.user, 64, hovered)), &row.name);
+        let av = Rect::from_min_size(
+            pos2(rect.left() + 10.0, rect.center().y - 16.0),
+            vec2(32.0, 32.0),
+        );
+        paint_avatar(
+            ui,
+            av,
+            Some(super::avatar_uri(&row.user, 64, hovered)),
+            &row.name,
+        );
         if let Some(deco) = super::decoration_uri(&row.user, hovered) {
             egui::Image::new(deco).paint_at(ui, av.expand(3.2));
         }
         if row.kind == 1 {
-            let ring = if hovered { over(t.bg_primary, t.bg_hover) } else { t.bg_primary };
-            paint_status_dot(ui, av.right_bottom() - vec2(4.0, 4.0), 5.0, self.store.dot_status(row.id), ring);
+            let ring = if hovered {
+                over(t.bg_primary, t.bg_hover)
+            } else {
+                t.bg_primary
+            };
+            paint_status_dot(
+                ui,
+                av.right_bottom() - vec2(4.0, 4.0),
+                5.0,
+                self.store.dot_status(row.id),
+                ring,
+            );
         }
 
         let buttons = match row.kind {
@@ -454,22 +690,39 @@ impl RustCord {
             _ => 1.0,
         };
         let text_right = rect.right() - 10.0 - buttons * 46.0;
-        let painter = ui.painter_at(Rect::from_min_max(rect.min, pos2(text_right, rect.bottom())));
+        let painter = ui.painter_at(Rect::from_min_max(
+            rect.min,
+            pos2(text_right, rect.bottom()),
+        ));
         let x = av.right() + 12.0;
         let name_y = rect.center().y - 9.0;
-        let name_r = super::paint_text_emoji(ui, &painter, pos2(x, name_y), &row.name, strong(16.0), t.header_primary);
+        let name_r = super::paint_text_emoji(
+            ui,
+            &painter,
+            pos2(x, name_y),
+            &row.name,
+            strong(16.0),
+            t.header_primary,
+        );
         let mut right = name_r.right();
         if let Some(r) = super::paint_bot_badge(&painter, right + 4.0, name_y, &row.user, t) {
             right = r;
         }
         if let Some((tag, badge)) = row.user.server_tag() {
-            right += 4.0 + paint_tag_chip(ui, &painter, right + 4.0, name_y, &tag, badge.as_deref(), t);
+            right +=
+                4.0 + paint_tag_chip(ui, &painter, right + 4.0, name_y, &tag, badge.as_deref(), t);
         }
         if !hovered {
-            if let Some(text)=self.plugin_row_label(rencord::surfaces::Surface::FriendRow{user:row.id}){
-                let galley=painter.layout_no_wrap(text,FontId::proportional(11.0),t.text_muted);
-                if right+5.0+galley.size().x<=text_right{
-                    painter.galley(pos2(right+5.0,name_y-galley.size().y/2.0),galley,t.text_muted);
+            if let Some(text) =
+                self.plugin_row_label(rencord::surfaces::Surface::FriendRow { user: row.id })
+            {
+                let galley = painter.layout_no_wrap(text, FontId::proportional(11.0), t.text_muted);
+                if right + 5.0 + galley.size().x <= text_right {
+                    painter.galley(
+                        pos2(right + 5.0, name_y - galley.size().y / 2.0),
+                        galley,
+                        t.text_muted,
+                    );
                 }
             }
         }
@@ -477,12 +730,25 @@ impl RustCord {
         match row.kind {
             1 => {
                 if hovered {
-                    painter.text(pos2(right + 5.0, name_y + 1.0), Align2::LEFT_CENTER, &row.user.username, FontId::proportional(14.0), t.text_muted);
+                    painter.text(
+                        pos2(right + 5.0, name_y + 1.0),
+                        Align2::LEFT_CENTER,
+                        &row.user.username,
+                        FontId::proportional(14.0),
+                        t.text_muted,
+                    );
                 }
-                self.row_sub(row.id, &status).paint(ui, &painter, sub_pos, t.text_muted);
+                self.row_sub(row.id, &status)
+                    .paint(ui, &painter, sub_pos, t.text_muted);
             }
             _ => {
-                painter.text(sub_pos, Align2::LEFT_CENTER, &row.user.username, FontId::proportional(14.0), t.text_muted);
+                painter.text(
+                    sub_pos,
+                    Align2::LEFT_CENTER,
+                    &row.user.username,
+                    FontId::proportional(14.0),
+                    t.text_muted,
+                );
             }
         }
 
@@ -497,34 +763,90 @@ impl RustCord {
         if busy {
             let c = center(if row.kind == 3 { 0.5 } else { 0.0 });
             ui.painter().circle_filled(c, 18.0, t.bg_secondary);
-            egui::Spinner::new().size(18.0).color(t.interactive_normal).paint_at(ui, Rect::from_center_size(c, vec2(18.0, 18.0)));
+            egui::Spinner::new()
+                .size(18.0)
+                .color(t.interactive_normal)
+                .paint_at(ui, Rect::from_center_size(c, vec2(18.0, 18.0)));
         }
         match row.kind {
             _ if busy => {}
             1 => {
                 let more = round_button(ui, t, center(0.0), id(0), None, "More", None);
                 if more.clicked() {
-                    action = Some(FriendAction::Menu(row.id, more.rect.left_bottom() + vec2(0.0, 4.0)));
+                    action = Some(FriendAction::Menu(
+                        row.id,
+                        more.rect.left_bottom() + vec2(0.0, 4.0),
+                    ));
                 }
-                if round_button(ui, t, center(1.0), id(1), Some(icon::MESSAGE), "Message", None).clicked() {
+                if round_button(
+                    ui,
+                    t,
+                    center(1.0),
+                    id(1),
+                    Some(icon::MESSAGE),
+                    "Message",
+                    None,
+                )
+                .clicked()
+                {
                     action = Some(FriendAction::Message(row.id));
                 }
             }
             3 => {
-                if round_button(ui, t, center(0.0), id(0), Some(icon::CLOSE), "Ignore", Some(t.danger)).clicked() {
+                if round_button(
+                    ui,
+                    t,
+                    center(0.0),
+                    id(0),
+                    Some(icon::CLOSE),
+                    "Ignore",
+                    Some(t.danger),
+                )
+                .clicked()
+                {
                     action = Some(FriendAction::Remove(row.id));
                 }
-                if round_button(ui, t, center(1.0), id(1), Some(icon::CHECK), "Accept", green).clicked() {
+                if round_button(
+                    ui,
+                    t,
+                    center(1.0),
+                    id(1),
+                    Some(icon::CHECK),
+                    "Accept",
+                    green,
+                )
+                .clicked()
+                {
                     action = Some(FriendAction::Accept(row.id));
                 }
             }
             4 => {
-                if round_button(ui, t, center(0.0), id(0), Some(icon::CLOSE), "Cancel", Some(t.danger)).clicked() {
+                if round_button(
+                    ui,
+                    t,
+                    center(0.0),
+                    id(0),
+                    Some(icon::CLOSE),
+                    "Cancel",
+                    Some(t.danger),
+                )
+                .clicked()
+                {
                     action = Some(FriendAction::Remove(row.id));
                 }
             }
             _ => {
-                if round_button(ui, t, center(0.0), id(0), Some(icon::CLOSE), "Unblock", Some(t.danger)).clicked() {
+                if round_button(
+                    ui,
+                    t,
+                    center(0.0),
+                    id(0),
+                    Some(icon::CLOSE),
+                    "Unblock",
+                    Some(t.danger),
+                )
+                .clicked()
+                {
                     action = Some(FriendAction::Remove(row.id));
                 }
             }
@@ -533,11 +855,17 @@ impl RustCord {
             // Like Discord: a friend's row opens your DM, others their profile.
             action = Some(match row.kind {
                 1 => FriendAction::Message(row.id),
-                _ => FriendAction::Profile(row.id, resp.interact_pointer_pos().unwrap_or(rect.center())),
+                _ => FriendAction::Profile(
+                    row.id,
+                    resp.interact_pointer_pos().unwrap_or(rect.center()),
+                ),
             });
         }
         if action.is_none() && resp.secondary_clicked() {
-            action = Some(FriendAction::Menu(row.id, resp.interact_pointer_pos().unwrap_or(rect.center())));
+            action = Some(FriendAction::Menu(
+                row.id,
+                resp.interact_pointer_pos().unwrap_or(rect.center()),
+            ));
         }
         (action, hovered)
     }
@@ -576,18 +904,23 @@ impl RustCord {
 
     /// The ⋮ menu on a friend row (and its "Remove Friend" confirmation).
     fn friend_menu_ui(&mut self, ctx: &egui::Context) {
-        let Some((user, pos, opened, confirm)) = self.friend_menu else { return };
+        let Some((user, pos, opened, confirm)) = self.friend_menu else {
+            return;
+        };
         let t = self.theme.clone();
         let name = self.friend_name(user);
         let nickname_row = self.friend_nickname_row(user);
         // 0 profile, 1 message, 2 remove (asks), 3 confirmed remove, 4 cancel, 5 copy id, 6 friend nickname
         let mut pick: Option<u8> = None;
         let plugin_commands = crate::plugin_host::user_target(&self.store, user, None)
-            .map(|target| self.rencord.user_commands(target)).unwrap_or_default();
-        let target=rencord::commands::MenuTarget::User(user);
-        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles);
-        let contextual=self.rencord.menu_commands(target,&view);
-        let mut contextual_pick=None;
+            .map(|target| self.rencord.user_commands(target))
+            .unwrap_or_default();
+        let target = rencord::commands::MenuTarget::User(user);
+        let view =
+            crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)
+                .with_profiles(&self.profiles);
+        let contextual = self.rencord.menu_commands(target, &view);
+        let mut contextual_pick = None;
         let mut plugin_pick = None;
         let area = egui::Area::new(egui::Id::new("friend_menu"))
             .order(Order::Foreground)
@@ -604,39 +937,95 @@ impl RustCord {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         if confirm {
                             ui.set_width(300.0);
-                            ui.label(RichText::new(format!("Remove '{name}'")).font(strong(18.0)).color(t.header_primary));
+                            ui.label(
+                                RichText::new(format!("Remove '{name}'"))
+                                    .font(strong(18.0))
+                                    .color(t.header_primary),
+                            );
                             ui.add_space(8.0);
-                            ui.add(egui::Label::new(RichText::new(format!("Are you sure you want to remove {name} from your friends?")).size(14.0).color(t.text_normal)).wrap());
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!(
+                                        "Are you sure you want to remove {name} from your friends?"
+                                    ))
+                                    .size(14.0)
+                                    .color(t.text_normal),
+                                )
+                                .wrap(),
+                            );
                             ui.add_space(16.0);
                             ui.horizontal(|ui| {
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    let remove = egui::Button::new(bold("Remove Friend").size(14.0).color(Color32::WHITE)).fill(t.danger).rounding(8.0).min_size(vec2(0.0, 36.0));
-                                    if ui.add(remove).clicked() {
-                                        pick = Some(3);
-                                    }
-                                    ui.add_space(4.0);
-                                    let cancel = egui::Button::new(bold("Cancel").size(14.0).color(t.header_primary)).fill(overlay(0.2)).rounding(8.0).min_size(vec2(0.0, 36.0));
-                                    if ui.add(cancel).clicked() {
-                                        pick = Some(4);
-                                    }
-                                });
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        let remove = egui::Button::new(
+                                            bold("Remove Friend").size(14.0).color(Color32::WHITE),
+                                        )
+                                        .fill(t.danger)
+                                        .rounding(8.0)
+                                        .min_size(vec2(0.0, 36.0));
+                                        if ui.add(remove).clicked() {
+                                            pick = Some(3);
+                                        }
+                                        ui.add_space(4.0);
+                                        let cancel = egui::Button::new(
+                                            bold("Cancel").size(14.0).color(t.header_primary),
+                                        )
+                                        .fill(overlay(0.2))
+                                        .rounding(8.0)
+                                        .min_size(vec2(0.0, 36.0));
+                                        if ui.add(cancel).clicked() {
+                                            pick = Some(4);
+                                        }
+                                    },
+                                );
                             });
                             return;
                         }
                         ui.set_width(188.0);
-                        let mut row = |ui: &mut Ui, glyph: &str, label: &str, danger: bool, n: u8| {
-                            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-                            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                            let color = if danger { t.danger } else if resp.hovered() { t.header_primary } else { t.interactive_normal };
-                            if resp.hovered() {
-                                ui.painter().rect_filled(r, 4.0, if danger { t.danger.gamma_multiply(0.15) } else { overlay(0.16) });
-                            }
-                            ui.painter().text(r.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, label, strong(14.0), color);
-                            ui.painter().text(r.right_center() - vec2(14.0, 0.0), Align2::CENTER_CENTER, glyph, icon_font(15.0), color);
-                            if resp.clicked() {
-                                pick = Some(n);
-                            }
-                        };
+                        let mut row =
+                            |ui: &mut Ui, glyph: &str, label: &str, danger: bool, n: u8| {
+                                let (r, resp) = ui.allocate_exact_size(
+                                    vec2(ui.available_width(), 34.0),
+                                    Sense::click(),
+                                );
+                                let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                                let color = if danger {
+                                    t.danger
+                                } else if resp.hovered() {
+                                    t.header_primary
+                                } else {
+                                    t.interactive_normal
+                                };
+                                if resp.hovered() {
+                                    ui.painter().rect_filled(
+                                        r,
+                                        4.0,
+                                        if danger {
+                                            t.danger.gamma_multiply(0.15)
+                                        } else {
+                                            overlay(0.16)
+                                        },
+                                    );
+                                }
+                                ui.painter().text(
+                                    r.left_center() + vec2(8.0, 0.0),
+                                    Align2::LEFT_CENTER,
+                                    label,
+                                    strong(14.0),
+                                    color,
+                                );
+                                ui.painter().text(
+                                    r.right_center() - vec2(14.0, 0.0),
+                                    Align2::CENTER_CENTER,
+                                    glyph,
+                                    icon_font(15.0),
+                                    color,
+                                );
+                                if resp.clicked() {
+                                    pick = Some(n);
+                                }
+                            };
                         row(ui, icon::PROFILE, "Profile", false, 0);
                         row(ui, icon::MESSAGE, "Message", false, 1);
                         if let Some(label) = nickname_row {
@@ -645,21 +1034,33 @@ impl RustCord {
                         row(ui, icon::ID, "Copy User ID", false, 5);
                         ui.add_space(4.0);
                         let y = ui.cursor().top();
-                        ui.painter().hline(ui.max_rect().x_range().shrink(4.0), y, Stroke::new(1.0_f32, t.border_subtle));
+                        ui.painter().hline(
+                            ui.max_rect().x_range().shrink(4.0),
+                            y,
+                            Stroke::new(1.0_f32, t.border_subtle),
+                        );
                         ui.add_space(4.0);
                         row(ui, icon::CLOSE, "Remove Friend", true, 2);
                         for token in &contextual {
-                            if super::ctx_row(ui,&t,None,token.label(),None,false,true).clicked(){contextual_pick=Some(*token);}
+                            if super::ctx_row(ui, &t, None, token.label(), None, false, true)
+                                .clicked()
+                            {
+                                contextual_pick = Some(*token);
+                            }
                         }
                         for (index, account, activation, command) in &plugin_commands {
-                            if super::ctx_row(ui, &t, None, command.label, None, false, true).clicked() {
+                            if super::ctx_row(ui, &t, None, command.label, None, false, true)
+                                .clicked()
+                            {
                                 plugin_pick = Some((*index, *account, *activation, command.id));
                             }
                         }
                     });
             });
-        if let Some(token)=contextual_pick{
-            self.friend_menu=None;self.run_plugin_menu_command(target,token);return;
+        if let Some(token) = contextual_pick {
+            self.friend_menu = None;
+            self.run_plugin_menu_command(target, token);
+            return;
         }
         if let Some((index, account, activation, command)) = plugin_pick {
             self.friend_menu = None;
@@ -668,7 +1069,8 @@ impl RustCord {
         }
         match pick {
             None => {
-                let outside = area.response.clicked_elsewhere() && ctx.cumulative_pass_nr() > opened + 1;
+                let outside =
+                    area.response.clicked_elsewhere() && ctx.cumulative_pass_nr() > opened + 1;
                 if outside || ctx.input(|i| i.key_pressed(Key::Escape)) {
                     self.friend_menu = None;
                 }
@@ -703,13 +1105,23 @@ impl RustCord {
     // ---- Active Now -----------------------------------------------------------
 
     fn active_now_cards(&self) -> (Vec<VoiceCard>, Vec<GameCard>) {
-        let friends: Vec<Id> = self.store.relationships.values().filter(|r| r.kind == 1).map(|r| r.id).collect();
+        let friends: Vec<Id> = self
+            .store
+            .relationships
+            .values()
+            .filter(|r| r.kind == 1)
+            .map(|r| r.id)
+            .collect();
         let mut voice: Vec<VoiceCard> = self
             .store
             .voice
             .iter()
             .filter_map(|(ch, users)| {
-                let in_it: Vec<Id> = users.iter().copied().filter(|u| friends.contains(u)).collect();
+                let in_it: Vec<Id> = users
+                    .iter()
+                    .copied()
+                    .filter(|u| friends.contains(u))
+                    .collect();
                 (!in_it.is_empty()).then(|| VoiceCard {
                     guild: self.store.channels.get(ch).and_then(|c| c.guild_id),
                     channel: *ch,
@@ -724,17 +1136,37 @@ impl RustCord {
             .iter()
             .filter(|id| self.store.status_of(**id) != "offline")
             .filter_map(|id| {
-                let act = self.store.presences.get(id)?.activities.iter().find(|a| a.kind != 4)?.clone();
-                Some(GameCard { user: *id, act, party: Vec::new() })
+                let act = self
+                    .store
+                    .presences
+                    .get(id)?
+                    .activities
+                    .iter()
+                    .find(|a| a.kind != 4)?
+                    .clone();
+                Some(GameCard {
+                    user: *id,
+                    act,
+                    party: Vec::new(),
+                })
             })
             .collect();
         // Everyone playing the same plain (no rich presence) game shares a card.
-        let names: Vec<(Id, String)> = games.iter().map(|g| (g.user, g.act.name.to_lowercase())).collect();
+        let names: Vec<(Id, String)> = games
+            .iter()
+            .map(|g| (g.user, g.act.name.to_lowercase()))
+            .collect();
         for g in &mut games {
             let key = g.act.name.to_lowercase();
-            g.party = names.iter().filter(|(_, n)| *n == key).map(|(u, _)| *u).collect();
+            g.party = names
+                .iter()
+                .filter(|(_, n)| *n == key)
+                .map(|(u, _)| *u)
+                .collect();
         }
-        games.sort_by_key(|g| std::cmp::Reverse(g.act.timestamps.as_ref().and_then(|t| t.start).unwrap_or(0)));
+        games.sort_by_key(|g| {
+            std::cmp::Reverse(g.act.timestamps.as_ref().and_then(|t| t.start).unwrap_or(0))
+        });
         (voice, games)
     }
 
@@ -743,7 +1175,13 @@ impl RustCord {
         let mut action = None;
         ui.spacing_mut().item_spacing.y = 0.0;
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
-        ui.painter().text(r.left_center(), Align2::LEFT_CENTER, "Active Now", strong(20.0), t.header_primary);
+        ui.painter().text(
+            r.left_center(),
+            Align2::LEFT_CENTER,
+            "Active Now",
+            strong(20.0),
+            t.header_primary,
+        );
         ui.add_space(12.0);
         let (voice, games) = self.active_now_cards();
         if voice.is_empty() && games.is_empty() {
@@ -765,35 +1203,39 @@ impl RustCord {
         let now = now_ms();
         let mut ticking = false;
         let mut shown_parties: Vec<String> = Vec::new();
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for v in &voice {
-                if let Some(a) = self.voice_card(ui, t, v) {
-                    action = Some(a);
-                }
-                ui.add_space(12.0);
-            }
-            for g in &games {
-                let rich = g.act.details.is_some() || g.act.state.is_some() || g.act.assets.is_some();
-                if !rich {
-                    // One card per plain game, listing everyone in it.
-                    let key = g.act.name.to_lowercase();
-                    if shown_parties.contains(&key) {
-                        continue;
+        ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for v in &voice {
+                    if let Some(a) = self.voice_card(ui, t, v) {
+                        action = Some(a);
                     }
-                    shown_parties.push(key);
+                    ui.add_space(12.0);
                 }
-                let (a, ticks) = self.game_card(ui, t, g, rich, now);
-                ticking |= ticks;
-                if a.is_some() {
-                    action = a;
+                for g in &games {
+                    let rich =
+                        g.act.details.is_some() || g.act.state.is_some() || g.act.assets.is_some();
+                    if !rich {
+                        // One card per plain game, listing everyone in it.
+                        let key = g.act.name.to_lowercase();
+                        if shown_parties.contains(&key) {
+                            continue;
+                        }
+                        shown_parties.push(key);
+                    }
+                    let (a, ticks) = self.game_card(ui, t, g, rich, now);
+                    ticking |= ticks;
+                    if a.is_some() {
+                        action = a;
+                    }
+                    ui.add_space(12.0);
                 }
-                ui.add_space(12.0);
-            }
-        });
+            });
         if ticking {
             // Tick the "elapsed" timers once a second.
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(1000 - now % 1000 + 5));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(1000 - now % 1000 + 5));
         }
         action
     }
@@ -803,16 +1245,33 @@ impl RustCord {
         let h = 68.0 + body_h + 2.0;
         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-        let fill = if resp.hovered() { over(t.bg_secondary_alt, overlay(0.06)) } else { t.bg_secondary_alt };
-        ui.painter().rect(rect, 16.0, fill, Stroke::new(1.0_f32, overlay(0.12)));
+        let fill = if resp.hovered() {
+            over(t.bg_secondary_alt, overlay(0.06))
+        } else {
+            t.bg_secondary_alt
+        };
+        ui.painter()
+            .rect(rect, 16.0, fill, Stroke::new(1.0_f32, overlay(0.12)));
         let header = Rect::from_min_size(rect.min + vec2(1.0, 1.0), vec2(rect.width() - 2.0, 68.0));
-        let round = if body_h > 0.0 { egui::Rounding { nw: 15.0, ne: 15.0, sw: 0.0, se: 0.0 } } else { egui::Rounding::same(15.0) };
+        let round = if body_h > 0.0 {
+            egui::Rounding {
+                nw: 15.0,
+                ne: 15.0,
+                sw: 0.0,
+                se: 0.0,
+            }
+        } else {
+            egui::Rounding::same(15.0)
+        };
         ui.painter().rect_filled(header, round, overlay(0.08));
         (rect, header, resp)
     }
 
     fn voice_card(&self, ui: &mut Ui, t: &Theme, v: &VoiceCard) -> Option<FriendAction> {
-        let guild = v.guild.and_then(|g| self.store.guilds.get(&g)).map(|gs| &gs.guild);
+        let guild = v
+            .guild
+            .and_then(|g| self.store.guilds.get(&g))
+            .map(|gs| &gs.guild);
         let body_h = if guild.is_some() { 66.0 } else { 0.0 };
         let (rect, header, resp) = Self::card_frame(ui, t, body_h);
         if !ui.is_rect_visible(rect) {
@@ -821,71 +1280,175 @@ impl RustCord {
         let first = v.friends[0];
         let user = self.store.users.get(&first).cloned().unwrap_or_default();
         let av = Rect::from_min_size(header.min + vec2(15.0, 18.0), vec2(32.0, 32.0));
-        paint_avatar(ui, av, Some(user.avatar_or_default(64)), &self.friend_name(first));
+        paint_avatar(
+            ui,
+            av,
+            Some(user.avatar_or_default(64)),
+            &self.friend_name(first),
+        );
         let painter = ui.painter_at(header.shrink2(vec2(16.0, 0.0)));
         // "Crumbo, CUTZBYLA and 1 other": names bold, the rest regular.
         let mut x = av.right() + 12.0;
         let y = header.top() + 25.0;
         for (i, u) in v.friends.iter().take(2).enumerate() {
             if i > 0 {
-                x = painter.text(pos2(x, y), Align2::LEFT_CENTER, ", ", FontId::proportional(16.0), t.header_primary).right();
+                x = painter
+                    .text(
+                        pos2(x, y),
+                        Align2::LEFT_CENTER,
+                        ", ",
+                        FontId::proportional(16.0),
+                        t.header_primary,
+                    )
+                    .right();
             }
-            x = super::paint_text_emoji(ui, &painter, pos2(x, y), &self.friend_name(*u), strong(16.0), t.header_primary).right();
+            x = super::paint_text_emoji(
+                ui,
+                &painter,
+                pos2(x, y),
+                &self.friend_name(*u),
+                strong(16.0),
+                t.header_primary,
+            )
+            .right();
         }
         let others = v.friends.len().saturating_sub(2);
         if others > 0 {
             let more = format!(" and {others} other{}", if others == 1 { "" } else { "s" });
-            painter.text(pos2(x, y), Align2::LEFT_CENTER, more, FontId::proportional(16.0), t.header_primary);
+            painter.text(
+                pos2(x, y),
+                Align2::LEFT_CENTER,
+                more,
+                FontId::proportional(16.0),
+                t.header_primary,
+            );
         }
-        painter.text(pos2(av.right() + 12.0, header.top() + 45.0), Align2::LEFT_CENTER, "In a Voice Channel", FontId::proportional(14.0), t.text_muted);
+        painter.text(
+            pos2(av.right() + 12.0, header.top() + 45.0),
+            Align2::LEFT_CENTER,
+            "In a Voice Channel",
+            FontId::proportional(14.0),
+            t.text_muted,
+        );
 
         let mut action = None;
         if let Some(guild) = guild {
-            let body = Rect::from_min_max(pos2(rect.left() + 1.0, header.bottom()), pos2(rect.right() - 1.0, rect.bottom() - 1.0));
+            let body = Rect::from_min_max(
+                pos2(rect.left() + 1.0, header.bottom()),
+                pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+            );
             let icon_r = Rect::from_min_size(body.min + vec2(15.0, 17.0), vec2(32.0, 32.0));
             match guild.icon_url(64) {
                 Some(url) => egui::Image::new(url).rounding(16.0).paint_at(ui, icon_r),
                 None => {
-                    ui.painter().circle_filled(icon_r.center(), 16.0, t.bg_primary);
-                    ui.painter().text(icon_r.center(), Align2::CENTER_CENTER, super::acronym(&guild.name), FontId::proportional(12.0), t.header_primary);
+                    ui.painter()
+                        .circle_filled(icon_r.center(), 16.0, t.bg_primary);
+                    ui.painter().text(
+                        icon_r.center(),
+                        Align2::CENTER_CENTER,
+                        super::acronym(&guild.name),
+                        FontId::proportional(12.0),
+                        t.header_primary,
+                    );
                 }
             }
             let badge = icon_r.right_bottom() - vec2(6.0, 6.0);
             ui.painter().circle_filled(badge, 8.0, t.bg_secondary);
-            ui.painter().text(badge, Align2::CENTER_CENTER, icon::SPEAK, icon_font(9.0), t.interactive_normal);
-            let channel = self.store.channels.get(&v.channel).and_then(|c| c.name.clone()).unwrap_or_default();
+            ui.painter().text(
+                badge,
+                Align2::CENTER_CENTER,
+                icon::SPEAK,
+                icon_font(9.0),
+                t.interactive_normal,
+            );
+            let channel = self
+                .store
+                .channels
+                .get(&v.channel)
+                .and_then(|c| c.name.clone())
+                .unwrap_or_default();
             let avatars = v.members.len().min(3);
             let text_right = body.right() - 16.0 - avatars as f32 * 22.0 - 8.0;
-            let p = ui.painter_at(Rect::from_min_max(body.min, pos2(text_right, body.bottom())));
-            super::paint_text_emoji(ui, &p, pos2(icon_r.right() + 12.0, icon_r.top() + 8.0), &guild.name, strong(14.0), t.header_primary);
-            super::paint_text_emoji(ui, &p, pos2(icon_r.right() + 12.0, icon_r.top() + 25.0), &channel, FontId::proportional(12.0), t.text_muted);
+            let p = ui.painter_at(Rect::from_min_max(
+                body.min,
+                pos2(text_right, body.bottom()),
+            ));
+            super::paint_text_emoji(
+                ui,
+                &p,
+                pos2(icon_r.right() + 12.0, icon_r.top() + 8.0),
+                &guild.name,
+                strong(14.0),
+                t.header_primary,
+            );
+            super::paint_text_emoji(
+                ui,
+                &p,
+                pos2(icon_r.right() + 12.0, icon_r.top() + 25.0),
+                &channel,
+                FontId::proportional(12.0),
+                t.text_muted,
+            );
             // Who's in there, right-aligned and overlapping.
             for (i, u) in v.members.iter().take(3).enumerate() {
                 let user = self.store.users.get(u).cloned().unwrap_or_default();
-                let c = pos2(body.right() - 16.0 - 12.0 - (avatars - 1 - i) as f32 * 22.0, icon_r.center().y);
+                let c = pos2(
+                    body.right() - 16.0 - 12.0 - (avatars - 1 - i) as f32 * 22.0,
+                    icon_r.center().y,
+                );
                 ui.painter().circle_filled(c, 13.5, t.bg_secondary_alt);
-                paint_avatar(ui, Rect::from_center_size(c, vec2(24.0, 24.0)), Some(user.avatar_or_default(48)), user.display_name());
+                paint_avatar(
+                    ui,
+                    Rect::from_center_size(c, vec2(24.0, 24.0)),
+                    Some(user.avatar_or_default(48)),
+                    user.display_name(),
+                );
             }
-            if resp.clicked() && resp.interact_pointer_pos().is_some_and(|p| body.contains(p)) {
+            if resp.clicked()
+                && resp
+                    .interact_pointer_pos()
+                    .is_some_and(|p| body.contains(p))
+            {
                 action = Some(FriendAction::Guild(guild.id));
             }
         }
         if action.is_none() && resp.clicked() {
-            action = Some(FriendAction::Profile(first, resp.interact_pointer_pos().unwrap_or(rect.left_top()) - vec2(340.0, 0.0)));
+            action = Some(FriendAction::Profile(
+                first,
+                resp.interact_pointer_pos().unwrap_or(rect.left_top()) - vec2(340.0, 0.0),
+            ));
         }
         action
     }
 
     /// Returns the action and whether it shows a ticking timer.
-    fn game_card(&self, ui: &mut Ui, t: &Theme, g: &GameCard, rich: bool, now: u64) -> (Option<FriendAction>, bool) {
-        let start = g.act.timestamps.as_ref().and_then(|t| t.start).filter(|s| *s <= now);
+    fn game_card(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        g: &GameCard,
+        rich: bool,
+        now: u64,
+    ) -> (Option<FriendAction>, bool) {
+        let start = g
+            .act
+            .timestamps
+            .as_ref()
+            .and_then(|t| t.start)
+            .filter(|s| *s <= now);
         let end = g.act.timestamps.as_ref().and_then(|t| t.end);
         let listening = g.act.kind == 2;
         // Music gets a progress bar where games get an "elapsed" timer.
         let bar = listening && start.is_some() && end.is_some_and(|e| Some(e) > start);
         let timer = start.is_some() && !listening;
-        let lines = if rich { 1 + g.act.state.is_some() as usize + timer as usize } else { 2 };
-        let body_h = 16.0 + (18.0 + (lines - 1) as f32 * 16.0 + if bar { 12.0 } else { 0.0 }).max(32.0) + 16.0;
+        let lines = if rich {
+            1 + g.act.state.is_some() as usize + timer as usize
+        } else {
+            2
+        };
+        let body_h = 16.0
+            + (18.0 + (lines - 1) as f32 * 16.0 + if bar { 12.0 } else { 0.0 }).max(32.0)
+            + 16.0;
         let (rect, header, resp) = Self::card_frame(ui, t, body_h);
         if !ui.is_rect_visible(rect) {
             return (None, rich && (timer || bar));
@@ -907,13 +1470,26 @@ impl RustCord {
         });
         let mut text_right = header.right() - 16.0;
         if let Some(url) = &app_icon {
-            let r = Rect::from_min_size(pos2(header.right() - 16.0 - 24.0, header.center().y - 12.0), vec2(24.0, 24.0));
+            let r = Rect::from_min_size(
+                pos2(header.right() - 16.0 - 24.0, header.center().y - 12.0),
+                vec2(24.0, 24.0),
+            );
             egui::Image::new(url.as_str()).rounding(4.0).paint_at(ui, r);
             text_right = r.left() - 8.0;
         }
-        let p = ui.painter_at(Rect::from_min_max(header.min, pos2(text_right, header.bottom())));
+        let p = ui.painter_at(Rect::from_min_max(
+            header.min,
+            pos2(text_right, header.bottom()),
+        ));
         let x = av.right() + 12.0;
-        super::paint_text_emoji(ui, &p, pos2(x, header.top() + 25.0), &name, strong(16.0), t.header_primary);
+        super::paint_text_emoji(
+            ui,
+            &p,
+            pos2(x, header.top() + 25.0),
+            &name,
+            strong(16.0),
+            t.header_primary,
+        );
         let sub = match (g.act.kind, start) {
             (2, _) => format!("Listening to {}", g.act.name),
             (3, _) => format!("Watching {}", g.act.name),
@@ -921,52 +1497,114 @@ impl RustCord {
             (_, Some(s)) => format!("{} – {}", g.act.name, ago(now - s)),
             _ => g.act.name.clone(),
         };
-        p.text(pos2(x, header.top() + 45.0), Align2::LEFT_CENTER, sub, FontId::proportional(14.0), t.text_muted);
+        p.text(
+            pos2(x, header.top() + 45.0),
+            Align2::LEFT_CENTER,
+            sub,
+            FontId::proportional(14.0),
+            t.text_muted,
+        );
 
         // Body: art, then what they're doing.
-        let body = Rect::from_min_max(pos2(rect.left() + 1.0, header.bottom()), pos2(rect.right() - 1.0, rect.bottom() - 1.0));
+        let body = Rect::from_min_max(
+            pos2(rect.left() + 1.0, header.bottom()),
+            pos2(rect.right() - 1.0, rect.bottom() - 1.0),
+        );
         let art = Rect::from_min_size(body.min + vec2(15.0, 16.0), vec2(32.0, 32.0));
         match g.act.large_image_url().or(app_icon) {
             Some(url) => egui::Image::new(url).rounding(4.0).paint_at(ui, art),
             None => {
                 ui.painter().rect_filled(art, 4.0, t.bg_primary);
-                ui.painter().text(art.center(), Align2::CENTER_CENTER, icon::GAME, icon_font(16.0), t.interactive_normal);
+                ui.painter().text(
+                    art.center(),
+                    Align2::CENTER_CENTER,
+                    icon::GAME,
+                    icon_font(16.0),
+                    t.interactive_normal,
+                );
             }
         }
         let party = if rich { 0 } else { g.party.len().min(3) };
-        let p = ui.painter_at(Rect::from_min_max(body.min, pos2(body.right() - 16.0 - party as f32 * 22.0 - 8.0, body.bottom())));
+        let p = ui.painter_at(Rect::from_min_max(
+            body.min,
+            pos2(
+                body.right() - 16.0 - party as f32 * 22.0 - 8.0,
+                body.bottom(),
+            ),
+        ));
         let x = art.right() + 12.0;
         let mut y = art.top() + 9.0;
-        let title = if rich { g.act.details.clone().unwrap_or_else(|| g.act.name.clone()) } else { g.act.name.clone() };
+        let title = if rich {
+            g.act.details.clone().unwrap_or_else(|| g.act.name.clone())
+        } else {
+            g.act.name.clone()
+        };
         super::paint_text_emoji(ui, &p, pos2(x, y), &title, strong(14.0), t.header_primary);
         y += 17.0;
         let small = FontId::proportional(12.0);
         if rich {
             if g.act.state.is_some() {
-                let state = if listening { artists(&g.act) } else { g.act.state.clone().unwrap_or_default() };
+                let state = if listening {
+                    artists(&g.act)
+                } else {
+                    g.act.state.clone().unwrap_or_default()
+                };
                 super::paint_text_emoji(ui, &p, pos2(x, y), &state, small.clone(), t.text_muted);
                 y += 16.0;
             }
             if let (true, Some(s)) = (timer, start) {
-                p.text(pos2(x, y), Align2::LEFT_CENTER, format!("{} elapsed", clock(now - s)), small, t.text_muted);
+                p.text(
+                    pos2(x, y),
+                    Align2::LEFT_CENTER,
+                    format!("{} elapsed", clock(now - s)),
+                    small,
+                    t.text_muted,
+                );
             }
             if let (true, Some(s), Some(e)) = (bar, start, end) {
                 let frac = ((now - s) as f32 / (e - s) as f32).clamp(0.0, 1.0);
-                let track = Rect::from_min_max(pos2(x, y - 2.0), pos2(body.right() - 16.0, y + 2.0));
+                let track =
+                    Rect::from_min_max(pos2(x, y - 2.0), pos2(body.right() - 16.0, y + 2.0));
                 ui.painter().rect_filled(track, 2.0, overlay(0.24));
-                ui.painter().rect_filled(Rect::from_min_max(track.min, pos2(track.left() + track.width() * frac, track.bottom())), 2.0, t.header_primary);
+                ui.painter().rect_filled(
+                    Rect::from_min_max(
+                        track.min,
+                        pos2(track.left() + track.width() * frac, track.bottom()),
+                    ),
+                    2.0,
+                    t.header_primary,
+                );
             }
         } else {
             let n = g.party.len();
-            p.text(pos2(x, y), Align2::LEFT_CENTER, format!("{n} {}", if n == 1 { "Person" } else { "People" }), small, t.text_muted);
+            p.text(
+                pos2(x, y),
+                Align2::LEFT_CENTER,
+                format!("{n} {}", if n == 1 { "Person" } else { "People" }),
+                small,
+                t.text_muted,
+            );
             for (i, u) in g.party.iter().take(3).enumerate() {
                 let user = self.store.users.get(u).cloned().unwrap_or_default();
-                let c = pos2(body.right() - 16.0 - 12.0 - (party - 1 - i) as f32 * 22.0, art.center().y);
+                let c = pos2(
+                    body.right() - 16.0 - 12.0 - (party - 1 - i) as f32 * 22.0,
+                    art.center().y,
+                );
                 ui.painter().circle_filled(c, 13.5, t.bg_secondary_alt);
-                paint_avatar(ui, Rect::from_center_size(c, vec2(24.0, 24.0)), Some(user.avatar_or_default(48)), user.display_name());
+                paint_avatar(
+                    ui,
+                    Rect::from_center_size(c, vec2(24.0, 24.0)),
+                    Some(user.avatar_or_default(48)),
+                    user.display_name(),
+                );
             }
         }
-        let action = resp.clicked().then(|| FriendAction::Profile(g.user, resp.interact_pointer_pos().unwrap_or(rect.left_top()) - vec2(340.0, 0.0)));
+        let action = resp.clicked().then(|| {
+            FriendAction::Profile(
+                g.user,
+                resp.interact_pointer_pos().unwrap_or(rect.left_top()) - vec2(340.0, 0.0),
+            )
+        });
         (action, rich && (timer || bar))
     }
 
@@ -1027,7 +1665,8 @@ impl RustCord {
         });
         let name = self.add_friend_input.trim().to_string();
         if send && !name.is_empty() {
-            self.backend.send(crate::backend::Command::SendFriendRequest(name));
+            self.backend
+                .send(crate::backend::Command::SendFriendRequest(name));
         }
     }
 
@@ -1035,14 +1674,27 @@ impl RustCord {
     /// friendship with, waiting for you to accept or ignore them.
     pub fn message_requests_ui(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
-        let all: Vec<discord::model::Channel> = self.store.channels.values().filter(|c| c.is_message_request).cloned().collect();
+        let all: Vec<discord::model::Channel> = self
+            .store
+            .channels
+            .values()
+            .filter(|c| c.is_message_request)
+            .cloned()
+            .collect();
         let spam = all.iter().filter(|c| c.is_spam).count();
         let spam_tab = self.requests_spam;
-        let mut reqs: Vec<discord::model::Channel> = all.into_iter().filter(|c| c.is_spam == spam_tab).collect();
+        let mut reqs: Vec<discord::model::Channel> =
+            all.into_iter().filter(|c| c.is_spam == spam_tab).collect();
         reqs.sort_by_key(|c| std::cmp::Reverse(c.last_message_id.unwrap_or(c.id)));
         let mut switch_tab = None;
         // The clicked request, opened in a panel on the right (like Discord).
-        let preview = self.request_preview.and_then(|id| self.store.channels.get(&id).filter(|c| c.is_message_request).cloned());
+        let preview = self.request_preview.and_then(|id| {
+            self.store
+                .channels
+                .get(&id)
+                .filter(|c| c.is_message_request)
+                .cloned()
+        });
         let mut preview_answer = None;
         if let Some(channel) = preview {
             let pid = channel.id;
@@ -1057,37 +1709,81 @@ impl RustCord {
                 .frame(Frame::none().fill(t.page(t.bg_primary)))
                 .show_inside(ui, |ui| {
                     let full = ui.max_rect();
-                    ui.painter().vline(full.left(), full.y_range(), Stroke::new(1.0_f32, t.border_subtle));
+                    ui.painter().vline(
+                        full.left(),
+                        full.y_range(),
+                        Stroke::new(1.0_f32, t.border_subtle),
+                    );
                     TopBottomPanel::top("request_preview_header")
                         .exact_height(48.0)
-                        .frame(Frame::none().fill(t.page(t.bg_primary)).inner_margin(Margin::symmetric(16.0, 0.0)))
+                        .frame(
+                            Frame::none()
+                                .fill(t.page(t.bg_primary))
+                                .inner_margin(Margin::symmetric(16.0, 0.0)),
+                        )
                         .show_inside(ui, |ui| {
                             let full = ui.max_rect().expand2(vec2(16.0, 0.0));
-                            ui.painter().hline(full.x_range(), full.bottom() - 0.5, Stroke::new(1.0_f32, t.border_subtle));
+                            ui.painter().hline(
+                                full.x_range(),
+                                full.bottom() - 0.5,
+                                Stroke::new(1.0_f32, t.border_subtle),
+                            );
                             ui.horizontal_centered(|ui| {
-                                let (r, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
+                                let (r, _) =
+                                    ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
                                 paint_avatar(ui, r, Some(user.avatar_or_default(48)), &name);
-                                ui.label(RichText::new(&name).font(strong(16.0)).color(t.header_primary));
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    let (r, b) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
-                                    let b = b.on_hover_cursor(egui::CursorIcon::PointingHand);
-                                    ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(14.0), if b.hovered() { t.header_primary } else { t.interactive_normal });
-                                    close = b.on_hover_text("Close").clicked();
-                                });
+                                ui.label(
+                                    RichText::new(&name)
+                                        .font(strong(16.0))
+                                        .color(t.header_primary),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        let (r, b) = ui
+                                            .allocate_exact_size(vec2(24.0, 24.0), Sense::click());
+                                        let b = b.on_hover_cursor(egui::CursorIcon::PointingHand);
+                                        ui.painter().text(
+                                            r.center(),
+                                            Align2::CENTER_CENTER,
+                                            icon::CLOSE,
+                                            icon_font(14.0),
+                                            if b.hovered() {
+                                                t.header_primary
+                                            } else {
+                                                t.interactive_normal
+                                            },
+                                        );
+                                        close = b.on_hover_text("Close").clicked();
+                                    },
+                                );
                             });
                         });
                     TopBottomPanel::bottom("request_preview_bar")
                         .show_separator_line(false)
-                        .frame(Frame::none().fill(t.page(t.bg_primary)).inner_margin(Margin { left: 16.0, right: 16.0, top: 4.0, bottom: 16.0 }))
-                        .show_inside(ui, |ui| preview_answer = super::chat::request_bar(ui, &t).map(|a| (pid, a)));
-                    CentralPanel::default().frame(Frame::none().fill(t.page(t.bg_primary))).show_inside(ui, |ui| {
-                        let mut actions = Vec::new();
-                        let mut editing = None;
-                        self.message_list(ui, &channel, &name, &mut editing, &mut actions);
-                        for a in actions {
-                            self.apply_action(a);
-                        }
-                    });
+                        .frame(
+                            Frame::none()
+                                .fill(t.page(t.bg_primary))
+                                .inner_margin(Margin {
+                                    left: 16.0,
+                                    right: 16.0,
+                                    top: 4.0,
+                                    bottom: 16.0,
+                                }),
+                        )
+                        .show_inside(ui, |ui| {
+                            preview_answer = super::chat::request_bar(ui, &t).map(|a| (pid, a))
+                        });
+                    CentralPanel::default()
+                        .frame(Frame::none().fill(t.page(t.bg_primary)))
+                        .show_inside(ui, |ui| {
+                            let mut actions = Vec::new();
+                            let mut editing = None;
+                            self.message_list(ui, &channel, &name, &mut editing, &mut actions);
+                            for a in actions {
+                                self.apply_action(a);
+                            }
+                        });
                 });
             if close {
                 self.request_preview = None;
@@ -1095,20 +1791,45 @@ impl RustCord {
         }
         TopBottomPanel::top("requests_header")
             .exact_height(48.0)
-            .frame(Frame::none().fill(t.page(t.bg_primary)).inner_margin(Margin::symmetric(16.0, 0.0)))
+            .frame(
+                Frame::none()
+                    .fill(t.page(t.bg_primary))
+                    .inner_margin(Margin::symmetric(16.0, 0.0)),
+            )
             .show_inside(ui, |ui| {
                 let full = ui.max_rect().expand2(vec2(16.0, 0.0));
-                ui.painter().hline(full.x_range(), full.bottom() - 0.5, Stroke::new(1.0_f32, t.border_subtle));
+                ui.painter().hline(
+                    full.x_range(),
+                    full.bottom() - 0.5,
+                    Stroke::new(1.0_f32, t.border_subtle),
+                );
                 ui.horizontal_centered(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.label(RichText::new(icon::MAIL).font(icon_font(18.0)).color(t.text_muted));
-                    ui.label(RichText::new("Message Requests").font(strong(16.0)).color(t.header_primary));
+                    ui.label(
+                        RichText::new(icon::MAIL)
+                            .font(icon_font(18.0))
+                            .color(t.text_muted),
+                    );
+                    ui.label(
+                        RichText::new("Message Requests")
+                            .font(strong(16.0))
+                            .color(t.header_primary),
+                    );
                     let (dot, _) = ui.allocate_exact_size(vec2(12.0, 32.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 2.0, t.interactive_muted);
+                    ui.painter()
+                        .circle_filled(dot.center(), 2.0, t.interactive_muted);
                     ui.spacing_mut().item_spacing.x = 16.0;
-                    let spam_label = if spam > 0 { format!("Spam ({spam})") } else { "Spam".into() };
+                    let spam_label = if spam > 0 {
+                        format!("Spam ({spam})")
+                    } else {
+                        "Spam".into()
+                    };
                     for (label, on) in [("Requests".to_string(), false), (spam_label, true)] {
-                        let kind = if spam_tab == on { Pill::Selected } else { Pill::Normal };
+                        let kind = if spam_tab == on {
+                            Pill::Selected
+                        } else {
+                            Pill::Normal
+                        };
                         if pill(ui, &t, &label, kind, 0).clicked() {
                             switch_tab = Some(on);
                         }
@@ -1117,79 +1838,209 @@ impl RustCord {
             });
         let mut action: Option<(Id, Option<bool>)> = None;
         let now = now_ms();
-        CentralPanel::default().frame(Frame::none().fill(t.page(t.bg_primary)).inner_margin(Margin { left: 14.0, right: 16.0, top: 16.0, bottom: 0.0 })).show_inside(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let title = if spam_tab { format!("Spam – {}", reqs.len()) } else { format!("Pending requests – {}", reqs.len()) };
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-            ui.painter().text(pos2(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, title, FontId::proportional(14.0), t.text_muted);
-            if reqs.is_empty() {
-                ui.add_space(60.0);
-                ui.vertical_centered(|ui| {
-                    let msg = if spam_tab { "No spam here. Nice." } else { "There are no pending message requests. Here's Wumpus for now." };
-                    ui.label(RichText::new(msg).size(15.0).color(t.text_muted));
-                });
-                return;
-            }
-            ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        CentralPanel::default()
+            .frame(
+                Frame::none()
+                    .fill(t.page(t.bg_primary))
+                    .inner_margin(Margin {
+                        left: 14.0,
+                        right: 16.0,
+                        top: 16.0,
+                        bottom: 0.0,
+                    }),
+            )
+            .show_inside(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for c in &reqs {
-                    let user = c.recipients.first().cloned().unwrap_or_default();
-                    let name = user.display_name().to_string();
-                    let preview = self.request_previews.get(&c.id).map(|m| m.content.clone()).filter(|s| !s.is_empty());
-                    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::click());
-                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                    let hovered = ui.rect_contains_pointer(rect);
-                    if self.request_preview == Some(c.id) {
-                        ui.painter().rect_filled(rect, 8.0, t.bg_selected);
-                    } else if hovered {
-                        ui.painter().rect_filled(rect, 8.0, t.bg_hover);
-                    }
-                    let av = Rect::from_min_size(pos2(rect.left() + 10.0, rect.center().y - 16.0), vec2(32.0, 32.0));
-                    paint_avatar(ui, av, Some(super::avatar_uri(&user, 64, hovered)), &name);
-                    if let Some(deco) = super::decoration_uri(&user, hovered) {
-                        egui::Image::new(deco).paint_at(ui, av.expand(3.2));
-                    }
-                    // Decline / Accept DM, right-aligned.
-                    let accept_r = Rect::from_min_size(pos2(rect.right() - 10.0 - 100.0, rect.center().y - 16.0), vec2(100.0, 32.0));
-                    let decline_r = Rect::from_min_size(pos2(accept_r.left() - 8.0 - 76.0, accept_r.top()), vec2(76.0, 32.0));
-                    let p = ui.painter_at(Rect::from_min_max(rect.min, pos2(decline_r.left() - 8.0, rect.bottom())));
-                    let name_y = rect.center().y - 9.0;
-                    let mut x = super::paint_text_emoji(ui, &p, pos2(av.right() + 12.0, name_y), &name, strong(16.0), t.header_primary).right();
-                    if let Some((tag, badge)) = user.server_tag() {
-                        x += 4.0 + paint_tag_chip(ui, &p, x + 4.0, name_y, &tag, badge.as_deref(), &t);
-                    }
-                    x = p.text(pos2(x + 6.0, name_y + 1.0), Align2::LEFT_CENTER, &user.username, FontId::proportional(14.0), t.text_muted).right();
-                    let since = c
-                        .is_message_request_timestamp
-                        .as_deref()
-                        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                        .map(|d| d.timestamp_millis().max(0) as u64)
-                        .or_else(|| c.last_message_id.map(|m| m.timestamp_ms()));
-                    if let Some(at) = since.filter(|at| *at <= now) {
-                        let ago = match ago(now - at).as_str() {
-                            "just now" => "just now".to_string(),
-                            a => format!("{a} ago"),
+                let title = if spam_tab {
+                    format!("Spam – {}", reqs.len())
+                } else {
+                    format!("Pending requests – {}", reqs.len())
+                };
+                let (r, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+                ui.painter().text(
+                    pos2(r.left() + 10.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    title,
+                    FontId::proportional(14.0),
+                    t.text_muted,
+                );
+                if reqs.is_empty() {
+                    ui.add_space(60.0);
+                    ui.vertical_centered(|ui| {
+                        let msg = if spam_tab {
+                            "No spam here. Nice."
+                        } else {
+                            "There are no pending message requests. Here's Wumpus for now."
                         };
-                        p.text(pos2(x + 6.0, name_y + 1.0), Align2::LEFT_CENTER, ago, FontId::proportional(12.0), t.text_muted);
-                    }
-                    let sub = preview.as_deref().and_then(|s| s.lines().next()).unwrap_or("Sent you a message");
-                    super::paint_text_emoji(ui, &p, pos2(av.right() + 12.0, rect.center().y + 10.0), sub, FontId::proportional(14.0), t.text_muted);
-                    let decline = ui.interact(decline_r, egui::Id::new(("req_decline", c.id.0)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-                    ui.painter().rect(decline_r, 8.0, if decline.hovered() { overlay(0.2) } else { overlay(0.12) }, Stroke::new(1.0_f32, overlay(0.04)));
-                    ui.painter().text(decline_r.center(), Align2::CENTER_CENTER, "Decline", strong(14.0), t.header_primary);
-                    let accept = ui.interact(accept_r, egui::Id::new(("req_accept", c.id.0)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-                    ui.painter().rect_filled(accept_r, 8.0, if accept.hovered() { BRAND_HOVER } else { BRAND });
-                    ui.painter().text(accept_r.center(), Align2::CENTER_CENTER, "Accept DM", strong(14.0), Color32::WHITE);
-                    if decline.clicked() {
-                        action = Some((c.id, Some(false)));
-                    } else if accept.clicked() {
-                        action = Some((c.id, Some(true)));
-                    } else if resp.clicked() {
-                        action = Some((c.id, None));
-                    }
+                        ui.label(RichText::new(msg).size(15.0).color(t.text_muted));
+                    });
+                    return;
                 }
+                ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for c in &reqs {
+                            let user = c.recipients.first().cloned().unwrap_or_default();
+                            let name = user.display_name().to_string();
+                            let preview = self
+                                .request_previews
+                                .get(&c.id)
+                                .map(|m| m.content.clone())
+                                .filter(|s| !s.is_empty());
+                            let (rect, resp) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), 62.0),
+                                Sense::click(),
+                            );
+                            let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                            let hovered = ui.rect_contains_pointer(rect);
+                            if self.request_preview == Some(c.id) {
+                                ui.painter().rect_filled(rect, 8.0, t.bg_selected);
+                            } else if hovered {
+                                ui.painter().rect_filled(rect, 8.0, t.bg_hover);
+                            }
+                            let av = Rect::from_min_size(
+                                pos2(rect.left() + 10.0, rect.center().y - 16.0),
+                                vec2(32.0, 32.0),
+                            );
+                            paint_avatar(
+                                ui,
+                                av,
+                                Some(super::avatar_uri(&user, 64, hovered)),
+                                &name,
+                            );
+                            if let Some(deco) = super::decoration_uri(&user, hovered) {
+                                egui::Image::new(deco).paint_at(ui, av.expand(3.2));
+                            }
+                            // Decline / Accept DM, right-aligned.
+                            let accept_r = Rect::from_min_size(
+                                pos2(rect.right() - 10.0 - 100.0, rect.center().y - 16.0),
+                                vec2(100.0, 32.0),
+                            );
+                            let decline_r = Rect::from_min_size(
+                                pos2(accept_r.left() - 8.0 - 76.0, accept_r.top()),
+                                vec2(76.0, 32.0),
+                            );
+                            let p = ui.painter_at(Rect::from_min_max(
+                                rect.min,
+                                pos2(decline_r.left() - 8.0, rect.bottom()),
+                            ));
+                            let name_y = rect.center().y - 9.0;
+                            let mut x = super::paint_text_emoji(
+                                ui,
+                                &p,
+                                pos2(av.right() + 12.0, name_y),
+                                &name,
+                                strong(16.0),
+                                t.header_primary,
+                            )
+                            .right();
+                            if let Some((tag, badge)) = user.server_tag() {
+                                x += 4.0
+                                    + paint_tag_chip(
+                                        ui,
+                                        &p,
+                                        x + 4.0,
+                                        name_y,
+                                        &tag,
+                                        badge.as_deref(),
+                                        &t,
+                                    );
+                            }
+                            x = p
+                                .text(
+                                    pos2(x + 6.0, name_y + 1.0),
+                                    Align2::LEFT_CENTER,
+                                    &user.username,
+                                    FontId::proportional(14.0),
+                                    t.text_muted,
+                                )
+                                .right();
+                            let since = c
+                                .is_message_request_timestamp
+                                .as_deref()
+                                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                                .map(|d| d.timestamp_millis().max(0) as u64)
+                                .or_else(|| c.last_message_id.map(|m| m.timestamp_ms()));
+                            if let Some(at) = since.filter(|at| *at <= now) {
+                                let ago = match ago(now - at).as_str() {
+                                    "just now" => "just now".to_string(),
+                                    a => format!("{a} ago"),
+                                };
+                                p.text(
+                                    pos2(x + 6.0, name_y + 1.0),
+                                    Align2::LEFT_CENTER,
+                                    ago,
+                                    FontId::proportional(12.0),
+                                    t.text_muted,
+                                );
+                            }
+                            let sub = preview
+                                .as_deref()
+                                .and_then(|s| s.lines().next())
+                                .unwrap_or("Sent you a message");
+                            super::paint_text_emoji(
+                                ui,
+                                &p,
+                                pos2(av.right() + 12.0, rect.center().y + 10.0),
+                                sub,
+                                FontId::proportional(14.0),
+                                t.text_muted,
+                            );
+                            let decline = ui
+                                .interact(
+                                    decline_r,
+                                    egui::Id::new(("req_decline", c.id.0)),
+                                    Sense::click(),
+                                )
+                                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                            ui.painter().rect(
+                                decline_r,
+                                8.0,
+                                if decline.hovered() {
+                                    overlay(0.2)
+                                } else {
+                                    overlay(0.12)
+                                },
+                                Stroke::new(1.0_f32, overlay(0.04)),
+                            );
+                            ui.painter().text(
+                                decline_r.center(),
+                                Align2::CENTER_CENTER,
+                                "Decline",
+                                strong(14.0),
+                                t.header_primary,
+                            );
+                            let accept = ui
+                                .interact(
+                                    accept_r,
+                                    egui::Id::new(("req_accept", c.id.0)),
+                                    Sense::click(),
+                                )
+                                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                            ui.painter().rect_filled(
+                                accept_r,
+                                8.0,
+                                if accept.hovered() { BRAND_HOVER } else { BRAND },
+                            );
+                            ui.painter().text(
+                                accept_r.center(),
+                                Align2::CENTER_CENTER,
+                                "Accept DM",
+                                strong(14.0),
+                                Color32::WHITE,
+                            );
+                            if decline.clicked() {
+                                action = Some((c.id, Some(false)));
+                            } else if accept.clicked() {
+                                action = Some((c.id, Some(true)));
+                            } else if resp.clicked() {
+                                action = Some((c.id, None));
+                            }
+                        }
+                    });
             });
-        });
         if let Some(on) = switch_tab {
             self.requests_spam = on;
         }
@@ -1214,22 +2065,53 @@ fn blocked_notice_ui(ui: &mut Ui, t: &Theme) -> Option<FriendAction> {
         ui.painter().rect_filled(rect, 4.0, t.bg_secondary);
         let c = pos2(rect.left() + 16.0 + 10.0, rect.center().y);
         ui.painter().circle_filled(c, 9.0, t.interactive_normal);
-        ui.painter().text(c, Align2::CENTER_CENTER, "i", strong(13.0), t.bg_secondary);
+        ui.painter()
+            .text(c, Align2::CENTER_CENTER, "i", strong(13.0), t.bg_secondary);
         let font = strong(14.0);
-        let r = ui.painter().text(pos2(rect.left() + 48.0, rect.center().y), Align2::LEFT_CENTER, "Looking for accounts you’ve blocked or ignored? ", font.clone(), t.header_primary);
-        let g = ui.painter().layout_no_wrap("Go to settings".into(), font, t.text_link);
-        let link = Rect::from_min_size(pos2(r.right(), rect.center().y - g.size().y / 2.0), g.size());
-        let lr = ui.interact(link, egui::Id::new("blocked_notice_link"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let r = ui.painter().text(
+            pos2(rect.left() + 48.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            "Looking for accounts you’ve blocked or ignored? ",
+            font.clone(),
+            t.header_primary,
+        );
+        let g = ui
+            .painter()
+            .layout_no_wrap("Go to settings".into(), font, t.text_link);
+        let link = Rect::from_min_size(
+            pos2(r.right(), rect.center().y - g.size().y / 2.0),
+            g.size(),
+        );
+        let lr = ui
+            .interact(link, egui::Id::new("blocked_notice_link"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         if lr.hovered() {
-            ui.painter().hline(link.x_range(), link.bottom(), Stroke::new(1.0_f32, t.text_link));
+            ui.painter().hline(
+                link.x_range(),
+                link.bottom(),
+                Stroke::new(1.0_f32, t.text_link),
+            );
         }
         ui.painter().galley(link.min, g, t.text_link);
         if lr.clicked() {
             action = Some(FriendAction::Tab(FriendsTab::Blocked));
         }
-        let x = Rect::from_center_size(pos2(rect.right() - 26.0, rect.center().y), vec2(24.0, 24.0));
-        let xr = ui.interact(x, egui::Id::new("blocked_notice_close"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(13.0), if xr.hovered() { t.header_primary } else { t.interactive_normal });
+        let x =
+            Rect::from_center_size(pos2(rect.right() - 26.0, rect.center().y), vec2(24.0, 24.0));
+        let xr = ui
+            .interact(x, egui::Id::new("blocked_notice_close"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        ui.painter().text(
+            x.center(),
+            Align2::CENTER_CENTER,
+            icon::CLOSE,
+            icon_font(13.0),
+            if xr.hovered() {
+                t.header_primary
+            } else {
+                t.interactive_normal
+            },
+        );
         if xr.on_hover_text("Dismiss").clicked() {
             action = Some(FriendAction::DismissNotice);
         }
@@ -1251,45 +2133,109 @@ impl RustCord {
     /// Accept (40 px tall, 8 px apart) sharing the width. Enter accepts; Esc,
     /// ✕ or a click on the dimmed window cancels.
     pub fn stranger_confirm_ui(&mut self, ctx: &egui::Context) {
-        let Some(user) = self.stranger_confirm else { return };
+        let Some(user) = self.stranger_confirm else {
+            return;
+        };
         let t = self.theme.clone();
         const W: f32 = 398.0;
         // The Accept button holds the keyboard focus: Enter presses it (and the
         // message box, which sends on Enter, doesn't have it meanwhile).
         let ok_id = egui::Id::new("stranger_confirm_ok");
         let mut cancel = ctx.input(|i| i.key_pressed(Key::Escape));
-        let mut confirm = ctx.memory(|m| m.has_focus(ok_id)) && ctx.input(|i| i.key_pressed(Key::Enter));
+        let mut confirm =
+            ctx.memory(|m| m.has_focus(ok_id)) && ctx.input(|i| i.key_pressed(Key::Enter));
         cancel |= super::guild_pages::modal_frame(ctx, &t, "stranger_confirm", W, |ui| {
             let mut job = egui::text::LayoutJob::single_section(
                 STRANGER_BODY.into(),
-                egui::TextFormat { font_id: FontId::proportional(16.0), color: t.header_secondary, line_height: Some(20.0), ..Default::default() },
+                egui::TextFormat {
+                    font_id: FontId::proportional(16.0),
+                    color: t.header_secondary,
+                    line_height: Some(20.0),
+                    ..Default::default()
+                },
             );
             job.wrap.max_width = W - 48.0;
             let body = ui.fonts(|f| f.layout_job(job));
             let h = 24.0 + 24.0 + 8.0 + body.size().y + 8.0 + 16.0 + 40.0 + 8.0 + 16.0;
             let (r, _) = ui.allocate_exact_size(vec2(W, h), Sense::hover());
-            ui.painter().text(pos2(r.left() + 24.0, r.top() + 36.0), Align2::LEFT_CENTER, STRANGER_TITLE, strong(20.0), t.header_primary);
-            let x = Rect::from_min_size(pos2(r.right() - 8.0 - 40.0, r.top() + 8.0), vec2(40.0, 40.0));
-            let xr = ui.interact(x, egui::Id::new("stranger_confirm_close"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+            ui.painter().text(
+                pos2(r.left() + 24.0, r.top() + 36.0),
+                Align2::LEFT_CENTER,
+                STRANGER_TITLE,
+                strong(20.0),
+                t.header_primary,
+            );
+            let x = Rect::from_min_size(
+                pos2(r.right() - 8.0 - 40.0, r.top() + 8.0),
+                vec2(40.0, 40.0),
+            );
+            let xr = ui
+                .interact(x, egui::Id::new("stranger_confirm_close"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
             if xr.hovered() {
                 ui.painter().rect_filled(x, 8.0, t.bg_hover);
             }
-            ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(14.0), if xr.hovered() { t.header_primary } else { t.interactive_normal });
+            ui.painter().text(
+                x.center(),
+                Align2::CENTER_CENTER,
+                icon::CLOSE,
+                icon_font(14.0),
+                if xr.hovered() {
+                    t.header_primary
+                } else {
+                    t.interactive_normal
+                },
+            );
             cancel |= xr.clicked();
-            ui.painter().galley(pos2(r.left() + 24.0, r.top() + 56.0), body, t.header_secondary);
+            ui.painter().galley(
+                pos2(r.left() + 24.0, r.top() + 56.0),
+                body,
+                t.header_secondary,
+            );
             let bw = (W - 48.0 - 8.0) / 2.0;
-            let no = Rect::from_min_size(pos2(r.left() + 24.0, r.bottom() - 24.0 - 40.0), vec2(bw, 40.0));
+            let no = Rect::from_min_size(
+                pos2(r.left() + 24.0, r.bottom() - 24.0 - 40.0),
+                vec2(bw, 40.0),
+            );
             let yes = no.translate(vec2(bw + 8.0, 0.0));
-            let nr = ui.interact(no, egui::Id::new("stranger_confirm_cancel"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            ui.painter().rect(no, 8.0, overlay(if nr.hovered() { 0.2 } else { 0.12 }), Stroke::new(1.0_f32, crate::style::rgba(151, 151, 159, 10)));
-            ui.painter().text(no.center(), Align2::CENTER_CENTER, "Cancel", crate::style::medium(16.0), t.header_primary);
+            let nr = ui
+                .interact(no, egui::Id::new("stranger_confirm_cancel"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            ui.painter().rect(
+                no,
+                8.0,
+                overlay(if nr.hovered() { 0.2 } else { 0.12 }),
+                Stroke::new(1.0_f32, crate::style::rgba(151, 151, 159, 10)),
+            );
+            ui.painter().text(
+                no.center(),
+                Align2::CENTER_CENTER,
+                "Cancel",
+                crate::style::medium(16.0),
+                t.header_primary,
+            );
             cancel |= nr.clicked();
-            let yr = ui.interact(yes, ok_id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            ui.painter().rect(yes, 8.0, if yr.hovered() { BRAND_HOVER } else { BRAND }, Stroke::new(1.0_f32, crate::style::rgba(255, 255, 255, 20)));
-            ui.painter().text(yes.center(), Align2::CENTER_CENTER, "Accept", crate::style::medium(16.0), Color32::WHITE);
+            let yr = ui
+                .interact(yes, ok_id, Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            ui.painter().rect(
+                yes,
+                8.0,
+                if yr.hovered() { BRAND_HOVER } else { BRAND },
+                Stroke::new(1.0_f32, crate::style::rgba(255, 255, 255, 20)),
+            );
+            ui.painter().text(
+                yes.center(),
+                Align2::CENTER_CENTER,
+                "Accept",
+                crate::style::medium(16.0),
+                Color32::WHITE,
+            );
             confirm |= yr.clicked();
         });
-        if confirm && crate::diagnostics::dev_var("RUSTCORD_DEV_VIEW").as_deref() == Ok("stranger-confirm") {
+        if confirm
+            && crate::diagnostics::dev_var("RUSTCORD_DEV_VIEW").as_deref() == Ok("stranger-confirm")
+        {
             ctx.memory_mut(|m| m.surrender_focus(ok_id));
             self.stranger_confirm = None;
             self.toast("Accepted (test): nothing sent.", false);
@@ -1297,7 +2243,8 @@ impl RustCord {
             ctx.memory_mut(|m| m.surrender_focus(ok_id));
             self.stranger_confirm = None;
             log::info!("friends: accepting {user}'s request (confirmed as a stranger's)");
-            self.backend.send(crate::backend::Command::AcceptStranger { user });
+            self.backend
+                .send(crate::backend::Command::AcceptStranger { user });
         } else if cancel {
             ctx.memory_mut(|m| m.surrender_focus(ok_id));
             self.stranger_confirm = None;

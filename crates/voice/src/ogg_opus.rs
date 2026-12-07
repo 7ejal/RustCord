@@ -60,7 +60,11 @@ fn ogg_packets(bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
     let mut serial: Option<u32> = None;
     while pos + 27 <= bytes.len() {
         if &bytes[pos..pos + 4] != b"OggS" {
-            return if packets.is_empty() { None } else { Some(packets) };
+            return if packets.is_empty() {
+                None
+            } else {
+                Some(packets)
+            };
         }
         let page_serial = u32::from_le_bytes(bytes[pos + 14..pos + 18].try_into().ok()?);
         let segments = bytes[pos + 26] as usize;
@@ -112,7 +116,8 @@ mod tests {
     #[test]
     fn decodes_an_encoded_ogg_opus_stream() {
         // 100 ms of a 440 Hz tone, encoded with the same libopus.
-        let mut enc = opus2::Encoder::new(48_000, Channels::Mono, opus2::Application::Audio).unwrap();
+        let mut enc =
+            opus2::Encoder::new(48_000, Channels::Mono, opus2::Application::Audio).unwrap();
         let mut head = b"OpusHead".to_vec();
         head.extend_from_slice(&[1, 1]);
         head.extend_from_slice(&312u16.to_le_bytes());
@@ -123,7 +128,11 @@ mod tests {
         file.extend(page(7, 1, &[b"OpusTags\0\0\0\0\0\0\0\0"]));
         let mut seq = 2;
         for f in 0..5 {
-            let pcm: Vec<f32> = (0..960).map(|i| ((f * 960 + i) as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.5).collect();
+            let pcm: Vec<f32> = (0..960)
+                .map(|i| {
+                    ((f * 960 + i) as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.5
+                })
+                .collect();
             let mut packet = vec![0u8; 250];
             let n = enc.encode_float(&pcm, &mut packet).unwrap();
             packet.truncate(n);

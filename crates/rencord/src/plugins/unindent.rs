@@ -8,7 +8,9 @@ use discord::model::{Id, OutgoingMessage};
 pub struct Unindent;
 
 impl Plugin for Unindent {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND.union(crate::hooks::HookMask::EDIT) }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::SEND.union(crate::hooks::HookMask::EDIT)
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
@@ -38,7 +40,9 @@ pub fn unindent_blocks(text: &str) -> String {
     let mut rest = text;
     while let Some(open) = rest.find("```") {
         let after = &rest[open + 3..];
-        let Some(close) = after.find("```") else { break };
+        let Some(close) = after.find("```") else {
+            break;
+        };
         out.push_str(&rest[..open + 3]);
         out.push_str(&dedent(&after[..close]));
         out.push_str("```");
@@ -55,8 +59,22 @@ fn dedent(block: &str) -> String {
         None => (None, block),
     };
     let indent = |l: &str| l.len() - l.trim_start_matches([' ', '\t']).len();
-    let shared = body.lines().filter(|l| !l.trim().is_empty()).map(indent).min().unwrap_or(0);
-    let body: Vec<&str> = body.split('\n').map(|l| if l.trim().is_empty() { l.trim_start_matches([' ', '\t']) } else { &l[shared..] }).collect();
+    let shared = body
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(indent)
+        .min()
+        .unwrap_or(0);
+    let body: Vec<&str> = body
+        .split('\n')
+        .map(|l| {
+            if l.trim().is_empty() {
+                l.trim_start_matches([' ', '\t'])
+            } else {
+                &l[shared..]
+            }
+        })
+        .collect();
     match head {
         Some(h) => format!("{h}\n{}", body.join("\n")),
         None => body.join("\n"),
@@ -70,7 +88,10 @@ mod tests {
     #[test]
     fn code_blocks_lose_their_shared_indentation() {
         let sent = "look:\n```rs\n    fn main() {\n        go();\n    }\n```\nok";
-        assert_eq!(unindent_blocks(sent), "look:\n```rs\nfn main() {\n    go();\n}\n```\nok");
+        assert_eq!(
+            unindent_blocks(sent),
+            "look:\n```rs\nfn main() {\n    go();\n}\n```\nok"
+        );
         assert_eq!(unindent_blocks("```\n\ta\n\t\tb\n```"), "```\na\n\tb\n```");
         assert_eq!(unindent_blocks("no code here"), "no code here");
         assert_eq!(unindent_blocks("``` unclosed\n   x"), "``` unclosed\n   x");

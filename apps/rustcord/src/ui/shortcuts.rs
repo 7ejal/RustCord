@@ -5,7 +5,8 @@
 use crate::app::{RustCord, Screen};
 use crate::style::{overlay, Theme};
 use eframe::egui::{
-    self, load::Bytes, pos2, vec2, Align2, Color32, CursorIcon, FontId, ImageSource, Key, Modifiers, Order, Rect, Rounding, Sense, Stroke, Ui,
+    self, load::Bytes, pos2, vec2, Align2, Color32, CursorIcon, FontId, ImageSource, Key,
+    Modifiers, Order, Rect, Rounding, Sense, Stroke, Ui,
 };
 use std::time::{Duration, Instant};
 
@@ -44,15 +45,27 @@ pub struct Shortcut {
 }
 
 const fn all(label: &'static str, combos: &'static [&'static [KeyToken]]) -> Shortcut {
-    Shortcut { label, combos, on: Platforms::All }
+    Shortcut {
+        label,
+        combos,
+        on: Platforms::All,
+    }
 }
 
 const fn mac(label: &'static str, combos: &'static [&'static [KeyToken]]) -> Shortcut {
-    Shortcut { label, combos, on: Platforms::Mac }
+    Shortcut {
+        label,
+        combos,
+        on: Platforms::Mac,
+    }
 }
 
 const fn not_mac(label: &'static str, combos: &'static [&'static [KeyToken]]) -> Shortcut {
-    Shortcut { label, combos, on: Platforms::NotMac }
+    Shortcut {
+        label,
+        combos,
+        on: Platforms::NotMac,
+    }
 }
 
 /// What RustCord answers to, in Discord's groups and, where Discord has the
@@ -64,21 +77,33 @@ const GROUPS: &[(&str, &[Shortcut])] = &[
             all("Edit your last message (empty box)", &[&[K::Up]]),
             all("Save an edit", &[&[K::Enter]]),
             all("Cancel an edit", &[&[K::Esc]]),
-            all("Select messages (MessageSelect plugin)", &[&[K::Mod, K::Shift, K::Text("CLICK")]]),
+            all(
+                "Select messages (MessageSelect plugin)",
+                &[&[K::Mod, K::Shift, K::Text("CLICK")]],
+            ),
             all("Copy the selected messages", &[&[K::Mod, K::Text("C")]]),
         ],
     ),
     (
         "Navigation",
         &[
-            not_mac("Navigate forward and backward in page history", &[&[K::Alt, K::Left], &[K::Alt, K::Right]]),
-            mac("Navigate forward and backward in page history", &[&[K::Mod, K::Text("[")], &[K::Mod, K::Text("]")]]),
+            not_mac(
+                "Navigate forward and backward in page history",
+                &[&[K::Alt, K::Left], &[K::Alt, K::Right]],
+            ),
+            mac(
+                "Navigate forward and backward in page history",
+                &[&[K::Mod, K::Text("[")], &[K::Mod, K::Text("]")]],
+            ),
             all("Toggle QuickSwitcher", &[&[K::Mod, K::Text("K")]]),
         ],
     ),
     (
         "Voice and Video",
-        &[all("Toggle mute", &[&[K::Mod, K::Shift, K::Text("M")]]), all("Toggle deafen", &[&[K::Mod, K::Shift, K::Text("D")]])],
+        &[
+            all("Toggle mute", &[&[K::Mod, K::Shift, K::Text("M")]]),
+            all("Toggle deafen", &[&[K::Mod, K::Shift, K::Text("D")]]),
+        ],
     ),
     (
         "Chat",
@@ -87,7 +112,10 @@ const GROUPS: &[(&str, &[Shortcut])] = &[
             all("New line", &[&[K::Shift, K::Enter]]),
             all("Mark channel as read or cancel a reply", &[&[K::Esc]]),
             all("Pick from a mention, emoji or command list", &[&[K::Tab]]),
-            all("Move in a mention, emoji or command list", &[&[K::Up], &[K::Down]]),
+            all(
+                "Move in a mention, emoji or command list",
+                &[&[K::Up], &[K::Down]],
+            ),
         ],
     ),
     (
@@ -95,7 +123,10 @@ const GROUPS: &[(&str, &[Shortcut])] = &[
         &[
             all("Search", &[&[K::Mod, K::Text("F")]]),
             all("Open User Settings", &[&[K::Mod, K::Text(",")]]),
-            all("Zoom in or out", &[&[K::Mod, K::Text("+")], &[K::Mod, K::Text("-")]]),
+            all(
+                "Zoom in or out",
+                &[&[K::Mod, K::Text("+")], &[K::Mod, K::Text("-")]],
+            ),
             all("Reset zoom", &[&[K::Mod, K::Text("0")]]),
             all("Reload RustCord", &[&[K::Mod, K::Text("R")]]),
             all("Close a window or menu", &[&[K::Esc]]),
@@ -156,7 +187,11 @@ pub fn hint(combo: &[KeyToken], mac: bool) -> String {
         (K::Tab, _) => "Tab",
         _ => key_text(k, mac),
     };
-    combo.iter().map(|&k| word(k)).collect::<Vec<_>>().join(if mac { "" } else { "+" })
+    combo
+        .iter()
+        .map(|&k| word(k))
+        .collect::<Vec<_>>()
+        .join(if mac { "" } else { "+" })
 }
 
 /// The combination that opens and closes the Keyboard Combos dialog.
@@ -182,7 +217,10 @@ pub(crate) enum Action {
 impl Action {
     /// Zoom and closing the window also work before you're signed in.
     const fn signed_in_only(self) -> bool {
-        !matches!(self, Self::ZoomIn | Self::ZoomOut | Self::ZoomReset | Self::CloseWindow)
+        !matches!(
+            self,
+            Self::ZoomIn | Self::ZoomOut | Self::ZoomReset | Self::CloseWindow
+        )
     }
 
     /// Holding the keys repeats it.
@@ -252,7 +290,12 @@ fn other_dialog_up(ctx: &egui::Context) -> bool {
 }
 
 /// The dance arrows' keys, left to right.
-const ARROW_KEYS: [Key; 4] = [Key::ArrowLeft, Key::ArrowDown, Key::ArrowUp, Key::ArrowRight];
+const ARROW_KEYS: [Key; 4] = [
+    Key::ArrowLeft,
+    Key::ArrowDown,
+    Key::ArrowUp,
+    Key::ArrowRight,
+];
 
 impl RustCord {
     fn focus_search(&self, ctx: &egui::Context) {
@@ -265,12 +308,19 @@ impl RustCord {
         if self.shortcuts_open || other_dialog_up(ctx) {
             return;
         }
-        let home = self.current_guild.is_none() && (self.friends_open || self.current_channel.is_none());
+        let home =
+            self.current_guild.is_none() && (self.friends_open || self.current_channel.is_none());
         if home {
-            if !self.requests_open && self.store_page.is_none() && self.friends_tab != crate::features::FriendsTab::AddFriend {
+            if !self.requests_open
+                && self.store_page.is_none()
+                && self.friends_tab != crate::features::FriendsTab::AddFriend
+            {
                 ctx.memory_mut(|m| m.request_focus(egui::Id::new("friends_search_edit")));
             }
-        } else if self.current_channel.is_some() && !self.guild_page_active() && !self.showing_call_view() {
+        } else if self.current_channel.is_some()
+            && !self.guild_page_active()
+            && !self.showing_call_view()
+        {
             ctx.memory_mut(|m| m.request_focus(egui::Id::new("chat_search_input")));
         }
     }
@@ -310,24 +360,56 @@ impl RustCord {
         let combos = self.shortcuts_open;
         let mut close_combos = false;
         let mut actions = Vec::new();
-        let mut plugin_commands=Vec::new();
-        let plugin_allowed=signed_in&&!combos&&!self.settings_open&&self.switcher.is_none()
-            &&!other_dialog_up(ctx)&&ctx.memory(|m|m.focused().is_none());
-        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+        let mut plugin_commands = Vec::new();
+        let plugin_allowed = signed_in
+            && !combos
+            && !self.settings_open
+            && self.switcher.is_none()
+            && !other_dialog_up(ctx)
+            && ctx.memory(|m| m.focused().is_none());
+        let view =
+            crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
         ctx.input_mut(|i| {
             i.events.retain(|e| {
-                let egui::Event::Key { key, pressed, repeat, modifiers, .. } = e else {
+                let egui::Event::Key {
+                    key,
+                    pressed,
+                    repeat,
+                    modifiers,
+                    ..
+                } = e
+                else {
                     return true;
                 };
-                if combos && (*key == Key::Escape || (ARROW_KEYS.contains(key) && modifiers.is_none())) {
+                if combos
+                    && (*key == Key::Escape || (ARROW_KEYS.contains(key) && modifiers.is_none()))
+                {
                     close_combos |= *pressed && *key == Key::Escape;
                     return false;
                 }
-                let Some(act) = action(*key, *modifiers, MAC).filter(|a| signed_in || !a.signed_in_only()) else {
-                    if plugin_allowed&&*pressed&&!*repeat&&modifiers.command&&modifiers.shift&&!modifiers.alt {
-                        let f=match key {Key::F6=>6,Key::F7=>7,Key::F8=>8,Key::F9=>9,Key::F10=>10,Key::F11=>11,Key::F12=>12,_=>return true};
-                        if let Some(command)=self.rencord.shortcut_command(f,&view){
-                            plugin_commands.push(command);return false;
+                let Some(act) =
+                    action(*key, *modifiers, MAC).filter(|a| signed_in || !a.signed_in_only())
+                else {
+                    if plugin_allowed
+                        && *pressed
+                        && !*repeat
+                        && modifiers.command
+                        && modifiers.shift
+                        && !modifiers.alt
+                    {
+                        let f = match key {
+                            Key::F6 => 6,
+                            Key::F7 => 7,
+                            Key::F8 => 8,
+                            Key::F9 => 9,
+                            Key::F10 => 10,
+                            Key::F11 => 11,
+                            Key::F12 => 12,
+                            _ => return true,
+                        };
+                        if let Some(command) = self.rencord.shortcut_command(f, &view) {
+                            plugin_commands.push(command);
+                            return false;
                         }
                     }
                     return true;
@@ -341,8 +423,10 @@ impl RustCord {
         if close_combos {
             self.shortcuts_open = false;
         }
-        if let Some(channel)=self.current_channel{
-            for command in plugin_commands {self.run_local_plugin_command(channel,&command);}
+        if let Some(channel) = self.current_channel {
+            for command in plugin_commands {
+                self.run_local_plugin_command(channel, &command);
+            }
         }
         for act in actions {
             match act {
@@ -405,13 +489,20 @@ impl RustCord {
     /// or a click outside closes it.
     pub fn keyboard_combos_ui(&mut self, ctx: &egui::Context) {
         if !self.shortcuts_open {
-            if ctx.data(|d| d.get_temp::<[f64; 4]>(egui::Id::new("keyboard_combos_arrows")).is_some()) {
+            if ctx.data(|d| {
+                d.get_temp::<[f64; 4]>(egui::Id::new("keyboard_combos_arrows"))
+                    .is_some()
+            }) {
                 // Closed: its pictures go too.
                 ctx.data_mut(|d| d.remove::<[f64; 4]>(egui::Id::new("keyboard_combos_arrows")));
                 for (name, _) in SPRITES {
                     ctx.forget_image(&sprite_uri(name));
                 }
-                let key_arrow = super::add_server::tinted_svg(KEYCAP_ARROW_KEY, KEYCAP_ARROW, self.theme.interactive_active);
+                let key_arrow = super::add_server::tinted_svg(
+                    KEYCAP_ARROW_KEY,
+                    KEYCAP_ARROW,
+                    self.theme.interactive_active,
+                );
                 if let ImageSource::Bytes { uri, .. } = key_arrow {
                     ctx.forget_image(&uri);
                 }
@@ -420,37 +511,62 @@ impl RustCord {
         }
         let t = self.theme.clone();
         let screen = ctx.screen_rect();
-        let w = (screen.width() * 0.8).clamp(800.0, 950.0).min(screen.width() - 32.0);
+        let w = (screen.width() * 0.8)
+            .clamp(800.0, 950.0)
+            .min(screen.width() - 32.0);
         let max_h = screen.height() * 0.8;
-        let page = ctx.input_mut(|i| i.count_and_consume_key(Modifiers::NONE, Key::PageDown) as f32 - i.count_and_consume_key(Modifiers::NONE, Key::PageUp) as f32);
-
-        let dim = egui::Area::new(egui::Id::new(COMBOS_DIM)).order(Order::Tooltip).fixed_pos(screen.min).show(ctx, |ui| {
-            let _ = ui.allocate_exact_size(screen.size(), Sense::click());
-            ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(170));
+        let page = ctx.input_mut(|i| {
+            i.count_and_consume_key(Modifiers::NONE, Key::PageDown) as f32
+                - i.count_and_consume_key(Modifiers::NONE, Key::PageUp) as f32
         });
-        let area = egui::Area::new(egui::Id::new("keyboard_combos")).order(Order::Tooltip).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-            let shadow = egui::epaint::Shadow { offset: vec2(0.0, 4.0), blur: 8.0, spread: 0.0, color: Color32::from_black_alpha(41) };
-            egui::Frame::none().fill(t.bg_primary).rounding(12.0).stroke(Stroke::new(1.0_f32, t.border_subtle)).shadow(shadow).show(ui, |ui| {
-                ui.set_width(w);
-                ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                let header_h = combos_header(ui, &t, w);
-                let body = layout_groups(ui, &t, w);
-                // Fixed, not "what's left": an area's first frame is laid out
-                // in egui's small default size, which would otherwise stick.
-                let list_h = body.1.min(max_h - header_h).max(120.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("keyboard_combos_scroll")
-                    .min_scrolled_height(list_h)
-                    .max_height(list_h)
-                    .auto_shrink([false, true])
+
+        let dim = egui::Area::new(egui::Id::new(COMBOS_DIM))
+            .order(Order::Tooltip)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let _ = ui.allocate_exact_size(screen.size(), Sense::click());
+                ui.painter()
+                    .rect_filled(screen, 0.0, Color32::from_black_alpha(170));
+            });
+        let area = egui::Area::new(egui::Id::new("keyboard_combos"))
+            .order(Order::Tooltip)
+            .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                let shadow = egui::epaint::Shadow {
+                    offset: vec2(0.0, 4.0),
+                    blur: 8.0,
+                    spread: 0.0,
+                    color: Color32::from_black_alpha(41),
+                };
+                egui::Frame::none()
+                    .fill(t.bg_primary)
+                    .rounding(12.0)
+                    .stroke(Stroke::new(1.0_f32, t.border_subtle))
+                    .shadow(shadow)
                     .show(ui, |ui| {
-                        if page != 0.0 {
-                            ui.scroll_with_delta(vec2(0.0, -page * ui.clip_rect().height()));
-                        }
-                        paint_groups(ui, &t, w, body);
+                        ui.set_width(w);
+                        ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+                        let header_h = combos_header(ui, &t, w);
+                        let body = layout_groups(ui, &t, w);
+                        // Fixed, not "what's left": an area's first frame is laid out
+                        // in egui's small default size, which would otherwise stick.
+                        let list_h = body.1.min(max_h - header_h).max(120.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("keyboard_combos_scroll")
+                            .min_scrolled_height(list_h)
+                            .max_height(list_h)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                if page != 0.0 {
+                                    ui.scroll_with_delta(vec2(
+                                        0.0,
+                                        -page * ui.clip_rect().height(),
+                                    ));
+                                }
+                                paint_groups(ui, &t, w, body);
+                            });
                     });
             });
-        });
         ctx.set_sublayer(dim.response.layer_id, area.response.layer_id);
         if super::pressed_outside(ctx, area.response.rect) {
             self.shortcuts_open = false;
@@ -459,10 +575,22 @@ impl RustCord {
 }
 
 const SPRITES: [(&str, &[u8]); 4] = [
-    ("left", include_bytes!("../../assets/keyboard-combos/arrow-left.svg")),
-    ("down", include_bytes!("../../assets/keyboard-combos/arrow-down.svg")),
-    ("up", include_bytes!("../../assets/keyboard-combos/arrow-up.svg")),
-    ("right", include_bytes!("../../assets/keyboard-combos/arrow-right.svg")),
+    (
+        "left",
+        include_bytes!("../../assets/keyboard-combos/arrow-left.svg"),
+    ),
+    (
+        "down",
+        include_bytes!("../../assets/keyboard-combos/arrow-down.svg"),
+    ),
+    (
+        "up",
+        include_bytes!("../../assets/keyboard-combos/arrow-up.svg"),
+    ),
+    (
+        "right",
+        include_bytes!("../../assets/keyboard-combos/arrow-right.svg"),
+    ),
 ];
 /// Discord's arrow in a key (pointing down; turned for the others).
 const KEYCAP_ARROW: &[u8] = include_bytes!("../../assets/keyboard-combos/keycap-arrow.svg");
@@ -481,30 +609,63 @@ fn combos_header(ui: &mut Ui, t: &Theme, w: f32) -> f32 {
     let sub = ui.fonts(|f| {
         let mut job = egui::text::LayoutJob::single_section(
             "Master these to be the greatest Discord Discord Revolution player".into(),
-            egui::TextFormat { font_id: FontId::proportional(16.0), color: t.text_normal, line_height: Some(20.0), ..Default::default() },
+            egui::TextFormat {
+                font_id: FontId::proportional(16.0),
+                color: t.text_normal,
+                line_height: Some(20.0),
+                ..Default::default()
+            },
         );
         job.wrap.max_width = w - 80.0;
         f.layout_job(job)
     });
     let h = 59.0 + sub.size().y + 21.0;
     let (r, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
-    let title = ui.painter().layout_no_wrap("Keyboard Combos".into(), FontId::proportional(26.0), t.header_primary);
+    let title = ui.painter().layout_no_wrap(
+        "Keyboard Combos".into(),
+        FontId::proportional(26.0),
+        t.header_primary,
+    );
     let title_w = title.size().x;
-    ui.painter().galley(pos2(r.left() + 40.0, r.top() + 37.0 - title.size().y / 2.0), title, t.header_primary);
-    paint_combo(ui, t, pos2(r.left() + 40.0 + title_w + 20.0, r.top() + 25.0), COMBOS_TOGGLE);
-    ui.painter().galley(pos2(r.left() + 40.0, r.top() + 59.0), sub, t.text_normal);
+    ui.painter().galley(
+        pos2(r.left() + 40.0, r.top() + 37.0 - title.size().y / 2.0),
+        title,
+        t.header_primary,
+    );
+    paint_combo(
+        ui,
+        t,
+        pos2(r.left() + 40.0 + title_w + 20.0, r.top() + 25.0),
+        COMBOS_TOGGLE,
+    );
+    ui.painter()
+        .galley(pos2(r.left() + 40.0, r.top() + 59.0), sub, t.text_normal);
     // --opacity-black-8 under the subtitle.
-    ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, Color32::from_black_alpha(20)));
+    ui.painter().hline(
+        r.x_range(),
+        r.bottom() - 0.5,
+        Stroke::new(1.0_f32, Color32::from_black_alpha(20)),
+    );
 
     // The dance arrows: Discord's sprites, idle / flash (0.1 s) / lit.
     let now = ui.input(|i| i.time);
     let state_id = egui::Id::new("keyboard_combos_arrows");
     let mut lit_since: [f64; 4] = ui.data(|d| d.get_temp(state_id)).unwrap_or([f64::NAN; 4]);
     let clicked_until_id = egui::Id::new("keyboard_combos_clicked");
-    let mut clicked_until: [f64; 4] = ui.data(|d| d.get_temp(clicked_until_id)).unwrap_or([0.0; 4]);
+    let mut clicked_until: [f64; 4] = ui
+        .data(|d| d.get_temp(clicked_until_id))
+        .unwrap_or([0.0; 4]);
     for (i, (name, bytes)) in SPRITES.into_iter().enumerate() {
-        let a = Rect::from_min_size(pos2(r.right() - 40.0 - 232.0 + 4.0 + i as f32 * 58.0, r.top() + 26.0), vec2(50.0, 50.0));
-        let resp = ui.interact(a, state_id.with(i), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        let a = Rect::from_min_size(
+            pos2(
+                r.right() - 40.0 - 232.0 + 4.0 + i as f32 * 58.0,
+                r.top() + 26.0,
+            ),
+            vec2(50.0, 50.0),
+        );
+        let resp = ui
+            .interact(a, state_id.with(i), Sense::click())
+            .on_hover_cursor(CursorIcon::PointingHand);
         if resp.clicked() {
             clicked_until[i] = now + 0.5;
         }
@@ -517,18 +678,26 @@ fn combos_header(ui: &mut Ui, t: &Theme, w: f32) -> f32 {
         let frame = match now - lit_since[i] {
             d if d.is_nan() => 0.0,
             d if d < 0.1 => {
-                ui.ctx().request_repaint_after(Duration::from_secs_f64(0.1 - d));
+                ui.ctx()
+                    .request_repaint_after(Duration::from_secs_f64(0.1 - d));
                 1.0
             }
             _ => 2.0,
         };
         if now < clicked_until[i] {
-            ui.ctx().request_repaint_after(Duration::from_secs_f64(clicked_until[i] - now));
+            ui.ctx()
+                .request_repaint_after(Duration::from_secs_f64(clicked_until[i] - now));
         }
-        let src = ImageSource::Bytes { uri: sprite_uri(name).into(), bytes: Bytes::Static(bytes) };
+        let src = ImageSource::Bytes {
+            uri: sprite_uri(name).into(),
+            bytes: Bytes::Static(bytes),
+        };
         egui::Image::new(src)
             .fit_to_exact_size(vec2(50.0, 150.0))
-            .uv(Rect::from_min_max(pos2(0.0, frame / 3.0), pos2(1.0, (frame + 1.0) / 3.0)))
+            .uv(Rect::from_min_max(
+                pos2(0.0, frame / 3.0),
+                pos2(1.0, (frame + 1.0) / 3.0),
+            ))
             .paint_at(ui, a);
     }
     ui.data_mut(|d| {
@@ -543,7 +712,11 @@ fn key_width(ui: &Ui, k: KeyToken) -> f32 {
     if is_arrow(k) && !MAC {
         return 24.0;
     }
-    let text = ui.fonts(|f| f.layout_no_wrap(key_text(k, MAC).into(), semibold(12.0), Color32::WHITE).size().x);
+    let text = ui.fonts(|f| {
+        f.layout_no_wrap(key_text(k, MAC).into(), semibold(12.0), Color32::WHITE)
+            .size()
+            .x
+    });
     (text + 14.0).max(14.0)
 }
 
@@ -552,7 +725,8 @@ fn is_arrow(k: KeyToken) -> bool {
 }
 
 fn combo_width(ui: &Ui, combo: &[KeyToken]) -> f32 {
-    combo.iter().map(|&k| key_width(ui, k)).sum::<f32>() + 3.0 * combo.len().saturating_sub(1) as f32
+    combo.iter().map(|&k| key_width(ui, k)).sum::<f32>()
+        + 3.0 * combo.len().saturating_sub(1) as f32
 }
 
 /// Discord's key combo: 23 px keys 3 px apart on --background-mod-muted,
@@ -565,7 +739,19 @@ fn paint_combo(ui: &Ui, t: &Theme, at: egui::Pos2, combo: &[KeyToken]) {
         let r = Rect::from_min_size(pos2(x, at.y), vec2(kw, 23.0));
         let p = ui.painter();
         p.rect(r, 4.0, overlay(0.08), Stroke::new(1.0_f32, t.border_subtle));
-        p.rect_filled(Rect::from_min_max(pos2(r.left() + 1.0, r.bottom() - 5.0), pos2(r.right() - 1.0, r.bottom() - 1.0)), Rounding { nw: 0.0, ne: 0.0, sw: 3.0, se: 3.0 }, overlay(0.08));
+        p.rect_filled(
+            Rect::from_min_max(
+                pos2(r.left() + 1.0, r.bottom() - 5.0),
+                pos2(r.right() - 1.0, r.bottom() - 1.0),
+            ),
+            Rounding {
+                nw: 0.0,
+                ne: 0.0,
+                sw: 3.0,
+                se: 3.0,
+            },
+            overlay(0.08),
+        );
         if is_arrow(k) && !MAC {
             let turn = match k {
                 K::Up => std::f32::consts::PI,
@@ -573,12 +759,25 @@ fn paint_combo(ui: &Ui, t: &Theme, at: egui::Pos2, combo: &[KeyToken]) {
                 K::Right => -std::f32::consts::FRAC_PI_2,
                 _ => 0.0,
             };
-            egui::Image::new(super::add_server::tinted_svg(KEYCAP_ARROW_KEY, KEYCAP_ARROW, t.interactive_active))
-                .fit_to_exact_size(vec2(10.0, 10.0))
-                .rotate(turn, vec2(0.5, 0.5))
-                .paint_at(ui, Rect::from_min_size(pos2(r.left() + 7.0, r.top() + 4.0), vec2(10.0, 10.0)));
+            egui::Image::new(super::add_server::tinted_svg(
+                KEYCAP_ARROW_KEY,
+                KEYCAP_ARROW,
+                t.interactive_active,
+            ))
+            .fit_to_exact_size(vec2(10.0, 10.0))
+            .rotate(turn, vec2(0.5, 0.5))
+            .paint_at(
+                ui,
+                Rect::from_min_size(pos2(r.left() + 7.0, r.top() + 4.0), vec2(10.0, 10.0)),
+            );
         } else {
-            p.text(pos2(r.center().x, r.top() + 10.0), Align2::CENTER_CENTER, key_text(k, MAC), semibold(12.0), t.interactive_active);
+            p.text(
+                pos2(r.center().x, r.top() + 10.0),
+                Align2::CENTER_CENTER,
+                key_text(k, MAC),
+                semibold(12.0),
+                t.interactive_active,
+            );
         }
         x += kw + 3.0;
     }
@@ -632,7 +831,12 @@ fn layout_groups(ui: &Ui, t: &Theme, w: f32) -> (Vec<Group>, f32) {
     let label_job = |text: &str, wrap: f32| {
         let mut job = egui::text::LayoutJob::single_section(
             text.into(),
-            egui::TextFormat { font_id: FontId::proportional(14.0), color: t.text_normal, line_height: Some(18.0), ..Default::default() },
+            egui::TextFormat {
+                font_id: FontId::proportional(14.0),
+                color: t.text_normal,
+                line_height: Some(18.0),
+                ..Default::default()
+            },
         );
         job.wrap.max_width = wrap;
         job
@@ -641,17 +845,27 @@ fn layout_groups(ui: &Ui, t: &Theme, w: f32) -> (Vec<Group>, f32) {
     let mut y = 0.0;
     for (name, list) in groups(MAC) {
         let top = y;
-        let heading = ui.painter().layout_no_wrap(name.into(), semibold(20.0), t.header_primary);
+        let heading = ui
+            .painter()
+            .layout_no_wrap(name.into(), semibold(20.0), t.header_primary);
         y += 24.0 + 24.0 + 8.0 + 8.0;
         let n = grid_columns(avail);
         let widest: Vec<f32> = (0..n)
             .map(|c| {
-                list.iter().skip(c).step_by(n).map(|s| {
-                    let label = ui.fonts(|f| f.layout_job(label_job(s.label, f32::INFINITY)).size().x);
-                    let keys = s.combos.iter().map(|combo| combo_width(ui, combo)).fold(0.0, f32::max);
-                    label.max(keys) + 24.0
-                })
-                .fold(0.0, f32::max)
+                list.iter()
+                    .skip(c)
+                    .step_by(n)
+                    .map(|s| {
+                        let label =
+                            ui.fonts(|f| f.layout_job(label_job(s.label, f32::INFINITY)).size().x);
+                        let keys = s
+                            .combos
+                            .iter()
+                            .map(|combo| combo_width(ui, combo))
+                            .fold(0.0, f32::max);
+                        label.max(keys) + 24.0
+                    })
+                    .fold(0.0, f32::max)
             })
             .collect();
         let widths = grid_widths(avail, &widest);
@@ -662,11 +876,18 @@ fn layout_groups(ui: &Ui, t: &Theme, w: f32) -> (Vec<Group>, f32) {
             for (c, s) in row.iter().enumerate() {
                 let label = ui.fonts(|f| f.layout_job(label_job(s.label, widths[c] - 24.0)));
                 let h = 12.0 + label.size().y + 8.0 + 31.0 * s.combos.len() as f32 + 12.0;
-                row_cards.push(Card { label, combos: s.combos, rect: Rect::from_min_size(pos2(x, y), vec2(widths[c], h)) });
+                row_cards.push(Card {
+                    label,
+                    combos: s.combos,
+                    rect: Rect::from_min_size(pos2(x, y), vec2(widths[c], h)),
+                });
                 x += widths[c] + 24.0;
             }
             // Grid rows stretch their cards to the tallest.
-            let row_h = row_cards.iter().map(|c| c.rect.height()).fold(0.0, f32::max);
+            let row_h = row_cards
+                .iter()
+                .map(|c| c.rect.height())
+                .fold(0.0, f32::max);
             for card in &mut row_cards {
                 card.rect.set_height(row_h);
             }
@@ -676,7 +897,12 @@ fn layout_groups(ui: &Ui, t: &Theme, w: f32) -> (Vec<Group>, f32) {
         // The last row's gap becomes the grid's 8 px padding, then the
         // group's 24 px.
         y += 8.0;
-        out.push(Group { heading, top, cards, bottom: y });
+        out.push(Group {
+            heading,
+            top,
+            cards,
+            bottom: y,
+        });
         y += 1.0;
     }
     (out, y - 1.0)
@@ -688,18 +914,32 @@ fn paint_groups(ui: &mut Ui, t: &Theme, w: f32, (groups, h): (Vec<Group>, f32)) 
     let last = groups.len().saturating_sub(1);
     for (i, g) in groups.into_iter().enumerate() {
         let heading_h = g.heading.size().y;
-        ui.painter().galley(pos2(24.0, g.top + 36.0 - heading_h / 2.0) + o, g.heading, t.header_primary);
+        ui.painter().galley(
+            pos2(24.0, g.top + 36.0 - heading_h / 2.0) + o,
+            g.heading,
+            t.header_primary,
+        );
         for card in g.cards {
             let cr = card.rect.translate(o);
             ui.painter().rect_filled(cr, 8.0, overlay(0.08));
             let label_h = card.label.size().y;
-            ui.painter().galley(cr.min + vec2(12.0, 12.0), card.label, t.text_normal);
+            ui.painter()
+                .galley(cr.min + vec2(12.0, 12.0), card.label, t.text_normal);
             for (j, combo) in card.combos.iter().enumerate() {
-                paint_combo(ui, t, cr.min + vec2(12.0, 12.0 + label_h + 8.0 + 31.0 * j as f32), combo);
+                paint_combo(
+                    ui,
+                    t,
+                    cr.min + vec2(12.0, 12.0 + label_h + 8.0 + 31.0 * j as f32),
+                    combo,
+                );
             }
         }
         if i < last {
-            ui.painter().hline((r.left() + 16.0)..=(r.right() - 16.0), r.top() + g.bottom + 0.5, Stroke::new(1.0_f32, t.border_subtle));
+            ui.painter().hline(
+                (r.left() + 16.0)..=(r.right() - 16.0),
+                r.top() + g.bottom + 0.5,
+                Stroke::new(1.0_f32, t.border_subtle),
+            );
         }
     }
 }
@@ -716,23 +956,42 @@ mod tests {
         assert_eq!(key_text(K::Enter, true), "⏎");
         assert_eq!(hint(COMBOS_TOGGLE, false), "Ctrl+/");
         assert_eq!(hint(COMBOS_TOGGLE, true), "⌘/");
-        assert_eq!(hint(&[K::Mod, K::Shift, K::Text("M")], false), "Ctrl+Shift+M");
+        assert_eq!(
+            hint(&[K::Mod, K::Shift, K::Text("M")], false),
+            "Ctrl+Shift+M"
+        );
         assert_eq!(hint(&[K::Mod, K::Shift, K::Text("M")], true), "⌘⇧M");
     }
 
     #[test]
     fn each_platform_lists_its_own_history_keys() {
         let label = "Navigate forward and backward in page history";
-        let find = |mac: bool| groups(mac).flat_map(|(_, l)| l).filter(|s| s.label == label).map(|s| s.combos[0]).collect::<Vec<_>>();
+        let find = |mac: bool| {
+            groups(mac)
+                .flat_map(|(_, l)| l)
+                .filter(|s| s.label == label)
+                .map(|s| s.combos[0])
+                .collect::<Vec<_>>()
+        };
         assert_eq!(find(false), [&[K::Alt, K::Left][..]]);
         assert_eq!(find(true), [&[K::Mod, K::Text("[")][..]]);
-        assert!(groups(false).flat_map(|(_, l)| l).all(|s| s.label != "Close the window"));
+        assert!(groups(false)
+            .flat_map(|(_, l)| l)
+            .all(|s| s.label != "Close the window"));
     }
 
     #[test]
     fn shortcuts_leave_text_editing_and_altgr_alone() {
-        let cmd_mac = Modifiers { command: true, mac_cmd: true, ..Default::default() };
-        let ctrl_win = Modifiers { command: true, ctrl: true, ..Default::default() };
+        let cmd_mac = Modifiers {
+            command: true,
+            mac_cmd: true,
+            ..Default::default()
+        };
+        let ctrl_win = Modifiers {
+            command: true,
+            ctrl: true,
+            ..Default::default()
+        };
         for (m, mac) in [(cmd_mac, true), (ctrl_win, false)] {
             assert_eq!(action(Key::K, m, mac), Some(Action::QuickSwitcher));
             assert_eq!(action(Key::Comma, m, mac), Some(Action::Settings));
@@ -754,7 +1013,10 @@ mod tests {
             }
         }
         // History: Alt + ← / → off macOS, ⌘ [ / ] on it (Alt + arrows move by word there).
-        let alt = Modifiers { alt: true, ..Default::default() };
+        let alt = Modifiers {
+            alt: true,
+            ..Default::default()
+        };
         assert_eq!(action(Key::ArrowLeft, alt, false), Some(Action::Back));
         assert_eq!(action(Key::ArrowRight, alt, false), Some(Action::Forward));
         assert_eq!(action(Key::ArrowLeft, alt, true), None);
@@ -764,8 +1026,16 @@ mod tests {
         assert_eq!(action(Key::W, cmd_mac, true), Some(Action::CloseWindow));
         assert_eq!(action(Key::W, ctrl_win, false), None);
         // macOS's Ctrl text-editing keys and AltGr (Ctrl + Alt) never count.
-        let ctrl_mac = Modifiers { ctrl: true, ..Default::default() };
-        let altgr = Modifiers { command: true, ctrl: true, alt: true, ..Default::default() };
+        let ctrl_mac = Modifiers {
+            ctrl: true,
+            ..Default::default()
+        };
+        let altgr = Modifiers {
+            command: true,
+            ctrl: true,
+            alt: true,
+            ..Default::default()
+        };
         assert_eq!(action(Key::K, ctrl_mac, true), None);
         assert_eq!(action(Key::K, altgr, false), None);
         assert_eq!(action(Key::ArrowLeft, altgr, false), None);
@@ -775,11 +1045,28 @@ mod tests {
     fn zoom_keys_with_alt_leave_the_zoom_alone() {
         let ctx = egui::Context::default();
         crate::features::own_zoom_keys(&ctx);
-        let altgr = Modifiers { command: true, ctrl: true, alt: true, ..Default::default() };
+        let altgr = Modifiers {
+            command: true,
+            ctrl: true,
+            alt: true,
+            ..Default::default()
+        };
         for key in [Key::Plus, Key::Equals, Key::Minus] {
             assert_eq!(action(key, altgr, false), None);
-            let event = egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: altgr };
-            let _ = ctx.run(egui::RawInput { events: vec![event], ..Default::default() }, |_| {});
+            let event = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: altgr,
+            };
+            let _ = ctx.run(
+                egui::RawInput {
+                    events: vec![event],
+                    ..Default::default()
+                },
+                |_| {},
+            );
             let _ = ctx.run(Default::default(), |_| {});
             assert_eq!(ctx.zoom_factor(), 1.0, "{key:?}");
         }
@@ -800,7 +1087,11 @@ mod tests {
         assert_eq!(grid_columns(902.0), 4);
         assert_eq!(grid_columns(150.0), 1);
         let w = grid_widths(902.0, &[400.0, 187.0, 400.0, 400.0]);
-        assert!((w[0] - 214.33).abs() < 0.05 && (w[1] - 187.0).abs() < 0.01 && (w[3] - 214.33).abs() < 0.05);
+        assert!(
+            (w[0] - 214.33).abs() < 0.05
+                && (w[1] - 187.0).abs() < 0.01
+                && (w[3] - 214.33).abs() < 0.05
+        );
         // Short cards keep 180 px and the room stays on the right.
         assert_eq!(grid_widths(902.0, &[100.0; 4]), vec![180.0; 4]);
     }

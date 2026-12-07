@@ -7,13 +7,16 @@ use discord::model::Id;
 pub struct SilentTyping;
 
 impl Plugin for SilentTyping {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::TYPING }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::TYPING
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "SilentTyping",
             name: "SilentTyping",
-            description: "Prevents sending typing indicators so others don't see when you're typing.",
+            description:
+                "Prevents sending typing indicators so others don't see when you're typing.",
             authors: &["RustCord", "DevModee"],
             vencord_equivalent: Some("SilentTyping"),
             default_enabled: false,
@@ -57,15 +60,22 @@ mod tests {
     #[test]
     fn suppresses_typing_by_default() {
         let s = settings();
-        let cx = Cx { me: None, settings: &s };
+        let cx = Cx {
+            me: None,
+            settings: &s,
+        };
         assert!(!SilentTyping.typing(&cx, Id(123456)));
     }
 
     #[test]
     fn allows_typing_in_ignored_channels() {
         let mut s = settings();
-        s.set("ignoreChannels", SettingValue::Text("111, 222\n333".into())).unwrap();
-        let cx = Cx { me: None, settings: &s };
+        s.set("ignoreChannels", SettingValue::Text("111, 222\n333".into()))
+            .unwrap();
+        let cx = Cx {
+            me: None,
+            settings: &s,
+        };
         assert!(SilentTyping.typing(&cx, Id(111)));
         assert!(SilentTyping.typing(&cx, Id(222)));
         assert!(SilentTyping.typing(&cx, Id(333)));
@@ -86,7 +96,8 @@ mod tests {
         r.set_enabled(idx, true).unwrap();
         assert!(!r.typing(Id(99)));
 
-        r.set_setting(idx, "ignoreChannels", SettingValue::Text("99".into())).unwrap();
+        r.set_setting(idx, "ignoreChannels", SettingValue::Text("99".into()))
+            .unwrap();
         assert!(r.typing(Id(99)));
         assert!(!r.typing(Id(100)));
     }

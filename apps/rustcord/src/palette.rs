@@ -28,8 +28,24 @@ struct VBox {
 }
 
 impl VBox {
-    fn new(r1: usize, r2: usize, g1: usize, g2: usize, b1: usize, b2: usize, histo: &[u64]) -> Self {
-        let mut v = VBox { r1, r2, g1, g2, b1, b2, count: 0 };
+    fn new(
+        r1: usize,
+        r2: usize,
+        g1: usize,
+        g2: usize,
+        b1: usize,
+        b2: usize,
+        histo: &[u64],
+    ) -> Self {
+        let mut v = VBox {
+            r1,
+            r2,
+            g1,
+            g2,
+            b1,
+            b2,
+            count: 0,
+        };
         v.count = v.recount(histo);
         v
     }
@@ -68,7 +84,11 @@ impl VBox {
             [(rs / tot) as u8, (gs / tot) as u8, (bs / tot) as u8]
         } else {
             let m = |a: usize, b: usize| (mult * (a + b + 1) as f64 / 2.0) as u8;
-            [m(self.r1, self.r2), m(self.g1, self.g2), m(self.b1, self.b2)]
+            [
+                m(self.r1, self.r2),
+                m(self.g1, self.g2),
+                m(self.b1, self.b2),
+            ]
         }
     }
 }
@@ -86,7 +106,13 @@ fn median_cut(histo: &[u64], vbox: &VBox) -> Option<(VBox, Option<VBox>)> {
     let bw = vbox.b2 - vbox.b1 + 1;
     let maxw = rw.max(gw).max(bw);
     // 0 = red, 1 = green, 2 = blue
-    let axis = if maxw == rw { 0 } else if maxw == gw { 1 } else { 2 };
+    let axis = if maxw == rw {
+        0
+    } else if maxw == gw {
+        1
+    } else {
+        2
+    };
     let (lo, hi) = match axis {
         0 => (vbox.r1, vbox.r2),
         1 => (vbox.g1, vbox.g2),
@@ -127,7 +153,11 @@ fn median_cut(histo: &[u64], vbox: &VBox) -> Option<(VBox, Option<VBox>)> {
         if partial[i] as f64 > total as f64 / 2.0 {
             let left = i - lo;
             let right = hi - i;
-            let mut d2 = if left <= right { (hi as i64 - 1).min((i as f64 + right as f64 / 2.0) as i64) } else { (lo as i64).max((i as f64 - 1.0 - left as f64 / 2.0) as i64) };
+            let mut d2 = if left <= right {
+                (hi as i64 - 1).min((i as f64 + right as f64 / 2.0) as i64)
+            } else {
+                (lo as i64).max((i as f64 - 1.0 - left as f64 / 2.0) as i64)
+            };
             d2 = d2.max(lo as i64);
             let mut d2 = d2 as usize;
             // Avoid empty boxes.
@@ -183,7 +213,9 @@ fn iterate(boxes: &mut Vec<VBox>, histo: &[u64], target: f64, key: fn(&VBox) -> 
             niters += 1;
             continue;
         }
-        let Some((a, b)) = median_cut(histo, &vbox) else { return };
+        let Some((a, b)) = median_cut(histo, &vbox) else {
+            return;
+        };
         boxes.push(a);
         if let Some(b) = b {
             boxes.push(b);
@@ -198,9 +230,14 @@ fn quantize(pixels: &[[u8; 3]], max_colors: usize) -> Vec<[u8; 3]> {
         return Vec::new();
     }
     let mut histo = vec![0u64; 1 << (3 * SIGBITS)];
-    let (mut rmin, mut rmax, mut gmin, mut gmax, mut bmin, mut bmax) = (usize::MAX, 0, usize::MAX, 0, usize::MAX, 0);
+    let (mut rmin, mut rmax, mut gmin, mut gmax, mut bmin, mut bmax) =
+        (usize::MAX, 0, usize::MAX, 0, usize::MAX, 0);
     for p in pixels {
-        let (r, g, b) = ((p[0] >> RSHIFT) as usize, (p[1] >> RSHIFT) as usize, (p[2] >> RSHIFT) as usize);
+        let (r, g, b) = (
+            (p[0] >> RSHIFT) as usize,
+            (p[1] >> RSHIFT) as usize,
+            (p[2] >> RSHIFT) as usize,
+        );
         histo[index(r, g, b)] += 1;
         rmin = rmin.min(r);
         rmax = rmax.max(r);
@@ -210,8 +247,15 @@ fn quantize(pixels: &[[u8; 3]], max_colors: usize) -> Vec<[u8; 3]> {
         bmax = bmax.max(b);
     }
     let mut boxes = vec![VBox::new(rmin, rmax, gmin, gmax, bmin, bmax, &histo)];
-    iterate(&mut boxes, &histo, FRACT_BY_POPULATIONS * max_colors as f64, |v| v.count);
-    iterate(&mut boxes, &histo, max_colors as f64, |v| v.count * v.volume());
+    iterate(
+        &mut boxes,
+        &histo,
+        FRACT_BY_POPULATIONS * max_colors as f64,
+        |v| v.count,
+    );
+    iterate(&mut boxes, &histo, max_colors as f64, |v| {
+        v.count * v.volume()
+    });
     boxes.sort_by_key(|v| v.count * v.volume());
     boxes.iter().rev().map(|v| v.avg(&histo)).collect()
 }
@@ -270,7 +314,12 @@ mod tests {
         }
         let c = dominant(&img, 64, 64).unwrap();
         // Quantised to 5 bits a channel: within one bucket of the input.
-        assert!((c[0] as i32 - 149).abs() <= 8 && (c[1] as i32 - 146).abs() <= 8 && (c[2] as i32 - 153).abs() <= 8, "{c:?}");
+        assert!(
+            (c[0] as i32 - 149).abs() <= 8
+                && (c[1] as i32 - 146).abs() <= 8
+                && (c[2] as i32 - 153).abs() <= 8,
+            "{c:?}"
+        );
     }
 
     #[test]
@@ -278,7 +327,11 @@ mod tests {
         // Three quarters dark red, a quarter blue: red-ish first.
         let mut img = Vec::new();
         for i in 0..(80 * 80) {
-            img.extend_from_slice(if (i / 10) % 4 == 0 { &[20, 40, 220, 255] } else { &[150, 20, 20, 255] });
+            img.extend_from_slice(if (i / 10) % 4 == 0 {
+                &[20, 40, 220, 255]
+            } else {
+                &[150, 20, 20, 255]
+            });
         }
         let c = dominant(&img, 80, 80).unwrap();
         assert!(c[0] > c[2], "{c:?}");
@@ -288,7 +341,11 @@ mod tests {
     fn white_and_clear_pixels_are_skipped() {
         let mut img = Vec::new();
         for i in 0..(50 * 50) {
-            img.extend_from_slice(if (i / 10) % 2 == 0 { &[255, 255, 255, 255] } else { &[10, 200, 10, 255] });
+            img.extend_from_slice(if (i / 10) % 2 == 0 {
+                &[255, 255, 255, 255]
+            } else {
+                &[10, 200, 10, 255]
+            });
         }
         let c = dominant(&img, 50, 50).unwrap();
         assert!(c[1] > 150 && c[0] < 60, "{c:?}");

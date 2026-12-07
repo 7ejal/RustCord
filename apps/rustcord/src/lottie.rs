@@ -11,8 +11,8 @@
 
 use serde_json::Value;
 use tiny_skia::{
-    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Mask, MaskType, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Point,
-    RadialGradient, Shader, SpreadMode, Stroke, Transform,
+    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Mask, MaskType, Paint, Path,
+    PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Shader, SpreadMode, Stroke, Transform,
 };
 
 /// A parsed animation: its frame rate, frame range, size and layers.
@@ -29,11 +29,24 @@ impl Animation {
     pub fn parse(bytes: &[u8]) -> Result<Self, String> {
         let root: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
         let num = |k: &str| root[k].as_f64();
-        let (fr, ip, op, w, h) = (num("fr").unwrap_or(60.0), num("ip").unwrap_or(0.0), num("op").unwrap_or(60.0), num("w").unwrap_or(512.0), num("h").unwrap_or(512.0));
+        let (fr, ip, op, w, h) = (
+            num("fr").unwrap_or(60.0),
+            num("ip").unwrap_or(0.0),
+            num("op").unwrap_or(60.0),
+            num("w").unwrap_or(512.0),
+            num("h").unwrap_or(512.0),
+        );
         if !(fr > 0.0 && op > ip && w > 0.0 && h > 0.0) || !root["layers"].is_array() {
             return Err("not a Lottie animation".into());
         }
-        Ok(Animation { root, fr, ip, op, w, h })
+        Ok(Animation {
+            root,
+            fr,
+            ip,
+            op,
+            w,
+            h,
+        })
     }
 
     /// Draw frame `frame` into a `size` × `size` picture (premultiplied RGBA).
@@ -41,7 +54,15 @@ impl Animation {
         let mut px = Pixmap::new(size, size)?;
         let k = (size as f64 / self.w.max(self.h)) as f32;
         let tf = Transform::from_scale(k, k);
-        render_layers(&self.root, self.root["layers"].as_array()?, frame, tf, 1.0, &mut px, 0);
+        render_layers(
+            &self.root,
+            self.root["layers"].as_array()?,
+            frame,
+            tf,
+            1.0,
+            &mut px,
+            0,
+        );
         Some(px)
     }
 }
@@ -64,7 +85,9 @@ fn ease(x1: f64, y1: f64, x2: f64, y2: f64, x: f64) -> f64 {
     if x >= 1.0 {
         return 1.0;
     }
-    let bez = |t: f64, a: f64, b: f64| 3.0 * (1.0 - t) * (1.0 - t) * t * a + 3.0 * (1.0 - t) * t * t * b + t * t * t;
+    let bez = |t: f64, a: f64, b: f64| {
+        3.0 * (1.0 - t) * (1.0 - t) * t * a + 3.0 * (1.0 - t) * t * t * b + t * t * t
+    };
     let (mut lo, mut hi) = (0.0, 1.0);
     let mut t = x;
     for _ in 0..30 {
@@ -88,7 +111,12 @@ fn key_ease(k: &Value, d: usize, x: f64) -> f64 {
         let a = nums(v);
         a.get(d).or(a.first()).copied().unwrap_or(0.0)
     };
-    let (ox, oy, ix, iy) = (pick(&k["o"]["x"]), pick(&k["o"]["y"]), pick(&k["i"]["x"]), pick(&k["i"]["y"]));
+    let (ox, oy, ix, iy) = (
+        pick(&k["o"]["x"]),
+        pick(&k["o"]["y"]),
+        pick(&k["i"]["x"]),
+        pick(&k["i"]["y"]),
+    );
     if k["o"].is_null() || k["i"].is_null() {
         return x;
     }
@@ -104,7 +132,10 @@ enum At<'a> {
 
 fn at<'a>(prop: &'a Value, t: f64) -> Option<At<'a>> {
     let k = &prop["k"];
-    let animated = prop["a"].as_i64() == Some(1) || (k.is_array() && k.as_array().is_some_and(|a| a.first().is_some_and(|f| f.get("t").is_some())));
+    let animated = prop["a"].as_i64() == Some(1)
+        || (k.is_array()
+            && k.as_array()
+                .is_some_and(|a| a.first().is_some_and(|f| f.get("t").is_some())));
     if !animated {
         return Some(At::Fixed(k));
     }
@@ -118,13 +149,20 @@ fn at<'a>(prop: &'a Value, t: f64) -> Option<At<'a>> {
     }
     for w in keys.windows(2) {
         let (a, b) = (&w[0], &w[1]);
-        let (ta, tb) = (a["t"].as_f64().unwrap_or(0.0), b["t"].as_f64().unwrap_or(0.0));
+        let (ta, tb) = (
+            a["t"].as_f64().unwrap_or(0.0),
+            b["t"].as_f64().unwrap_or(0.0),
+        );
         if t < tb {
             if a["h"].as_i64() == Some(1) || tb <= ta {
                 return Some(At::Fixed(&a["s"]));
             }
             // Old files give the end value on the key itself ("e").
-            let end = if a.get("e").is_some_and(|e| !e.is_null()) { &a["e"] } else { &b["s"] };
+            let end = if a.get("e").is_some_and(|e| !e.is_null()) {
+                &a["e"]
+            } else {
+                &b["s"]
+            };
             return Some(At::Between(&a["s"], end, a, (t - ta) / (tb - ta)));
         }
     }
@@ -132,7 +170,11 @@ fn at<'a>(prop: &'a Value, t: f64) -> Option<At<'a>> {
     // The last key may carry only "t" (old files): its value is the previous "e".
     if last.get("s").is_none() {
         let prev = &keys[keys.len() - 2];
-        return Some(At::Fixed(if prev.get("e").is_some() { &prev["e"] } else { &prev["s"] }));
+        return Some(At::Fixed(if prev.get("e").is_some() {
+            &prev["e"]
+        } else {
+            &prev["s"]
+        }));
     }
     Some(At::Fixed(&last["s"]))
 }
@@ -145,23 +187,36 @@ fn value(prop: &Value, t: f64) -> Vec<f64> {
         Some(At::Between(a, b, key, x)) => {
             let (a, b) = (nums(a), nums(b));
             // Curved motion (spatial tangents) for 2D positions.
-            if a.len() >= 2 && b.len() >= 2 && (key.get("to").is_some() || key.get("ti").is_some()) {
+            if a.len() >= 2 && b.len() >= 2 && (key.get("to").is_some() || key.get("ti").is_some())
+            {
                 let to = nums(&key["to"]);
                 let ti = nums(&key["ti"]);
-                if to.len() >= 2 && ti.len() >= 2 && (to[0] != 0.0 || to[1] != 0.0 || ti[0] != 0.0 || ti[1] != 0.0) {
+                if to.len() >= 2
+                    && ti.len() >= 2
+                    && (to[0] != 0.0 || to[1] != 0.0 || ti[0] != 0.0 || ti[1] != 0.0)
+                {
                     let p = key_ease(key, 0, x);
                     let c1 = (a[0] + to[0], a[1] + to[1]);
                     let c2 = (b[0] + ti[0], b[1] + ti[1]);
                     let q = 1.0 - p;
-                    let bx = q * q * q * a[0] + 3.0 * q * q * p * c1.0 + 3.0 * q * p * p * c2.0 + p * p * p * b[0];
-                    let by = q * q * q * a[1] + 3.0 * q * q * p * c1.1 + 3.0 * q * p * p * c2.1 + p * p * p * b[1];
+                    let bx = q * q * q * a[0]
+                        + 3.0 * q * q * p * c1.0
+                        + 3.0 * q * p * p * c2.0
+                        + p * p * p * b[0];
+                    let by = q * q * q * a[1]
+                        + 3.0 * q * q * p * c1.1
+                        + 3.0 * q * p * p * c2.1
+                        + p * p * p * b[1];
                     return vec![bx, by];
                 }
             }
-            a.iter().enumerate().map(|(d, va)| {
-                let vb = b.get(d).copied().unwrap_or(*va);
-                va + (vb - va) * key_ease(key, d, x)
-            }).collect()
+            a.iter()
+                .enumerate()
+                .map(|(d, va)| {
+                    let vb = b.get(d).copied().unwrap_or(*va);
+                    va + (vb - va) * key_ease(key, d, x)
+                })
+                .collect()
         }
     }
 }
@@ -178,11 +233,19 @@ fn point(prop: &Value, t: f64, default: (f64, f64)) -> (f64, f64) {
         return default;
     }
     // Split position: x and y animated separately.
-    if prop["s"].as_bool() == Some(true) || prop.get("x").is_some_and(|x| x.is_object()) && prop.get("k").is_none() {
-        return (scalar(&prop["x"], t, default.0), scalar(&prop["y"], t, default.1));
+    if prop["s"].as_bool() == Some(true)
+        || prop.get("x").is_some_and(|x| x.is_object()) && prop.get("k").is_none()
+    {
+        return (
+            scalar(&prop["x"], t, default.0),
+            scalar(&prop["y"], t, default.1),
+        );
     }
     let v = value(prop, t);
-    (v.first().copied().unwrap_or(default.0), v.get(1).copied().unwrap_or(default.1))
+    (
+        v.first().copied().unwrap_or(default.0),
+        v.get(1).copied().unwrap_or(default.1),
+    )
 }
 
 /// A bezier shape ({c, v, i, o}) at time `t`, interpolating vertex by vertex.
@@ -209,13 +272,17 @@ fn shape(prop: &Value, t: f64) -> Option<(bool, Vec<[f64; 6]>)> {
             let (ca, pa) = one(a)?;
             let (_, pb) = one(b)?;
             let p = key_ease(key, 0, x);
-            let pts = pa.iter().zip(pb.iter().chain(std::iter::repeat(pa.last()?))).map(|(u, v)| {
-                let mut out = [0.0; 6];
-                for k in 0..6 {
-                    out[k] = u[k] + (v[k] - u[k]) * p;
-                }
-                out
-            }).collect();
+            let pts = pa
+                .iter()
+                .zip(pb.iter().chain(std::iter::repeat(pa.last()?)))
+                .map(|(u, v)| {
+                    let mut out = [0.0; 6];
+                    for k in 0..6 {
+                        out[k] = u[k] + (v[k] - u[k]) * p;
+                    }
+                    out
+                })
+                .collect();
             Some((ca, pts))
         }
     }
@@ -231,9 +298,20 @@ fn transform(ks: &Value, t: f64) -> (Transform, f32) {
     }
     let (ax, ay) = point(&ks["a"], t, (0.0, 0.0));
     let (px, py) = point(&ks["p"], t, (0.0, 0.0));
-    let s = if ks["s"].is_null() { vec![100.0, 100.0] } else { value(&ks["s"], t) };
-    let (sx, sy) = (s.first().copied().unwrap_or(100.0) / 100.0, s.get(1).copied().unwrap_or(100.0) / 100.0);
-    let r = if !ks["r"].is_null() { scalar(&ks["r"], t, 0.0) } else { scalar(&ks["rz"], t, 0.0) };
+    let s = if ks["s"].is_null() {
+        vec![100.0, 100.0]
+    } else {
+        value(&ks["s"], t)
+    };
+    let (sx, sy) = (
+        s.first().copied().unwrap_or(100.0) / 100.0,
+        s.get(1).copied().unwrap_or(100.0) / 100.0,
+    );
+    let r = if !ks["r"].is_null() {
+        scalar(&ks["r"], t, 0.0)
+    } else {
+        scalar(&ks["rz"], t, 0.0)
+    };
     let o = scalar(&ks["o"], t, 100.0) / 100.0;
     let sk = scalar(&ks["sk"], t, 0.0);
     let sa = scalar(&ks["sa"], t, 0.0);
@@ -279,13 +357,24 @@ fn flatten(closed: bool, pts: &[[f64; 6]]) -> Vec<(f64, f64)> {
     for k in 0..segs {
         let a = pts[k];
         let b = pts[(k + 1) % n];
-        let (p0, c1, c2, p3) = ((a[0], a[1]), (a[0] + a[4], a[1] + a[5]), (b[0] + b[2], b[1] + b[3]), (b[0], b[1]));
+        let (p0, c1, c2, p3) = (
+            (a[0], a[1]),
+            (a[0] + a[4], a[1] + a[5]),
+            (b[0] + b[2], b[1] + b[3]),
+            (b[0], b[1]),
+        );
         for s in 1..=16 {
             let t = s as f64 / 16.0;
             let q = 1.0 - t;
             out.push((
-                q * q * q * p0.0 + 3.0 * q * q * t * c1.0 + 3.0 * q * t * t * c2.0 + t * t * t * p3.0,
-                q * q * q * p0.1 + 3.0 * q * q * t * c1.1 + 3.0 * q * t * t * c2.1 + t * t * t * p3.1,
+                q * q * q * p0.0
+                    + 3.0 * q * q * t * c1.0
+                    + 3.0 * q * t * t * c2.0
+                    + t * t * t * p3.0,
+                q * q * q * p0.1
+                    + 3.0 * q * q * t * c1.1
+                    + 3.0 * q * t * t * c2.1
+                    + t * t * t * p3.1,
             ));
         }
     }
@@ -313,7 +402,14 @@ impl Geom {
                 for k in 0..segs {
                     let a = pts[k];
                     let b = pts[(k + 1) % n];
-                    pb.cubic_to((a[0] + a[4]) as f32, (a[1] + a[5]) as f32, (b[0] + b[2]) as f32, (b[1] + b[3]) as f32, b[0] as f32, b[1] as f32);
+                    pb.cubic_to(
+                        (a[0] + a[4]) as f32,
+                        (a[1] + a[5]) as f32,
+                        (b[0] + b[2]) as f32,
+                        (b[1] + b[3]) as f32,
+                        b[0] as f32,
+                        b[1] as f32,
+                    );
                 }
                 if *closed {
                     pb.close();
@@ -358,7 +454,10 @@ fn trim(g: &Geom, start: f64, end: f64) -> Option<Geom> {
     let lerp = |i: usize, at: f64| {
         let (l0, l1) = (cum[i], cum[i + 1]);
         let f = if l1 > l0 { (at - l0) / (l1 - l0) } else { 0.0 };
-        (pts[i].0 + (pts[i + 1].0 - pts[i].0) * f, pts[i].1 + (pts[i + 1].1 - pts[i].1) * f)
+        (
+            pts[i].0 + (pts[i + 1].0 - pts[i].0) * f,
+            pts[i].1 + (pts[i + 1].1 - pts[i].1) * f,
+        )
     };
     for i in 0..pts.len() - 1 {
         let (l0, l1) = (cum[i], cum[i + 1]);
@@ -377,39 +476,64 @@ fn trim(g: &Geom, start: f64, end: f64) -> Option<Geom> {
 /// work, gathered in Lottie's order.
 fn item_geom(item: &Value, t: f64) -> Vec<Geom> {
     match item["ty"].as_str().unwrap_or("") {
-        "sh" => shape(&item["ks"], t).map(|(c, p)| vec![Geom::Bezier(c, p)]).unwrap_or_default(),
+        "sh" => shape(&item["ks"], t)
+            .map(|(c, p)| vec![Geom::Bezier(c, p)])
+            .unwrap_or_default(),
         "rc" => {
             let (cx, cy) = point(&item["p"], t, (0.0, 0.0));
             let s = value(&item["s"], t);
-            let (w, h) = (s.first().copied().unwrap_or(0.0), s.get(1).copied().unwrap_or(0.0));
-            let r = scalar(&item["r"], t, 0.0).min(w / 2.0).min(h / 2.0).max(0.0);
+            let (w, h) = (
+                s.first().copied().unwrap_or(0.0),
+                s.get(1).copied().unwrap_or(0.0),
+            );
+            let r = scalar(&item["r"], t, 0.0)
+                .min(w / 2.0)
+                .min(h / 2.0)
+                .max(0.0);
             let (x0, y0, x1, y1) = (cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0);
             if r <= 0.0 {
-                return vec![Geom::Bezier(true, vec![[x1, y0, 0.0, 0.0, 0.0, 0.0], [x1, y1, 0.0, 0.0, 0.0, 0.0], [x0, y1, 0.0, 0.0, 0.0, 0.0], [x0, y0, 0.0, 0.0, 0.0, 0.0]])];
+                return vec![Geom::Bezier(
+                    true,
+                    vec![
+                        [x1, y0, 0.0, 0.0, 0.0, 0.0],
+                        [x1, y1, 0.0, 0.0, 0.0, 0.0],
+                        [x0, y1, 0.0, 0.0, 0.0, 0.0],
+                        [x0, y0, 0.0, 0.0, 0.0, 0.0],
+                    ],
+                )];
             }
             let k = r * 0.5523;
-            vec![Geom::Bezier(true, vec![
-                [x1 - r, y0, -k, 0.0, k, 0.0],
-                [x1, y0 + r, 0.0, -k, 0.0, k],
-                [x1, y1 - r, 0.0, -k, 0.0, k],
-                [x1 - r, y1, k, 0.0, -k, 0.0],
-                [x0 + r, y1, k, 0.0, -k, 0.0],
-                [x0, y1 - r, 0.0, k, 0.0, -k],
-                [x0, y0 + r, 0.0, k, 0.0, -k],
-                [x0 + r, y0, -k, 0.0, k, 0.0],
-            ])]
+            vec![Geom::Bezier(
+                true,
+                vec![
+                    [x1 - r, y0, -k, 0.0, k, 0.0],
+                    [x1, y0 + r, 0.0, -k, 0.0, k],
+                    [x1, y1 - r, 0.0, -k, 0.0, k],
+                    [x1 - r, y1, k, 0.0, -k, 0.0],
+                    [x0 + r, y1, k, 0.0, -k, 0.0],
+                    [x0, y1 - r, 0.0, k, 0.0, -k],
+                    [x0, y0 + r, 0.0, k, 0.0, -k],
+                    [x0 + r, y0, -k, 0.0, k, 0.0],
+                ],
+            )]
         }
         "el" => {
             let (cx, cy) = point(&item["p"], t, (0.0, 0.0));
             let s = value(&item["s"], t);
-            let (rx, ry) = (s.first().copied().unwrap_or(0.0) / 2.0, s.get(1).copied().unwrap_or(0.0) / 2.0);
+            let (rx, ry) = (
+                s.first().copied().unwrap_or(0.0) / 2.0,
+                s.get(1).copied().unwrap_or(0.0) / 2.0,
+            );
             let (kx, ky) = (rx * 0.5523, ry * 0.5523);
-            vec![Geom::Bezier(true, vec![
-                [cx, cy - ry, -kx, 0.0, kx, 0.0],
-                [cx + rx, cy, 0.0, -ky, 0.0, ky],
-                [cx, cy + ry, kx, 0.0, -kx, 0.0],
-                [cx - rx, cy, 0.0, ky, 0.0, -ky],
-            ])]
+            vec![Geom::Bezier(
+                true,
+                vec![
+                    [cx, cy - ry, -kx, 0.0, kx, 0.0],
+                    [cx + rx, cy, 0.0, -ky, 0.0, ky],
+                    [cx, cy + ry, kx, 0.0, -kx, 0.0],
+                    [cx - rx, cy, 0.0, ky, 0.0, -ky],
+                ],
+            )]
         }
         _ => Vec::new(),
     }
@@ -434,13 +558,21 @@ fn gradient(item: &Value, t: f64, opacity: f32, tf: Transform) -> Option<Shader<
         if a.len() < 4 {
             return 1.0;
         }
-        let pairs: Vec<(f64, f64)> = a.chunks(2).filter(|c| c.len() == 2).map(|c| (c[0], c[1])).collect();
+        let pairs: Vec<(f64, f64)> = a
+            .chunks(2)
+            .filter(|c| c.len() == 2)
+            .map(|c| (c[0], c[1]))
+            .collect();
         if off <= pairs[0].0 {
             return pairs[0].1;
         }
         for w in pairs.windows(2) {
             if off <= w[1].0 {
-                let f = if w[1].0 > w[0].0 { (off - w[0].0) / (w[1].0 - w[0].0) } else { 0.0 };
+                let f = if w[1].0 > w[0].0 {
+                    (off - w[0].0) / (w[1].0 - w[0].0)
+                } else {
+                    0.0
+                };
                 return w[0].1 + (w[1].1 - w[0].1) * f;
             }
         }
@@ -450,7 +582,13 @@ fn gradient(item: &Value, t: f64, opacity: f32, tf: Transform) -> Option<Shader<
         .map(|i| {
             let off = raw[i * 4];
             let a = (alpha_at(off) as f32 * opacity).clamp(0.0, 1.0);
-            let col = Color::from_rgba(raw[i * 4 + 1] as f32, raw[i * 4 + 2] as f32, raw[i * 4 + 3] as f32, a).unwrap_or(Color::BLACK);
+            let col = Color::from_rgba(
+                raw[i * 4 + 1] as f32,
+                raw[i * 4 + 2] as f32,
+                raw[i * 4 + 3] as f32,
+                a,
+            )
+            .unwrap_or(Color::BLACK);
             GradientStop::new(off as f32, col)
         })
         .collect();
@@ -458,35 +596,67 @@ fn gradient(item: &Value, t: f64, opacity: f32, tf: Transform) -> Option<Shader<
     let (ex, ey) = point(&item["e"], t, (0.0, 0.0));
     if item["t"].as_i64() == Some(2) {
         let r = ((ex - sx).powi(2) + (ey - sy).powi(2)).sqrt() as f32;
-        RadialGradient::new(Point::from_xy(sx as f32, sy as f32), Point::from_xy(sx as f32, sy as f32), r.max(0.01), stops, SpreadMode::Pad, tf)
+        RadialGradient::new(
+            Point::from_xy(sx as f32, sy as f32),
+            Point::from_xy(sx as f32, sy as f32),
+            r.max(0.01),
+            stops,
+            SpreadMode::Pad,
+            tf,
+        )
     } else {
-        LinearGradient::new(Point::from_xy(sx as f32, sy as f32), Point::from_xy(ex as f32, ey as f32), stops, SpreadMode::Pad, tf)
+        LinearGradient::new(
+            Point::from_xy(sx as f32, sy as f32),
+            Point::from_xy(ex as f32, ey as f32),
+            stops,
+            SpreadMode::Pad,
+            tf,
+        )
     }
 }
 
 /// Draw a shape group's items. Returns the group's geometry (with transforms)
 /// for styles further out. `trim` is a trim-paths range applying from outside.
-fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pixmap, mask: Option<&Mask>, outer_trim: Option<(f64, f64)>) {
+fn draw_items(
+    items: &[Value],
+    t: f64,
+    tf: Transform,
+    opacity: f32,
+    px: &mut Pixmap,
+    mask: Option<&Mask>,
+    outer_trim: Option<(f64, f64)>,
+) {
     // The group's own transform ("tr", last).
-    let (local, o) = items.iter().find(|i| i["ty"] == "tr").map_or((Transform::identity(), 1.0), |tr| transform(tr, t));
+    let (local, o) = items
+        .iter()
+        .find(|i| i["ty"] == "tr")
+        .map_or((Transform::identity(), 1.0), |tr| transform(tr, t));
     let tf = tf.pre_concat(local);
     let opacity = opacity * o;
     // Trim paths inside this group apply to the shapes before them.
-    let trim_here = items.iter().filter(|i| i["ty"] == "tm" && i["hd"].as_bool() != Some(true)).map(|tm| {
-        let s = scalar(&tm["s"], t, 0.0) / 100.0;
-        let e = scalar(&tm["e"], t, 100.0) / 100.0;
-        let off = scalar(&tm["o"], t, 0.0) / 360.0;
-        let mut a = s.min(e) + off;
-        a -= a.floor();
-        let b = a + (s.max(e) - s.min(e));
-        (a, b.min(a + 1.0))
-    }).next().or(outer_trim);
+    let trim_here = items
+        .iter()
+        .filter(|i| i["ty"] == "tm" && i["hd"].as_bool() != Some(true))
+        .map(|tm| {
+            let s = scalar(&tm["s"], t, 0.0) / 100.0;
+            let e = scalar(&tm["e"], t, 100.0) / 100.0;
+            let off = scalar(&tm["o"], t, 0.0) / 360.0;
+            let mut a = s.min(e) + off;
+            a -= a.floor();
+            let b = a + (s.max(e) - s.min(e));
+            (a, b.min(a + 1.0))
+        })
+        .next()
+        .or(outer_trim);
     let apply_trim = |g: Geom| -> Vec<Geom> {
         match trim_here {
             None => vec![g],
             Some((a, b)) if b - a >= 0.999 => vec![g],
             Some((a, b)) if b <= 1.0 => trim(&g, a, b).into_iter().collect(),
-            Some((a, b)) => trim(&g, a, 1.0).into_iter().chain(trim(&g, 0.0, b - 1.0)).collect(),
+            Some((a, b)) => trim(&g, a, 1.0)
+                .into_iter()
+                .chain(trim(&g, 0.0, b - 1.0))
+                .collect(),
         }
     };
     // Geometry of each item, in order (nested groups contribute theirs).
@@ -504,7 +674,13 @@ fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pix
                 groups.push(Some(i));
             }
             _ => {
-                per_item.push(item_geom(item, t).into_iter().flat_map(apply_trim).map(|g| (g, tf)).collect());
+                per_item.push(
+                    item_geom(item, t)
+                        .into_iter()
+                        .flat_map(apply_trim)
+                        .map(|g| (g, tf))
+                        .collect(),
+                );
                 groups.push(None);
             }
         }
@@ -512,7 +688,10 @@ fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pix
     // Paint from the last item to the first: later styles are underneath.
     // A style paints everything listed before it; a group paints itself.
     let mut collected: Vec<Option<Vec<(Geom, Transform)>>> = vec![None; items.len()];
-    let geometry_before = |idx: usize, per_item: &Vec<Vec<(Geom, Transform)>>, collected: &Vec<Option<Vec<(Geom, Transform)>>>| -> Vec<(Geom, Transform)> {
+    let geometry_before = |idx: usize,
+                           per_item: &Vec<Vec<(Geom, Transform)>>,
+                           collected: &Vec<Option<Vec<(Geom, Transform)>>>|
+     -> Vec<(Geom, Transform)> {
         let mut out = Vec::new();
         for j in 0..idx {
             out.extend(per_item[j].iter().cloned());
@@ -550,7 +729,10 @@ fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pix
                 if o <= 0.0 {
                     continue;
                 }
-                let mut paint = Paint { anti_alias: true, ..Paint::default() };
+                let mut paint = Paint {
+                    anti_alias: true,
+                    ..Paint::default()
+                };
                 let ty = item["ty"].as_str().unwrap_or("");
                 match ty {
                     "fl" | "st" => paint.shader = Shader::SolidColor(color(&item["c"], t, o)),
@@ -560,7 +742,11 @@ fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pix
                     },
                 }
                 if ty == "fl" || ty == "gf" {
-                    let rule = if item["r"].as_i64() == Some(2) { FillRule::EvenOdd } else { FillRule::Winding };
+                    let rule = if item["r"].as_i64() == Some(2) {
+                        FillRule::EvenOdd
+                    } else {
+                        FillRule::Winding
+                    };
                     let mut pb = PathBuilder::new();
                     for (g, gtf) in &geom {
                         if let Some(p) = g.path(*gtf) {
@@ -601,8 +787,16 @@ fn draw_items(items: &[Value], t: f64, tf: Transform, opacity: f32, px: &mut Pix
 }
 
 /// A group's geometry (no drawing), for the styles of the group around it.
-fn group_geometry(items: &[Value], t: f64, tf: Transform, outer_trim: Option<(f64, f64)>) -> Vec<(Geom, Transform)> {
-    let (local, _) = items.iter().find(|i| i["ty"] == "tr").map_or((Transform::identity(), 1.0), |tr| transform(tr, t));
+fn group_geometry(
+    items: &[Value],
+    t: f64,
+    tf: Transform,
+    outer_trim: Option<(f64, f64)>,
+) -> Vec<(Geom, Transform)> {
+    let (local, _) = items
+        .iter()
+        .find(|i| i["ty"] == "tr")
+        .map_or((Transform::identity(), 1.0), |tr| transform(tr, t));
     let tf = tf.pre_concat(local);
     let mut out = Vec::new();
     for item in items {
@@ -610,7 +804,12 @@ fn group_geometry(items: &[Value], t: f64, tf: Transform, outer_trim: Option<(f6
             continue;
         }
         match item["ty"].as_str().unwrap_or("") {
-            "gr" => out.extend(group_geometry(item["it"].as_array().map(|v| v.as_slice()).unwrap_or(&[]), t, tf, outer_trim)),
+            "gr" => out.extend(group_geometry(
+                item["it"].as_array().map(|v| v.as_slice()).unwrap_or(&[]),
+                t,
+                tf,
+                outer_trim,
+            )),
             _ => out.extend(item_geom(item, t).into_iter().map(|g| (g, tf))),
         }
     }
@@ -633,7 +832,16 @@ fn local_time(l: &Value, frame: f64) -> f64 {
 }
 
 /// Draw one layer (no matte) into `px`.
-fn draw_layer(root: &Value, layers: &[Value], l: &Value, frame: f64, tf: Transform, opacity: f32, px: &mut Pixmap, depth: usize) {
+fn draw_layer(
+    root: &Value,
+    layers: &[Value],
+    l: &Value,
+    frame: f64,
+    tf: Transform,
+    opacity: f32,
+    px: &mut Pixmap,
+    depth: usize,
+) {
     let t = local_time(l, frame);
     let tfl = tf.pre_concat(world(layers, l, t, 0));
     let (_, o) = transform(&l["ks"], t);
@@ -650,27 +858,54 @@ fn draw_layer(root: &Value, layers: &[Value], l: &Value, frame: f64, tf: Transfo
         }
         0 if depth < 8 => {
             let id = l["refId"].as_str().unwrap_or("");
-            let asset = root["assets"].as_array().and_then(|a| a.iter().find(|x| x["id"].as_str() == Some(id)));
+            let asset = root["assets"]
+                .as_array()
+                .and_then(|a| a.iter().find(|x| x["id"].as_str() == Some(id)));
             if let Some(sub) = asset.and_then(|a| a["layers"].as_array()) {
                 // Time remap, if any, gives the inner time in seconds.
-                let inner = if l["tm"].is_null() { t } else { scalar(&l["tm"], t, 0.0) * root["fr"].as_f64().unwrap_or(60.0) };
+                let inner = if l["tm"].is_null() {
+                    t
+                } else {
+                    scalar(&l["tm"], t, 0.0) * root["fr"].as_f64().unwrap_or(60.0)
+                };
                 match &mask {
                     None => render_layers(root, sub, inner, tfl, opacity, px, depth + 1),
                     Some(m) => {
                         if let Some(mut tmp) = Pixmap::new(px.width(), px.height()) {
                             render_layers(root, sub, inner, tfl, opacity, &mut tmp, depth + 1);
-                            px.draw_pixmap(0, 0, tmp.as_ref(), &PixmapPaint::default(), Transform::identity(), Some(m));
+                            px.draw_pixmap(
+                                0,
+                                0,
+                                tmp.as_ref(),
+                                &PixmapPaint::default(),
+                                Transform::identity(),
+                                Some(m),
+                            );
                         }
                     }
                 }
             }
         }
         1 => {
-            let (w, h) = (l["sw"].as_f64().unwrap_or(0.0) as f32, l["sh"].as_f64().unwrap_or(0.0) as f32);
-            let hex = l["sc"].as_str().unwrap_or("#000000").trim_start_matches('#');
+            let (w, h) = (
+                l["sw"].as_f64().unwrap_or(0.0) as f32,
+                l["sh"].as_f64().unwrap_or(0.0) as f32,
+            );
+            let hex = l["sc"]
+                .as_str()
+                .unwrap_or("#000000")
+                .trim_start_matches('#');
             let c = u32::from_str_radix(hex, 16).unwrap_or(0);
-            let mut paint = Paint { anti_alias: true, ..Paint::default() };
-            paint.set_color(Color::from_rgba8((c >> 16) as u8, (c >> 8) as u8, c as u8, (opacity * 255.0) as u8));
+            let mut paint = Paint {
+                anti_alias: true,
+                ..Paint::default()
+            };
+            paint.set_color(Color::from_rgba8(
+                (c >> 16) as u8,
+                (c >> 8) as u8,
+                c as u8,
+                (opacity * 255.0) as u8,
+            ));
             if let Some(r) = tiny_skia::Rect::from_xywh(0.0, 0.0, w, h) {
                 let p = PathBuilder::from_rect(r);
                 px.fill_path(&p, &paint, FillRule::Winding, tfl, mask.as_ref());
@@ -700,7 +935,15 @@ fn masks(l: &Value, t: f64, tf: Transform, w: u32, h: u32) -> Option<Mask> {
 }
 
 /// Draw a composition's layers (bottom one first), with track mattes.
-fn render_layers(root: &Value, layers: &[Value], frame: f64, tf: Transform, opacity: f32, px: &mut Pixmap, depth: usize) {
+fn render_layers(
+    root: &Value,
+    layers: &[Value],
+    frame: f64,
+    tf: Transform,
+    opacity: f32,
+    px: &mut Pixmap,
+    depth: usize,
+) {
     for i in (0..layers.len()).rev() {
         let l = &layers[i];
         // Matte sources are only drawn as the next layer's matte.
@@ -710,17 +953,33 @@ fn render_layers(root: &Value, layers: &[Value], frame: f64, tf: Transform, opac
         let tt = l["tt"].as_i64().unwrap_or(0);
         if tt != 0 && i > 0 {
             let matte_layer = &layers[i - 1];
-            let (Some(mut matte), Some(mut content)) = (Pixmap::new(px.width(), px.height()), Pixmap::new(px.width(), px.height())) else { continue };
+            let (Some(mut matte), Some(mut content)) = (
+                Pixmap::new(px.width(), px.height()),
+                Pixmap::new(px.width(), px.height()),
+            ) else {
+                continue;
+            };
             if visible(matte_layer, frame) {
                 draw_layer(root, layers, matte_layer, frame, tf, 1.0, &mut matte, depth);
             }
             draw_layer(root, layers, l, frame, tf, opacity, &mut content, depth);
-            let kind = if tt == 3 || tt == 4 { MaskType::Luminance } else { MaskType::Alpha };
+            let kind = if tt == 3 || tt == 4 {
+                MaskType::Luminance
+            } else {
+                MaskType::Alpha
+            };
             let mut mask = Mask::from_pixmap(matte.as_ref(), kind);
             if tt == 2 || tt == 4 {
                 mask.invert();
             }
-            px.draw_pixmap(0, 0, content.as_ref(), &PixmapPaint::default(), Transform::identity(), Some(&mask));
+            px.draw_pixmap(
+                0,
+                0,
+                content.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                Some(&mask),
+            );
         } else {
             draw_layer(root, layers, l, frame, tf, opacity, px, depth);
         }
@@ -759,9 +1018,12 @@ mod tests {
             if path.extension().and_then(|x| x.to_str()) != Some("json") {
                 continue;
             }
-            let Ok(a) = Animation::parse(&std::fs::read(&path).unwrap()) else { continue };
+            let Ok(a) = Animation::parse(&std::fs::read(&path).unwrap()) else {
+                continue;
+            };
             let size = 160u32;
-            let mut sheet = image::RgbaImage::from_pixel(size * 6, size, image::Rgba([49, 51, 56, 255]));
+            let mut sheet =
+                image::RgbaImage::from_pixel(size * 6, size, image::Rgba([49, 51, 56, 255]));
             let t0 = std::time::Instant::now();
             for k in 0..6u32 {
                 let f = a.ip + (a.op - a.ip) * k as f64 / 6.0;
@@ -771,8 +1033,18 @@ mod tests {
                         let c = px.pixel(x, y).unwrap().demultiply();
                         let bg = sheet.get_pixel(k * size + x, y).0;
                         let al = c.alpha() as u32;
-                        let mix = |s: u8, d: u8| ((s as u32 * al + d as u32 * (255 - al)) / 255) as u8;
-                        sheet.put_pixel(k * size + x, y, image::Rgba([mix(c.red(), bg[0]), mix(c.green(), bg[1]), mix(c.blue(), bg[2]), 255]));
+                        let mix =
+                            |s: u8, d: u8| ((s as u32 * al + d as u32 * (255 - al)) / 255) as u8;
+                        sheet.put_pixel(
+                            k * size + x,
+                            y,
+                            image::Rgba([
+                                mix(c.red(), bg[0]),
+                                mix(c.green(), bg[1]),
+                                mix(c.blue(), bg[2]),
+                                255,
+                            ]),
+                        );
                     }
                 }
             }

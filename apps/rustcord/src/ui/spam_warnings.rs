@@ -5,7 +5,9 @@
 
 use crate::app::RustCord;
 use discord::guard::{Kind, Warning};
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontFamily, FontId, Order, RichText, Sense, Shape, Stroke};
+use eframe::egui::{
+    self, pos2, vec2, Align2, Color32, FontFamily, FontId, Order, RichText, Sense, Shape, Stroke,
+};
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
@@ -23,7 +25,8 @@ pub struct SpamWarnings {
 impl SpamWarnings {
     /// Show a sample warning (`RUSTCORD_DEV_VIEW=spam-warning`).
     pub fn dev_show(&mut self) {
-        self.shown.push((discord::guard::warning(Kind::Messages, 6), Instant::now()));
+        self.shown
+            .push((discord::guard::warning(Kind::Messages, 6), Instant::now()));
     }
 }
 

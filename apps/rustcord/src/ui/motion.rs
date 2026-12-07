@@ -63,13 +63,45 @@ struct Spec {
 
 impl Spec {
     fn of(motion: Motion, order: Order, rect: Rect, screen: Rect) -> Self {
-        let plain = Self { secs_in: 0.14, secs_out: 0.1, scale: 0.96, slide: Vec2::ZERO, fade_in: true, shrink_out: false, quad: false };
+        let plain = Self {
+            secs_in: 0.14,
+            secs_out: 0.1,
+            scale: 0.96,
+            slide: Vec2::ZERO,
+            fade_in: true,
+            shrink_out: false,
+            quad: false,
+        };
         match motion {
-            Motion::Slide(slide) => Self { secs_in: 0.2, scale: 1.0, slide, fade_in: false, ..plain },
-            Motion::Modal => Self { secs_in: 0.2, secs_out: 0.2, scale: 0.7, shrink_out: true, quad: true, ..plain },
+            Motion::Slide(slide) => Self {
+                secs_in: 0.2,
+                scale: 1.0,
+                slide,
+                fade_in: false,
+                ..plain
+            },
+            Motion::Modal => Self {
+                secs_in: 0.2,
+                secs_out: 0.2,
+                scale: 0.7,
+                shrink_out: true,
+                quad: true,
+                ..plain
+            },
             // A backdrop (or a page as big as the window): no growing.
-            _ if rect.width() >= screen.width() * 0.9 && rect.height() >= screen.height() * 0.9 => Self { secs_in: 0.2, secs_out: 0.15, scale: 1.0, ..plain },
-            _ if order == Order::Tooltip => Self { secs_in: 0.1, secs_out: 0.08, ..plain },
+            _ if rect.width() >= screen.width() * 0.9 && rect.height() >= screen.height() * 0.9 => {
+                Self {
+                    secs_in: 0.2,
+                    secs_out: 0.15,
+                    scale: 1.0,
+                    ..plain
+                }
+            }
+            _ if order == Order::Tooltip => Self {
+                secs_in: 0.1,
+                secs_out: 0.08,
+                ..plain
+            },
             _ => plain,
         }
     }
@@ -84,17 +116,30 @@ impl Spec {
 
     /// The layer `e` of the way in (1 = in place): its transform and opacity.
     fn at(&self, e: f32, rect: Rect, arriving: bool) -> (TSTransform, f32) {
-        let scale = if arriving || self.shrink_out { self.scale + (1.0 - self.scale) * e } else { 1.0 };
-        let slide = if arriving { self.slide * (1.0 - e) } else { Vec2::ZERO };
+        let scale = if arriving || self.shrink_out {
+            self.scale + (1.0 - self.scale) * e
+        } else {
+            1.0
+        };
+        let slide = if arriving {
+            self.slide * (1.0 - e)
+        } else {
+            Vec2::ZERO
+        };
         let alpha = if arriving && !self.fade_in { 1.0 } else { e };
-        (TSTransform::new(rect.center().to_vec2() * (1.0 - scale) + slide, scale), alpha)
+        (
+            TSTransform::new(rect.center().to_vec2() * (1.0 - scale) + slide, scale),
+            alpha,
+        )
     }
 }
 
 /// CSS `ease-out`: cubic-bezier(0, 0, 0.58, 1).
 pub fn ease_out(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
-    let bez = |t: f32, a: f32, b: f32| 3.0 * (1.0 - t) * (1.0 - t) * t * a + 3.0 * (1.0 - t) * t * t * b + t * t * t;
+    let bez = |t: f32, a: f32, b: f32| {
+        3.0 * (1.0 - t) * (1.0 - t) * t * a + 3.0 * (1.0 - t) * t * t * b + t * t * t
+    };
     let (mut lo, mut hi, mut t) = (0.0, 1.0, x);
     for _ in 0..16 {
         let cx = bez(t, 0.0, 0.58);
@@ -182,14 +227,21 @@ pub fn end_frame(ctx: &egui::Context) {
         });
         return;
     }
-    let (now, screen, pass) = (ctx.input(|i| i.time), ctx.screen_rect(), ctx.cumulative_pass_nr());
+    let (now, screen, pass) = (
+        ctx.input(|i| i.time),
+        ctx.screen_rect(),
+        ctx.cumulative_pass_nr(),
+    );
     // Floating layers drawn this frame or the last, with where they are.
     // (Layers something else is already moving, a drag ghost, are left out.)
     let floating: Vec<(LayerId, Option<Rect>)> = ctx.memory(|m| {
         m.areas()
             .visible_layer_ids()
             .into_iter()
-            .filter(|l| matches!(l.order, Order::Middle | Order::Foreground | Order::Tooltip) && !m.layer_transforms.contains_key(l))
+            .filter(|l| {
+                matches!(l.order, Order::Middle | Order::Foreground | Order::Tooltip)
+                    && !m.layer_transforms.contains_key(l)
+            })
             .map(|l| (l, m.area_rect(l.id)))
             .collect()
     });
@@ -203,14 +255,23 @@ pub fn end_frame(ctx: &egui::Context) {
         let mut moving = false;
         ctx.graphics_mut(|g| {
             for (layer, rect) in floating {
-                let Some(list) = g.get_mut(layer).filter(|l| !l.is_empty()) else { continue };
+                let Some(list) = g.get_mut(layer).filter(|l| !l.is_empty()) else {
+                    continue;
+                };
                 let (motion, key) = s.tags.get(&layer).copied().unwrap_or((Motion::Auto, 0));
                 if motion == Motion::Still {
                     s.open.remove(&layer);
                     continue;
                 }
                 let rect = rect.unwrap_or(screen);
-                let open = s.open.entry(layer).or_insert_with(|| Open { motion, key, since: now, rect, last: Vec::new(), pass });
+                let open = s.open.entry(layer).or_insert_with(|| Open {
+                    motion,
+                    key,
+                    since: now,
+                    rect,
+                    last: Vec::new(),
+                    pass,
+                });
                 if open.key != key {
                     open.since = now;
                 }
@@ -233,10 +294,21 @@ pub fn end_frame(ctx: &egui::Context) {
                 }
             }
             // The ones that weren't drawn this frame: on their way out.
-            let gone: Vec<LayerId> = s.open.iter().filter(|(_, o)| o.pass != pass).map(|(l, _)| *l).collect();
+            let gone: Vec<LayerId> = s
+                .open
+                .iter()
+                .filter(|(_, o)| o.pass != pass)
+                .map(|(l, _)| *l)
+                .collect();
             for layer in gone {
                 if let Some(o) = s.open.remove(&layer).filter(|o| !o.last.is_empty()) {
-                    s.ghosts.push(Ghost { layer, motion: o.motion, rect: o.rect, since: now, shapes: o.last });
+                    s.ghosts.push(Ghost {
+                        layer,
+                        motion: o.motion,
+                        rect: o.rect,
+                        since: now,
+                        shapes: o.last,
+                    });
                 }
             }
             s.ghosts.retain(|gh| {
@@ -285,22 +357,47 @@ mod tests {
         let ctx = egui::Context::default();
         let mut galley = None;
         let _ = ctx.run(Default::default(), |ctx| {
-            galley = Some(ctx.fonts(|f| f.layout_no_wrap("Activity".into(), egui::FontId::default(), Color32::PLACEHOLDER)));
+            galley = Some(ctx.fonts(|f| {
+                f.layout_no_wrap(
+                    "Activity".into(),
+                    egui::FontId::default(),
+                    Color32::PLACEHOLDER,
+                )
+            }));
         });
         let mut shape = egui::Shape::galley(egui::Pos2::ZERO, galley.unwrap(), Color32::WHITE);
         fade(&mut shape, 0.5);
-        let egui::Shape::Text(text) = &shape else { panic!("a text shape") };
+        let egui::Shape::Text(text) = &shape else {
+            panic!("a text shape")
+        };
         assert_eq!(text.fallback_color, Color32::WHITE.gamma_multiply(0.5));
-        let glyphs: Vec<Color32> = text.galley.rows.iter().flat_map(|r| r.visuals.mesh.vertices.iter().map(|v| v.color)).collect();
-        assert!(!glyphs.is_empty() && glyphs.iter().all(|c| *c == Color32::PLACEHOLDER), "{:?}", glyphs.first());
+        let glyphs: Vec<Color32> = text
+            .galley
+            .rows
+            .iter()
+            .flat_map(|r| r.visuals.mesh.vertices.iter().map(|v| v.color))
+            .collect();
+        assert!(
+            !glyphs.is_empty() && glyphs.iter().all(|c| *c == Color32::PLACEHOLDER),
+            "{:?}",
+            glyphs.first()
+        );
     }
 
     #[test]
     fn popout_slides_without_fading() {
         let rect = Rect::from_min_size(egui::pos2(100.0, 100.0), egui::vec2(300.0, 400.0));
-        let spec = Spec::of(Motion::Slide(egui::vec2(10.0, 0.0)), Order::Foreground, rect, Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0)));
+        let spec = Spec::of(
+            Motion::Slide(egui::vec2(10.0, 0.0)),
+            Order::Foreground,
+            rect,
+            Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0)),
+        );
         let (t, alpha) = spec.at(0.0, rect, true);
-        assert_eq!((t.translation, t.scaling, alpha), (egui::vec2(10.0, 0.0), 1.0, 1.0));
+        assert_eq!(
+            (t.translation, t.scaling, alpha),
+            (egui::vec2(10.0, 0.0), 1.0, 1.0)
+        );
         let (t, _) = spec.at(1.0, rect, true);
         assert_eq!(t, TSTransform::IDENTITY);
     }

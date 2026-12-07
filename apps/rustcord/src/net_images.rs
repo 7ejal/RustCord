@@ -8,8 +8,8 @@
 use eframe::egui::{
     self,
     load::{
-        Bytes, BytesLoadResult, BytesLoader, BytesPoll, ImageLoadResult, ImageLoader, ImagePoll, LoadError, SizeHint,
-        SizedTexture, TextureLoadResult, TextureLoader, TexturePoll,
+        Bytes, BytesLoadResult, BytesLoader, BytesPoll, ImageLoadResult, ImageLoader, ImagePoll,
+        LoadError, SizeHint, SizedTexture, TextureLoadResult, TextureLoader, TexturePoll,
     },
 };
 use std::collections::{HashMap, HashSet};
@@ -104,7 +104,8 @@ enum Decoded {
 const DECODED_TTL: Duration = Duration::from_secs(12);
 
 /// The decoded-pictures cache, for [`drop_stale_decoded`].
-static DECODED: std::sync::OnceLock<Arc<Mutex<HashMap<String, Decoded>>>> = std::sync::OnceLock::new();
+static DECODED: std::sync::OnceLock<Arc<Mutex<HashMap<String, Decoded>>>> =
+    std::sync::OnceLock::new();
 
 /// Drop decoded pictures nobody has drawn or asked for lately.
 pub fn drop_stale_decoded() {
@@ -124,7 +125,8 @@ pub fn rgba_into_image(size: [usize; 2], mut rgba: Vec<u8>) -> egui::ColorImage 
     for px in rgba.as_chunks_mut::<4>().0 {
         *px = egui::Color32::from_rgba_unmultiplied(px[0], px[1], px[2], px[3]).to_array();
     }
-    let pixels = bytemuck::allocation::try_cast_vec(rgba).unwrap_or_else(|(_, rgba)| bytemuck::cast_slice(&rgba).to_vec());
+    let pixels = bytemuck::allocation::try_cast_vec(rgba)
+        .unwrap_or_else(|(_, rgba)| bytemuck::cast_slice(&rgba).to_vec());
     egui::ColorImage { size, pixels }
 }
 
@@ -156,32 +158,39 @@ impl FastImages {
         let jobs: Jobs = Default::default();
         for i in 0..2 {
             let (jobs, cache, ctx) = (jobs.clone(), cache.clone(), ctx.clone());
-            let _ = std::thread::Builder::new().name(format!("rustcord-decode-{i}")).spawn(move || loop {
-                let (uri, bytes) = next_job(&jobs);
-                let decoded = match decode_limited(&bytes) {
-                    Ok(img) => {
-                        let rgba = img.into_rgba8();
-                        let size = [rgba.width() as usize, rgba.height() as usize];
-                        // An avatar: its dominant colour, for profiles without a banner.
-                        if crate::palette::wants(&uri) {
-                            if let Some(c) = crate::palette::dominant(rgba.as_raw(), size[0], size[1]) {
-                                crate::palette::remember(&uri, c);
+            let _ = std::thread::Builder::new()
+                .name(format!("rustcord-decode-{i}"))
+                .spawn(move || loop {
+                    let (uri, bytes) = next_job(&jobs);
+                    let decoded = match decode_limited(&bytes) {
+                        Ok(img) => {
+                            let rgba = img.into_rgba8();
+                            let size = [rgba.width() as usize, rgba.height() as usize];
+                            // An avatar: its dominant colour, for profiles without a banner.
+                            if crate::palette::wants(&uri) {
+                                if let Some(c) =
+                                    crate::palette::dominant(rgba.as_raw(), size[0], size[1])
+                                {
+                                    crate::palette::remember(&uri, c);
+                                }
                             }
+                            Decoded::Ready(
+                                Arc::new(rgba_into_image(size, rgba.into_raw())),
+                                Instant::now(),
+                            )
                         }
-                        Decoded::Ready(Arc::new(rgba_into_image(size, rgba.into_raw())), Instant::now())
+                        Err(e) => Decoded::Failed(e.to_string()),
+                    };
+                    if let Ok(mut c) = cache.lock() {
+                        if matches!(c.get(&uri), Some(Decoded::Pending)) {
+                            c.insert(uri, decoded);
+                        }
                     }
-                    Err(e) => Decoded::Failed(e.to_string()),
-                };
-                if let Ok(mut c) = cache.lock() {
-                    if matches!(c.get(&uri), Some(Decoded::Pending)) {
-                        c.insert(uri, decoded);
-                    }
-                }
-                drop(bytes);
-                crate::diagnostics::tidy_this_thread();
-                crate::diagnostics::release_this_threads_memory();
-                ctx.request_repaint();
-            });
+                    drop(bytes);
+                    crate::diagnostics::tidy_this_thread();
+                    crate::diagnostics::release_this_threads_memory();
+                    ctx.request_repaint();
+                });
         }
         ctx.add_image_loader(Arc::new(Self { cache, jobs }));
     }
@@ -212,9 +221,15 @@ impl ImageLoader for FastImages {
         match ctx.try_load_bytes(uri)? {
             BytesPoll::Pending { size } => Ok(ImagePoll::Pending { size }),
             BytesPoll::Ready { bytes, .. } => {
-                self.cache.lock().expect("decoded").insert(uri.to_string(), Decoded::Pending);
+                self.cache
+                    .lock()
+                    .expect("decoded")
+                    .insert(uri.to_string(), Decoded::Pending);
                 let (queue, ready) = &*self.jobs;
-                queue.lock().expect("decode queue").push((uri.to_string(), shared_bytes(bytes)));
+                queue
+                    .lock()
+                    .expect("decode queue")
+                    .push((uri.to_string(), shared_bytes(bytes)));
                 ready.notify_one();
                 Ok(ImagePoll::Pending { size: None })
             }
@@ -236,7 +251,17 @@ impl ImageLoader for FastImages {
     fn byte_size(&self) -> usize {
         self.cache
             .lock()
-            .map(|c| c.values().map(|d| if let Decoded::Ready(i, _) = d { i.pixels.len() * 4 } else { 0 }).sum())
+            .map(|c| {
+                c.values()
+                    .map(|d| {
+                        if let Decoded::Ready(i, _) = d {
+                            i.pixels.len() * 4
+                        } else {
+                            0
+                        }
+                    })
+                    .sum()
+            })
             .unwrap_or(0)
     }
 }
@@ -264,7 +289,10 @@ pub struct LruTextures {
 
 impl LruTextures {
     pub fn install(ctx: &egui::Context) {
-        ctx.add_texture_loader(Arc::new(Self { cache: Default::default(), last_sweep: Mutex::new(Instant::now()) }));
+        ctx.add_texture_loader(Arc::new(Self {
+            cache: Default::default(),
+            last_sweep: Mutex::new(Instant::now()),
+        }));
     }
 
     fn forget_decoded(ctx: &egui::Context, uri: &str) {
@@ -302,7 +330,11 @@ impl LruTextures {
             cache.retain(|(uri, _), tex| {
                 // Emoji are small and come back all the time (pickers,
                 // reactions): keep them much longer so pickers open at once.
-                let ttl = if is_emoji(uri) { EMOJI_TTL } else { TEXTURE_TTL };
+                let ttl = if is_emoji(uri) {
+                    EMOJI_TTL
+                } else {
+                    TEXTURE_TTL
+                };
                 let keep = tex.used.elapsed() < ttl;
                 if !keep {
                     if tex.frame.is_some() {
@@ -313,7 +345,16 @@ impl LruTextures {
                 }
                 keep
             });
-            cache.iter().filter_map(|((u, _), tex)| if tex.frame.is_some() { Some(u.clone()) } else { gif_base(u).map(String::from) }).collect()
+            cache
+                .iter()
+                .filter_map(|((u, _), tex)| {
+                    if tex.frame.is_some() {
+                        Some(u.clone())
+                    } else {
+                        gif_base(u).map(String::from)
+                    }
+                })
+                .collect()
         };
         for b in gone_clips.difference(&still_used) {
             Self::forget_decoded(ctx, b);
@@ -326,7 +367,13 @@ impl TextureLoader for LruTextures {
         egui::generate_loader_id!(LruTextures)
     }
 
-    fn load(&self, ctx: &egui::Context, uri: &str, options: egui::TextureOptions, hint: SizeHint) -> TextureLoadResult {
+    fn load(
+        &self,
+        ctx: &egui::Context,
+        uri: &str,
+        options: egui::TextureOptions,
+        hint: SizeHint,
+    ) -> TextureLoadResult {
         self.sweep(ctx);
         // Animations are keyed by the clip, not the frame.
         let (base, frame) = match crate::video::split_frame_uri(uri) {
@@ -339,7 +386,10 @@ impl TextureLoader for LruTextures {
         // filtering skips most of them, which leaves jagged, speckled edges.
         // Not for playing clips, whose pixels are replaced on every frame.
         let mut options = options;
-        if frame.is_none() && options.minification == egui::TextureFilter::Linear && options.mipmap_mode.is_none() {
+        if frame.is_none()
+            && options.minification == egui::TextureFilter::Linear
+            && options.mipmap_mode.is_none()
+        {
             options.mipmap_mode = Some(egui::TextureFilter::Linear);
         }
         let key = (base.to_string(), options);
@@ -374,7 +424,9 @@ impl TextureLoader for LruTextures {
                                 tex.handle.set(image, options);
                             }
                             tex.frame = frame;
-                            Ok(TexturePoll::Ready { texture: SizedTexture::from_handle(&tex.handle) })
+                            Ok(TexturePoll::Ready {
+                                texture: SizedTexture::from_handle(&tex.handle),
+                            })
                         }
                         // Forgotten meanwhile: start over next frame.
                         None => Ok(TexturePoll::Pending { size: None }),
@@ -387,7 +439,14 @@ impl TextureLoader for LruTextures {
             ImagePoll::Ready { image } => {
                 let handle = ctx.load_texture(base, image, options);
                 let texture = SizedTexture::from_handle(&handle);
-                self.cache.lock().expect("textures").insert(key, Texture { handle, used: Instant::now(), frame });
+                self.cache.lock().expect("textures").insert(
+                    key,
+                    Texture {
+                        handle,
+                        used: Instant::now(),
+                        frame,
+                    },
+                );
                 // The pixels are on the GPU now: drop the decoded copy. An
                 // animation keeps its decoded frames until `sweep` frees it.
                 if frame.is_none() && gif_base(uri).is_none() {
@@ -399,10 +458,15 @@ impl TextureLoader for LruTextures {
     }
 
     fn forget(&self, uri: &str) {
-        let base = crate::video::split_frame_uri(uri).map(|(b, _)| b).unwrap_or(uri);
+        let base = crate::video::split_frame_uri(uri)
+            .map(|(b, _)| b)
+            .unwrap_or(uri);
         // (A clip's texture goes by its key.)
         let clip = crate::video::clip_key(base);
-        self.cache.lock().expect("textures").retain(|(u, _), _| u != base && *u != clip);
+        self.cache
+            .lock()
+            .expect("textures")
+            .retain(|(u, _), _| u != base && *u != clip);
     }
 
     fn forget_all(&self) {
@@ -410,7 +474,10 @@ impl TextureLoader for LruTextures {
     }
 
     fn byte_size(&self) -> usize {
-        self.cache.lock().map(|c| c.values().map(|t| t.handle.byte_size()).sum()).unwrap_or(0)
+        self.cache
+            .lock()
+            .map(|c| c.values().map(|t| t.handle.byte_size()).sum())
+            .unwrap_or(0)
     }
 }
 
@@ -477,7 +544,11 @@ async fn read_body(resp: &mut reqwest::Response) -> Result<Arc<[u8]>, Fetch> {
         loop {
             let slots = Arc::get_mut(&mut buf).expect("not shared yet");
             let Some(chunk) = resp.chunk().await.map_err(Fetch::Net)? else {
-                return Ok(if filled == n { buf } else { Arc::from(&slots[..filled]) });
+                return Ok(if filled == n {
+                    buf
+                } else {
+                    Arc::from(&slots[..filled])
+                });
             };
             match slots.get_mut(filled..filled + chunk.len()) {
                 Some(dst) => {
@@ -550,8 +621,12 @@ pub fn log_url(url: &str) -> &str {
 /// Forget every picture kept on disk (logging out: they belong to the account
 /// that left). The folder itself stays, the running loader writes into it.
 pub fn clear_disk() {
-    let Some(dir) = crate::accounts::project_dirs().map(|d| d.cache_dir().join(DISK_DIR)) else { return };
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Some(dir) = crate::accounts::project_dirs().map(|d| d.cache_dir().join(DISK_DIR)) else {
+        return;
+    };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let _ = std::fs::remove_file(e.path());
     }
@@ -581,12 +656,18 @@ fn disk_name(url: &str) -> String {
 
 /// Keep the disk cache under budget (runs once, in the background).
 fn prune_disk(dir: &std::path::Path) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut files: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = rd
         .flatten()
         .filter_map(|e| {
             let m = e.metadata().ok()?;
-            Some((m.modified().or_else(|_| m.accessed()).ok()?, m.len(), e.path()))
+            Some((
+                m.modified().or_else(|_| m.accessed()).ok()?,
+                m.len(),
+                e.path(),
+            ))
         })
         .collect();
     let mut total: u64 = files.iter().map(|f| f.1).sum();
@@ -630,17 +711,22 @@ impl NetImages {
             .build()
             .expect("image client");
         let root = crate::accounts::project_dirs().map(|d| d.cache_dir().to_path_buf());
-        let disk = root.as_ref().map(|r| r.join(DISK_DIR)).filter(|d| std::fs::create_dir_all(d).is_ok());
+        let disk = root
+            .as_ref()
+            .map(|r| r.join(DISK_DIR))
+            .filter(|d| std::fs::create_dir_all(d).is_ok());
         if let Some(d) = disk.clone() {
             let old = root.map(|r| r.join("img-v1"));
-            let _ = std::thread::Builder::new().name("rustcord-cache-prune".into()).spawn(move || {
-                // The cache before 0.4.7 also held attachments (DM pictures):
-                // it goes, once.
-                if let Some(old) = old.filter(|o| o.is_dir()) {
-                    crate::cache::remove_tree(&old);
-                }
-                prune_disk(&d)
-            });
+            let _ = std::thread::Builder::new()
+                .name("rustcord-cache-prune".into())
+                .spawn(move || {
+                    // The cache before 0.4.7 also held attachments (DM pictures):
+                    // it goes, once.
+                    if let Some(old) = old.filter(|o| o.is_dir()) {
+                        crate::cache::remove_tree(&old);
+                    }
+                    prune_disk(&d)
+                });
         }
         let cache: Arc<Mutex<HashMap<String, Entry>>> = Default::default();
         let _ = FILES.set(cache.clone());
@@ -671,23 +757,40 @@ impl BytesLoader for NetImages {
         match cache.get_mut(uri) {
             Some(Entry::Ready(bytes, mime, used)) => {
                 *used = Instant::now();
-                return Ok(BytesPoll::Ready { size: None, bytes: Bytes::Shared(bytes.clone()), mime: mime.clone() });
+                return Ok(BytesPoll::Ready {
+                    size: None,
+                    bytes: Bytes::Shared(bytes.clone()),
+                    mime: mime.clone(),
+                });
             }
             Some(Entry::Pending) => return Ok(BytesPoll::Pending { size: None }),
-            Some(Entry::Failed(e, at)) if at.elapsed() < RETRY_AFTER => return Err(LoadError::Loading(e.clone())),
+            Some(Entry::Failed(e, at)) if at.elapsed() < RETRY_AFTER => {
+                return Err(LoadError::Loading(e.clone()))
+            }
             _ => {}
         }
         cache.insert(uri.to_string(), Entry::Pending);
         drop(cache);
 
-        let (client, permits, cache, ctx, url) =
-            (self.client.clone(), self.permits.clone(), self.cache.clone(), ctx.clone(), uri.to_string());
+        let (client, permits, cache, ctx, url) = (
+            self.client.clone(),
+            self.permits.clone(),
+            self.cache.clone(),
+            ctx.clone(),
+            uri.to_string(),
+        );
         let disk = self.disk.clone();
         self.runtime.spawn(async move {
             // On disk from an earlier run? Then no download at all.
-            let file = disk.as_ref().filter(|_| keep_on_disk(&url)).map(|d| d.join(disk_name(&url)));
+            let file = disk
+                .as_ref()
+                .filter(|_| keep_on_disk(&url))
+                .map(|d| d.join(disk_name(&url)));
             if let Some(f) = file.clone() {
-                let read = tokio::task::spawn_blocking(move || read_file(&f)).await.ok().flatten();
+                let read = tokio::task::spawn_blocking(move || read_file(&f))
+                    .await
+                    .ok()
+                    .flatten();
                 if let Some(bytes) = read.filter(|b| !b.is_empty()) {
                     if let Ok(mut c) = cache.lock() {
                         if matches!(c.get(&url), Some(Entry::Pending)) {
@@ -701,31 +804,71 @@ impl BytesLoader for NetImages {
             let _permit = permits.acquire_owned().await;
             let sent = std::time::Instant::now();
             let result = async {
-                let mut resp = client.get(&url).send().await.map_err(Fetch::Net)?.error_for_status().map_err(Fetch::Net)?;
+                let mut resp = client
+                    .get(&url)
+                    .send()
+                    .await
+                    .map_err(Fetch::Net)?
+                    .error_for_status()
+                    .map_err(Fetch::Net)?;
                 let mime = resp
                     .headers()
                     .get(reqwest::header::CONTENT_TYPE)
                     .and_then(|v| v.to_str().ok())
                     .map(String::from);
-                if resp.content_length().is_some_and(|n| n > MAX_DOWNLOAD as u64) {
+                if resp
+                    .content_length()
+                    .is_some_and(|n| n > MAX_DOWNLOAD as u64)
+                {
                     return Err(Fetch::TooBig);
                 }
                 Ok((read_body(&mut resp).await?, mime))
             }
             .await;
             match &result {
-                Ok((bytes, _)) => discord::reqlog::record_media("GET", &url, sent, Some(200), bytes.len() as u64, None),
-                Err(Fetch::TooBig) => discord::reqlog::record_media("GET", &url, sent, Some(200), 0, Some("too big; not loaded".into())),
+                Ok((bytes, _)) => discord::reqlog::record_media(
+                    "GET",
+                    &url,
+                    sent,
+                    Some(200),
+                    bytes.len() as u64,
+                    None,
+                ),
+                Err(Fetch::TooBig) => discord::reqlog::record_media(
+                    "GET",
+                    &url,
+                    sent,
+                    Some(200),
+                    0,
+                    Some("too big; not loaded".into()),
+                ),
                 // (Not the error's text: it carries the signed link.)
                 Err(Fetch::Net(e)) => {
-                    let why = if e.status().is_some() { None } else if e.is_timeout() { Some("timed out") } else { Some("couldn't connect") };
-                    discord::reqlog::record_media("GET", &url, sent, e.status().map(|s| s.as_u16()), 0, why.map(String::from));
+                    let why = if e.status().is_some() {
+                        None
+                    } else if e.is_timeout() {
+                        Some("timed out")
+                    } else {
+                        Some("couldn't connect")
+                    };
+                    discord::reqlog::record_media(
+                        "GET",
+                        &url,
+                        sent,
+                        e.status().map(|s| s.as_u16()),
+                        0,
+                        why.map(String::from),
+                    );
                 }
             }
             let entry = match result {
                 Ok((bytes, mime)) => {
                     if bytes.len() >= 4 * 1024 * 1024 {
-                        log::info!("images: a {:.1} MB file ({})", bytes.len() as f64 / 1048576.0, log_url(&url));
+                        log::info!(
+                            "images: a {:.1} MB file ({})",
+                            bytes.len() as f64 / 1048576.0,
+                            log_url(&url)
+                        );
                     }
                     if let (Some(f), true) = (file, bytes.len() <= DISK_MAX_FILE) {
                         let b = bytes.clone();
@@ -740,7 +883,11 @@ impl BytesLoader for NetImages {
                     Entry::Ready(bytes, mime, Instant::now())
                 }
                 Err(Fetch::TooBig) => {
-                    log::info!("images: over {} MB, not loaded ({})", MAX_DOWNLOAD / (1024 * 1024), log_url(&url));
+                    log::info!(
+                        "images: over {} MB, not loaded ({})",
+                        MAX_DOWNLOAD / (1024 * 1024),
+                        log_url(&url)
+                    );
                     Entry::Failed("the file is too big to show".into(), Instant::now())
                 }
                 Err(Fetch::Net(e)) => {
@@ -759,12 +906,24 @@ impl BytesLoader for NetImages {
                     c.insert(url, entry);
                 }
                 // Keep within budget: drop the least recently used files.
-                let size = |e: &Entry| if let Entry::Ready(b, _, _) = e { b.len() } else { 0 };
+                let size = |e: &Entry| {
+                    if let Entry::Ready(b, _, _) = e {
+                        b.len()
+                    } else {
+                        0
+                    }
+                };
                 let mut total: usize = c.values().map(size).sum();
                 if total > BYTES_BUDGET {
                     let mut by_age: Vec<(Instant, String, usize)> = c
                         .iter()
-                        .filter_map(|(k, e)| if let Entry::Ready(b, _, t) = e { Some((*t, k.clone(), b.len())) } else { None })
+                        .filter_map(|(k, e)| {
+                            if let Entry::Ready(b, _, t) = e {
+                                Some((*t, k.clone(), b.len()))
+                            } else {
+                                None
+                            }
+                        })
                         .collect();
                     by_age.sort_by_key(|(t, _, _)| *t);
                     for (_, k, n) in by_age {
@@ -796,7 +955,17 @@ impl BytesLoader for NetImages {
     fn byte_size(&self) -> usize {
         self.cache
             .lock()
-            .map(|c| c.values().map(|e| if let Entry::Ready(b, _, _) = e { b.len() } else { 0 }).sum())
+            .map(|c| {
+                c.values()
+                    .map(|e| {
+                        if let Entry::Ready(b, _, _) = e {
+                            b.len()
+                        } else {
+                            0
+                        }
+                    })
+                    .sum()
+            })
             .unwrap_or(0)
     }
 }
@@ -809,7 +978,10 @@ mod decode_order_tests {
     fn the_smallest_picture_is_decoded_first() {
         let jobs: Jobs = Default::default();
         for (name, size) in [("banner", 900), ("avatar", 9), ("picture", 90)] {
-            jobs.0.lock().unwrap().push((name.to_string(), Arc::from(vec![0u8; size])));
+            jobs.0
+                .lock()
+                .unwrap()
+                .push((name.to_string(), Arc::from(vec![0u8; size])));
         }
         let order: Vec<String> = (0..3).map(|_| next_job(&jobs).0).collect();
         assert_eq!(order, ["avatar", "picture", "banner"]);

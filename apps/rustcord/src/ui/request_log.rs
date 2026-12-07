@@ -9,7 +9,10 @@
 use crate::app::RustCord;
 use crate::style::{medium, overlay, Theme};
 use discord::reqlog::{self, Entry, Kind};
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontFamily, FontId, Order, Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui};
+use eframe::egui::{
+    self, pos2, vec2, Align2, Color32, FontFamily, FontId, Order, Rect, RichText, ScrollArea,
+    Sense, Stroke, TextEdit, Ui,
+};
 use std::time::Duration;
 
 const GREEN: Color32 = Color32::from_rgb(0x23, 0xa5, 0x5a);
@@ -28,7 +31,13 @@ pub struct RequestLog {
 
 impl Default for RequestLog {
     fn default() -> Self {
-        Self { open: false, filter: String::new(), api: true, media: false, paused: None }
+        Self {
+            open: false,
+            filter: String::new(),
+            api: true,
+            media: false,
+            paused: None,
+        }
     }
 }
 
@@ -74,7 +83,13 @@ struct Minute {
 }
 
 fn last_minute(log: &std::collections::VecDeque<Entry>) -> Minute {
-    let mut m = Minute { api: 0, media: 0, limited: 0, held: 0, per_second: [(0, 0); 60] };
+    let mut m = Minute {
+        api: 0,
+        media: 0,
+        limited: 0,
+        held: 0,
+        per_second: [(0, 0); 60],
+    };
     for e in log.iter().rev() {
         let age = e.sent.elapsed().as_secs() as usize;
         if age >= 60 {
@@ -105,22 +120,31 @@ impl RustCord {
         }
         let t = self.theme.clone();
         let mut open = true;
-        let frame = egui::Frame::none().fill(t.surface_high).rounding(12.0).stroke(Stroke::new(1.0_f32, super::modal_border(&t))).inner_margin(16.0).shadow(egui::epaint::Shadow {
-            offset: vec2(0.0, 8.0),
-            blur: 24.0,
-            spread: 0.0,
-            color: Color32::from_black_alpha(140),
-        });
-        egui::Window::new(RichText::new("Request Log").font(semibold(16.0)).color(t.header_primary))
-            .id(egui::Id::new("request_log"))
-            .order(Order::Tooltip)
-            .open(&mut open)
-            .frame(frame)
-            .collapsible(false)
-            .resizable(true)
-            .default_size(vec2(820.0, 480.0))
-            .min_size(vec2(560.0, 280.0))
-            .show(ctx, |ui| self.request_log_body(ui, &t));
+        let frame = egui::Frame::none()
+            .fill(t.surface_high)
+            .rounding(12.0)
+            .stroke(Stroke::new(1.0_f32, super::modal_border(&t)))
+            .inner_margin(16.0)
+            .shadow(egui::epaint::Shadow {
+                offset: vec2(0.0, 8.0),
+                blur: 24.0,
+                spread: 0.0,
+                color: Color32::from_black_alpha(140),
+            });
+        egui::Window::new(
+            RichText::new("Request Log")
+                .font(semibold(16.0))
+                .color(t.header_primary),
+        )
+        .id(egui::Id::new("request_log"))
+        .order(Order::Tooltip)
+        .open(&mut open)
+        .frame(frame)
+        .collapsible(false)
+        .resizable(true)
+        .default_size(vec2(820.0, 480.0))
+        .min_size(vec2(560.0, 280.0))
+        .show(ctx, |ui| self.request_log_body(ui, &t));
         self.request_log.open = open;
         // Live: new requests show within half a second.
         ctx.request_repaint_after(Duration::from_millis(500));
@@ -136,7 +160,15 @@ impl RustCord {
             for (i, (value, label, color)) in [
                 (minute.api, "to Discord's API", t.header_primary),
                 (minute.media, "pictures & media", t.header_primary),
-                (minute.limited, "rate limited (429)", if minute.limited > 0 { Color32::from_rgb(0xf2, 0x3f, 0x43) } else { t.header_primary }),
+                (
+                    minute.limited,
+                    "rate limited (429)",
+                    if minute.limited > 0 {
+                        Color32::from_rgb(0xf2, 0x3f, 0x43)
+                    } else {
+                        t.header_primary
+                    },
+                ),
                 (minute.held, "held back by RustCord", t.header_primary),
             ]
             .into_iter()
@@ -145,7 +177,11 @@ impl RustCord {
                 if i > 0 {
                     ui.add_space(14.0);
                 }
-                ui.label(RichText::new(value.to_string()).font(semibold(15.0)).color(color));
+                ui.label(
+                    RichText::new(value.to_string())
+                        .font(semibold(15.0))
+                        .color(color),
+                );
                 ui.label(RichText::new(label).size(13.0).color(t.text_muted));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -155,7 +191,13 @@ impl RustCord {
         ui.add_space(6.0);
         let (chart, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
         ui.painter().rect_filled(chart, 6.0, overlay(0.04));
-        let peak = minute.per_second.iter().map(|(a, m)| a + m).max().unwrap_or(0).max(5) as f32;
+        let peak = minute
+            .per_second
+            .iter()
+            .map(|(a, m)| a + m)
+            .max()
+            .unwrap_or(0)
+            .max(5) as f32;
         let w = chart.width() / 60.0;
         for (i, (api, media)) in minute.per_second.iter().enumerate() {
             let x = chart.left() + w * i as f32;
@@ -163,25 +205,52 @@ impl RustCord {
             let h_media = *media as f32 / peak * (chart.height() - 6.0);
             let base = chart.bottom() - 3.0;
             if h_media > 0.0 {
-                ui.painter().rect_filled(Rect::from_min_max(pos2(x + 1.0, base - h_media), pos2(x + w - 1.0, base)), 1.0, t.text_muted.gamma_multiply(0.5));
+                ui.painter().rect_filled(
+                    Rect::from_min_max(pos2(x + 1.0, base - h_media), pos2(x + w - 1.0, base)),
+                    1.0,
+                    t.text_muted.gamma_multiply(0.5),
+                );
             }
             if h_api > 0.0 {
-                ui.painter().rect_filled(Rect::from_min_max(pos2(x + 1.0, base - h_media - h_api), pos2(x + w - 1.0, base - h_media)), 1.0, t.accent);
+                ui.painter().rect_filled(
+                    Rect::from_min_max(
+                        pos2(x + 1.0, base - h_media - h_api),
+                        pos2(x + w - 1.0, base - h_media),
+                    ),
+                    1.0,
+                    t.accent,
+                );
             }
         }
-        ui.painter().text(pos2(chart.left() + 6.0, chart.top() + 4.0), Align2::LEFT_TOP, format!("{peak:.0}/s"), FontId::proportional(11.0), t.text_muted);
+        ui.painter().text(
+            pos2(chart.left() + 6.0, chart.top() + 4.0),
+            Align2::LEFT_TOP,
+            format!("{peak:.0}/s"),
+            FontId::proportional(11.0),
+            t.text_muted,
+        );
         ui.add_space(10.0);
 
         // ---- filter, kinds, pause, clear ----
         let mut clear = false;
         ui.horizontal(|ui| {
-            ui.add(TextEdit::singleline(&mut st.filter).hint_text("Filter by method, path or status").desired_width(260.0));
+            ui.add(
+                TextEdit::singleline(&mut st.filter)
+                    .hint_text("Filter by method, path or status")
+                    .desired_width(260.0),
+            );
             ui.checkbox(&mut st.api, "API");
             ui.checkbox(&mut st.media, "Pictures & media");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                clear = ui.button("Clear").on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+                clear = ui
+                    .button("Clear")
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked();
                 let paused = st.paused.is_some();
-                if ui.selectable_label(paused, if paused { "Paused" } else { "Pause" }).clicked() {
+                if ui
+                    .selectable_label(paused, if paused { "Paused" } else { "Pause" })
+                    .clicked()
+                {
                     st.paused = if paused { None } else { Some(reqlog::latest()) };
                 }
             });
@@ -199,16 +268,38 @@ impl RustCord {
         let (head, _) = ui.allocate_exact_size(vec2(width, 22.0), Sense::hover());
         let mut x = head.left() + 6.0;
         for (label, w) in cols {
-            ui.painter().text(pos2(x, head.center().y), Align2::LEFT_CENTER, label, semibold(12.0), t.text_muted);
+            ui.painter().text(
+                pos2(x, head.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                semibold(12.0),
+                t.text_muted,
+            );
             x += w;
         }
-        ui.painter().text(pos2(x, head.center().y), Align2::LEFT_CENTER, "Request", semibold(12.0), t.text_muted);
+        ui.painter().text(
+            pos2(x, head.center().y),
+            Align2::LEFT_CENTER,
+            "Request",
+            semibold(12.0),
+            t.text_muted,
+        );
         let mut rx = head.right() - 6.0;
         for (label, w) in right.iter().rev() {
-            ui.painter().text(pos2(rx, head.center().y), Align2::RIGHT_CENTER, *label, semibold(12.0), t.text_muted);
+            ui.painter().text(
+                pos2(rx, head.center().y),
+                Align2::RIGHT_CENTER,
+                *label,
+                semibold(12.0),
+                t.text_muted,
+            );
             rx -= w;
         }
-        ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0_f32, t.border_subtle));
+        ui.painter().hline(
+            head.x_range(),
+            head.bottom(),
+            Stroke::new(1.0_f32, t.border_subtle),
+        );
 
         let needle = st.filter.trim().to_lowercase();
         let (api, media, paused) = (st.api, st.media, st.paused);
@@ -231,57 +322,127 @@ impl RustCord {
                 .collect();
             if rows.is_empty() {
                 ui.add_space(12.0);
-                let empty = if log.is_empty() { "Nothing yet: requests show here as RustCord sends them." } else { "No requests match." };
+                let empty = if log.is_empty() {
+                    "Nothing yet: requests show here as RustCord sends them."
+                } else {
+                    "No requests match."
+                };
                 ui.label(RichText::new(empty).size(14.0).color(t.text_muted));
                 return;
             }
-            ScrollArea::vertical().auto_shrink([false, false]).show_rows(ui, ROW, rows.len(), |ui, range| {
-                for e in &rows[range] {
-                    let (r, resp) = ui.allocate_exact_size(vec2(width, ROW), Sense::click());
-                    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
-                    if resp.hovered() {
-                        ui.painter().rect_filled(r, 4.0, overlay(0.06));
-                    }
-                    let y = r.center().y;
-                    let mut x = r.left() + 6.0;
-                    let time = chrono::DateTime::<chrono::Local>::from(e.at).format("%H:%M:%S%.3f").to_string();
-                    ui.painter().text(pos2(x, y), Align2::LEFT_CENTER, time, FontId::monospace(12.0), t.text_muted);
-                    x += cols[0].1;
-                    let method_color = if e.method == "GET" { t.text_normal } else { t.accent };
-                    ui.painter().text(pos2(x, y), Align2::LEFT_CENTER, &e.method, medium(13.0), method_color);
-                    x += cols[1].1;
-                    let (status, color) = status_text(e);
-                    ui.painter().text(pos2(x, y), Align2::LEFT_CENTER, status, medium(13.0), color);
-                    x += cols[2].1;
-                    // The path, cut to fit before the figures.
-                    let path_right = r.right() - 6.0 - right.iter().map(|c| c.1).sum::<f32>() - 8.0;
-                    let clip = ui.painter_at(Rect::from_min_max(pos2(x, r.top()), pos2(path_right, r.bottom())));
-                    let mut path = e.target.clone();
-                    if let Some(note) = &e.note {
-                        path.push_str("  · ");
-                        path.push_str(note);
-                    }
-                    clip.text(pos2(x, y), Align2::LEFT_CENTER, path, FontId::proportional(13.0), if e.kind == Kind::Api { t.header_primary } else { t.text_normal });
-                    let took = if e.held >= Duration::from_millis(50) { format!("{} +{}", ms(e.took), ms(e.held)) } else { ms(e.took) };
-                    let mut rx = r.right() - 6.0;
-                    ui.painter().text(pos2(rx, y), Align2::RIGHT_CENTER, size(e.bytes), FontId::proportional(12.0), t.text_muted);
-                    rx -= right[1].1;
-                    ui.painter().text(pos2(rx, y), Align2::RIGHT_CENTER, took, FontId::proportional(12.0), t.text_muted);
+            ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show_rows(ui, ROW, rows.len(), |ui, range| {
+                    for e in &rows[range] {
+                        let (r, resp) = ui.allocate_exact_size(vec2(width, ROW), Sense::click());
+                        let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+                        if resp.hovered() {
+                            ui.painter().rect_filled(r, 4.0, overlay(0.06));
+                        }
+                        let y = r.center().y;
+                        let mut x = r.left() + 6.0;
+                        let time = chrono::DateTime::<chrono::Local>::from(e.at)
+                            .format("%H:%M:%S%.3f")
+                            .to_string();
+                        ui.painter().text(
+                            pos2(x, y),
+                            Align2::LEFT_CENTER,
+                            time,
+                            FontId::monospace(12.0),
+                            t.text_muted,
+                        );
+                        x += cols[0].1;
+                        let method_color = if e.method == "GET" {
+                            t.text_normal
+                        } else {
+                            t.accent
+                        };
+                        ui.painter().text(
+                            pos2(x, y),
+                            Align2::LEFT_CENTER,
+                            &e.method,
+                            medium(13.0),
+                            method_color,
+                        );
+                        x += cols[1].1;
+                        let (status, color) = status_text(e);
+                        ui.painter().text(
+                            pos2(x, y),
+                            Align2::LEFT_CENTER,
+                            status,
+                            medium(13.0),
+                            color,
+                        );
+                        x += cols[2].1;
+                        // The path, cut to fit before the figures.
+                        let path_right =
+                            r.right() - 6.0 - right.iter().map(|c| c.1).sum::<f32>() - 8.0;
+                        let clip = ui.painter_at(Rect::from_min_max(
+                            pos2(x, r.top()),
+                            pos2(path_right, r.bottom()),
+                        ));
+                        let mut path = e.target.clone();
+                        if let Some(note) = &e.note {
+                            path.push_str("  · ");
+                            path.push_str(note);
+                        }
+                        clip.text(
+                            pos2(x, y),
+                            Align2::LEFT_CENTER,
+                            path,
+                            FontId::proportional(13.0),
+                            if e.kind == Kind::Api {
+                                t.header_primary
+                            } else {
+                                t.text_normal
+                            },
+                        );
+                        let took = if e.held >= Duration::from_millis(50) {
+                            format!("{} +{}", ms(e.took), ms(e.held))
+                        } else {
+                            ms(e.took)
+                        };
+                        let mut rx = r.right() - 6.0;
+                        ui.painter().text(
+                            pos2(rx, y),
+                            Align2::RIGHT_CENTER,
+                            size(e.bytes),
+                            FontId::proportional(12.0),
+                            t.text_muted,
+                        );
+                        rx -= right[1].1;
+                        ui.painter().text(
+                            pos2(rx, y),
+                            Align2::RIGHT_CENTER,
+                            took,
+                            FontId::proportional(12.0),
+                            t.text_muted,
+                        );
 
-                    let mut tip = format!("#{}  {} {}\nStatus: {}\nTook: {}", e.seq, e.method, e.target, e.status.map_or("no answer".into(), |s| s.to_string()), ms(e.took));
-                    if e.held >= Duration::from_millis(50) {
-                        tip.push_str(&format!("\nHeld back first: {} (rate limits / history pacing)", ms(e.held)));
+                        let mut tip = format!(
+                            "#{}  {} {}\nStatus: {}\nTook: {}",
+                            e.seq,
+                            e.method,
+                            e.target,
+                            e.status.map_or("no answer".into(), |s| s.to_string()),
+                            ms(e.took)
+                        );
+                        if e.held >= Duration::from_millis(50) {
+                            tip.push_str(&format!(
+                                "\nHeld back first: {} (rate limits / history pacing)",
+                                ms(e.held)
+                            ));
+                        }
+                        if let Some(note) = &e.note {
+                            tip.push_str(&format!("\n{note}"));
+                        }
+                        tip.push_str("\nRight-click to copy the address.");
+                        let resp = resp.on_hover_text(tip);
+                        if resp.secondary_clicked() {
+                            copy = Some(e.target.clone());
+                        }
                     }
-                    if let Some(note) = &e.note {
-                        tip.push_str(&format!("\n{note}"));
-                    }
-                    tip.push_str("\nRight-click to copy the address.");
-                    let resp = resp.on_hover_text(tip);
-                    if resp.secondary_clicked() {
-                        copy = Some(e.target.clone());
-                    }
-                }
-            });
+                });
         });
         if let Some(text) = copy {
             ui.ctx().copy_text(text);

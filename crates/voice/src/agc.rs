@@ -53,9 +53,15 @@ impl Agc {
         let level = crate::activity::level_db(frame);
         self.floor_db = level.min(self.floor_db + FLOOR_RISE_DB);
         if level > QUIETEST_SPEECH_DB && level > self.floor_db + SPEECH_ABOVE_FLOOR_DB {
-            let speech = self.speech_db.map_or(level, |speech| speech + (level - speech) * 0.05);
+            let speech = self
+                .speech_db
+                .map_or(level, |speech| speech + (level - speech) * 0.05);
             self.speech_db = Some(speech);
-            let step = if self.speech_frames < START_FRAMES { START_DB } else { RISE_DB };
+            let step = if self.speech_frames < START_FRAMES {
+                START_DB
+            } else {
+                RISE_DB
+            };
             self.speech_frames = self.speech_frames.saturating_add(1);
             let wanted = (TARGET_DB - speech).clamp(0.0, MAX_GAIN_DB);
             self.gain_db += (wanted - self.gain_db).clamp(-FALL_DB.max(step), step);
@@ -96,14 +102,21 @@ mod tests {
         let mut gain = 0.0;
         // Three seconds of speech at -40 dBFS over a -70 dBFS room.
         for n in 0..150 {
-            let mut frame = if n % 10 == 9 { tone(-70.0, n * 960) } else { tone(-40.0, n * 960) };
+            let mut frame = if n % 10 == 9 {
+                tone(-70.0, n * 960)
+            } else {
+                tone(-40.0, n * 960)
+            };
             gain = agc.apply(&mut frame);
         }
         assert!((gain - 20.0).abs() < 1.0, "raised by about 20 dB: {gain}");
         let mut frame = tone(-40.0, 0);
         agc.apply(&mut frame);
         let level = crate::activity::level_db(&frame);
-        assert!((level - TARGET_DB).abs() < 1.5, "speech near the target: {level}");
+        assert!(
+            (level - TARGET_DB).abs() < 1.5,
+            "speech near the target: {level}"
+        );
     }
 
     #[test]

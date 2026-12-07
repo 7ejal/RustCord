@@ -6,8 +6,18 @@ fn resources(out: &Path, manifest_dir: &Path, bin: &str, description: &str) {
     // (Forward slashes: a backslash is an escape in a .rc string.)
     let path = |p: &Path| p.display().to_string().replace('\\', "/");
     let version = std::env::var("CARGO_PKG_VERSION").unwrap_or_default();
-    let part = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u16>().ok()).unwrap_or(0);
-    let numbers = format!("{},{},{},0", part("CARGO_PKG_VERSION_MAJOR"), part("CARGO_PKG_VERSION_MINOR"), part("CARGO_PKG_VERSION_PATCH"));
+    let part = |name: &str| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .unwrap_or(0)
+    };
+    let numbers = format!(
+        "{},{},{},0",
+        part("CARGO_PKG_VERSION_MAJOR"),
+        part("CARGO_PKG_VERSION_MINOR"),
+        part("CARGO_PKG_VERSION_PATCH")
+    );
     let rc = format!(
         r#"1 ICON "{icon}"
 1 24 "{manifest}"
@@ -49,11 +59,17 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=setup.manifest");
     println!("cargo:rerun-if-changed=../rustcord/assets/rustcord.ico");
-    let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
+    let manifest_dir =
+        std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap_or_default());
         resources(&out, &manifest_dir, "rustcord-setup", "RustCord Setup");
-        resources(&out, &manifest_dir, "rustcord-uninstall", "RustCord Uninstaller");
+        resources(
+            &out,
+            &manifest_dir,
+            "rustcord-uninstall",
+            "RustCord Uninstaller",
+        );
         // Windows looks for a program's DLLs in the program's own folder first. An
         // installer runs from Downloads, where anything may have been saved next
         // to it under a system DLL's name: have the DLLs this program links to
@@ -69,7 +85,11 @@ fn main() {
     // they were made from, the workspace still builds and the setup program
     // just says what is missing.
     println!("cargo::rustc-check-cfg=cfg(has_payload)");
-    let release = manifest_dir.join("..").join("..").join("target").join("release");
+    let release = manifest_dir
+        .join("..")
+        .join("..")
+        .join("target")
+        .join("release");
     let modified = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
     let mut complete = true;
     for name in ["rustcord.exe", "rustcord-uninstall.exe"] {

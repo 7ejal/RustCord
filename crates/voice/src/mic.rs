@@ -59,11 +59,16 @@ impl Downmix {
     }
     fn decide(&mut self) {
         let channels = self.channels;
-        let (loudest, peak) = self.energy[..channels]
-            .iter()
-            .copied()
-            .enumerate()
-            .fold((0, 0.0f32), |best, (channel, energy)| if energy > best.1 { (channel, energy) } else { best });
+        let (loudest, peak) = self.energy[..channels].iter().copied().enumerate().fold(
+            (0, 0.0f32),
+            |best, (channel, energy)| {
+                if energy > best.1 {
+                    (channel, energy)
+                } else {
+                    best
+                }
+            },
+        );
         // Below about -80 dBFS nothing can be told apart: keep the current choice.
         if peak.is_finite() && peak > self.frames as f32 * 1e-8 {
             let reference = self.energy[self.reference];
@@ -77,12 +82,17 @@ impl Downmix {
             }
             // Phase is judged against the reference, so an opposed loudest channel keeps
             // the reference's side instead.
-            if used[self.reference] && self.correlation[loudest] < -0.5 * (peak * reference).sqrt() {
+            if used[self.reference] && self.correlation[loudest] < -0.5 * (peak * reference).sqrt()
+            {
                 used[loudest] = false;
             }
             let count = used[..channels].iter().filter(|used| **used).count().max(1);
             for channel in 0..channels {
-                self.weights[channel] = if used[channel] { 1.0 / count as f32 } else { 0.0 };
+                self.weights[channel] = if used[channel] {
+                    1.0 / count as f32
+                } else {
+                    0.0
+                };
             }
             if used[loudest] {
                 self.reference = loudest;
@@ -224,7 +234,9 @@ mod tests {
         let mut resampler = Resampler::new(rate).unwrap();
         let mut output = Vec::new();
         for n in 0..rate as usize / 2 {
-            let x = (2.0 * std::f64::consts::PI * frequency * n as f64 / f64::from(rate)).sin() as f32 * 0.5;
+            let x = (2.0 * std::f64::consts::PI * frequency * n as f64 / f64::from(rate)).sin()
+                as f32
+                * 0.5;
             resampler.process(x, |y| output.push(y));
         }
         // Skip the start; fit the expected tone at 48 kHz and see what is left over.
@@ -255,9 +267,15 @@ mod tests {
         for rate in [16_000, 44_100, 96_000] {
             for frequency in [300.0, 1_000.0, 3_000.0, 6_000.0] {
                 let (amplitude, residual) = tone_through(rate, frequency);
-                assert!((amplitude - 0.5).abs() < 0.005, "{rate} Hz, {frequency} Hz tone: {amplitude}");
+                assert!(
+                    (amplitude - 0.5).abs() < 0.005,
+                    "{rate} Hz, {frequency} Hz tone: {amplitude}"
+                );
                 // Images and aliases at least 50 dB below the tone.
-                assert!(residual < 0.5 * 10f64.powf(-50.0 / 20.0), "{rate} Hz, {frequency} Hz: {residual}");
+                assert!(
+                    residual < 0.5 * 10f64.powf(-50.0 / 20.0),
+                    "{rate} Hz, {frequency} Hz: {residual}"
+                );
             }
         }
         assert!(Resampler::new(48_000).is_none());
@@ -275,7 +293,10 @@ mod tests {
                 resampler.process((n as f32 * 0.01).sin(), |_| count += 1);
             }
             let elapsed = start.elapsed() / 10;
-            println!("{rate} Hz: {elapsed:?} per second of audio = {:.2}% of one core", elapsed.as_secs_f64() * 100.0);
+            println!(
+                "{rate} Hz: {elapsed:?} per second of audio = {:.2}% of one core",
+                elapsed.as_secs_f64() * 100.0
+            );
             assert!((479_000..=480_001).contains(&count), "{rate} Hz: {count}");
         }
     }
@@ -289,7 +310,10 @@ mod tests {
         for n in 0..9_600 {
             last = mix.mix(&[voice(n), 0.000_01]);
         }
-        assert!((last - voice(9_599)).abs() < 1e-4, "the live input at full level");
+        assert!(
+            (last - voice(9_599)).abs() < 1e-4,
+            "the live input at full level"
+        );
         // Two live channels are averaged, as before.
         let mut mix = Downmix::new(2, 48_000);
         for n in 0..9_600 {

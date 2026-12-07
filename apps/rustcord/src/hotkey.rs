@@ -31,7 +31,9 @@ pub fn pressed(_: u32) -> bool {
 pub fn any_pressed() -> Option<u32> {
     // 4 middle button, 5/6 side buttons, 8.. keyboard. The generic Shift /
     // Ctrl / Alt codes (0x10–0x12) are skipped for their left/right ones.
-    (4..=254u32).filter(|vk| !matches!(vk, 7 | 0x10..=0x12)).find(|vk| pressed(*vk))
+    (4..=254u32)
+        .filter(|vk| !matches!(vk, 7 | 0x10..=0x12))
+        .find(|vk| pressed(*vk))
 }
 
 /// The middle mouse button's code.
@@ -112,32 +114,34 @@ pub fn set_push_to_talk(key: Option<u32>) {
         voice::set_push_to_talk(Some(false));
     }
     WATCHER.call_once(|| {
-        let _ = std::thread::Builder::new().name("rustcord-ptt".into()).spawn(|| {
-            let mut released_at: Option<std::time::Instant> = None;
-            let mut sending = false;
-            loop {
-                let vk = PTT_KEY.load(Ordering::Acquire);
-                if vk == 0 {
-                    sending = false;
-                    std::thread::sleep(std::time::Duration::from_millis(250));
-                    continue;
-                }
-                let want = if pressed(vk) {
-                    released_at = None;
-                    true
-                } else {
-                    let since = *released_at.get_or_insert_with(std::time::Instant::now);
-                    sending && since.elapsed() < std::time::Duration::from_millis(RELEASE_MS)
-                };
-                if want != sending {
-                    sending = want;
-                    // (Checked again: the mode may have changed while RustCord looked.)
-                    if PTT_KEY.load(Ordering::Acquire) != 0 {
-                        voice::set_push_to_talk(Some(sending));
+        let _ = std::thread::Builder::new()
+            .name("rustcord-ptt".into())
+            .spawn(|| {
+                let mut released_at: Option<std::time::Instant> = None;
+                let mut sending = false;
+                loop {
+                    let vk = PTT_KEY.load(Ordering::Acquire);
+                    if vk == 0 {
+                        sending = false;
+                        std::thread::sleep(std::time::Duration::from_millis(250));
+                        continue;
                     }
+                    let want = if pressed(vk) {
+                        released_at = None;
+                        true
+                    } else {
+                        let since = *released_at.get_or_insert_with(std::time::Instant::now);
+                        sending && since.elapsed() < std::time::Duration::from_millis(RELEASE_MS)
+                    };
+                    if want != sending {
+                        sending = want;
+                        // (Checked again: the mode may have changed while RustCord looked.)
+                        if PTT_KEY.load(Ordering::Acquire) != 0 {
+                            voice::set_push_to_talk(Some(sending));
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(8));
                 }
-                std::thread::sleep(std::time::Duration::from_millis(8));
-            }
-        });
+            });
     });
 }

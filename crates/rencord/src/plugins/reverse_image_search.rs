@@ -17,9 +17,13 @@ const ENGINES: &[(&str, &str, &str)] = &[
 ];
 
 impl Plugin for ReverseImageSearch {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::MESSAGE_MENU.union(crate::hooks::HookMask::MESSAGE_ACTION) }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::MESSAGE_MENU.union(crate::hooks::HookMask::MESSAGE_ACTION)
+    }
 
-    fn capabilities(&self) -> &'static [crate::services::Capability] { &[crate::services::Capability::ExternalBrowser] }
+    fn capabilities(&self) -> &'static [crate::services::Capability] {
+        &[crate::services::Capability::ExternalBrowser]
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
@@ -38,7 +42,14 @@ impl Plugin for ReverseImageSearch {
             "Search engine",
             "Where the picture is searched.",
             "google",
-            &[("google", "Google Lens"), ("yandex", "Yandex"), ("tineye", "TinEye"), ("bing", "Bing"), ("saucenao", "SauceNAO"), ("iqdb", "IQDB")],
+            &[
+                ("google", "Google Lens"),
+                ("yandex", "Yandex"),
+                ("tineye", "TinEye"),
+                ("bing", "Bing"),
+                ("saucenao", "SauceNAO"),
+                ("iqdb", "IQDB"),
+            ],
         )]
     }
 
@@ -47,12 +58,18 @@ impl Plugin for ReverseImageSearch {
             return Vec::new();
         }
         let engine = engine(&cx.settings.text("engine"));
-        vec![MessageAction { id: "search", label: format!("Reverse Image Search ({})", engine.1), danger: false }]
+        vec![MessageAction {
+            id: "search",
+            label: format!("Reverse Image Search ({})", engine.1),
+            danger: false,
+        }]
     }
 
     fn run_message_action(&mut self, cx: &Cx, action: &str, msg: &mut Message) -> ActionOutcome {
         match (action, first_picture(msg)) {
-            ("search", Some(url)) => ActionOutcome::OpenUrl(search_url(&cx.settings.text("engine"), &url)),
+            ("search", Some(url)) => {
+                ActionOutcome::OpenUrl(search_url(&cx.settings.text("engine"), &url))
+            }
             _ => ActionOutcome::Nothing,
         }
     }
@@ -74,7 +91,14 @@ fn first_picture(msg: &Message) -> Option<String> {
         .iter()
         .find(|a| a.is_image())
         .map(|a| a.url.clone())
-        .or_else(|| msg.embeds.iter().find_map(|e| e.image.as_ref().or(e.thumbnail.as_ref()).map(|i| i.url.clone())))
+        .or_else(|| {
+            msg.embeds.iter().find_map(|e| {
+                e.image
+                    .as_ref()
+                    .or(e.thumbnail.as_ref())
+                    .map(|i| i.url.clone())
+            })
+        })
         .filter(|u| u.starts_with("https://"))
 }
 
@@ -87,6 +111,9 @@ mod tests {
         let pic = "https://cdn.discordapp.com/attachments/1/2/cat photo.png?ex=1&is=2";
         assert_eq!(search_url("google", pic), "https://lens.google.com/uploadbyurl?url=https%3A%2F%2Fcdn.discordapp.com%2Fattachments%2F1%2F2%2Fcat+photo.png%3Fex%3D1%26is%3D2");
         assert!(search_url("tineye", pic).starts_with("https://www.tineye.com/search?url=https%3A"));
-        assert!(search_url("unknown", pic).starts_with("https://lens.google.com/"), "an unknown engine falls back to Google Lens");
+        assert!(
+            search_url("unknown", pic).starts_with("https://lens.google.com/"),
+            "an unknown engine falls back to Google Lens"
+        );
     }
 }

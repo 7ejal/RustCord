@@ -18,7 +18,9 @@ fn meta(id: &'static str, description: &'static str) -> PluginMeta {
 
 pub struct CharacterCounter;
 impl Plugin for CharacterCounter {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::COMPOSER }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::COMPOSER
+    }
 
     fn meta(&self) -> PluginMeta {
         meta(
@@ -62,7 +64,9 @@ impl Plugin for CharacterCounter {
 
 pub struct CopyUserUrls;
 impl Plugin for CopyUserUrls {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::NONE }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::NONE
+    }
 
     fn meta(&self) -> PluginMeta {
         meta(
@@ -95,11 +99,20 @@ impl Plugin for CopyUserUrls {
 /// upstream behavior (floor while enabled, default rounding when disabled).
 pub struct DontRoundMyTimestamps;
 impl Plugin for DontRoundMyTimestamps {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
-    fn meta(&self) -> PluginMeta {
-        meta("DontRoundMyTimestamps", "Rounds relative timestamps down instead of to the nearest unit.")
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
     }
-    fn ui_policy(&self, _: &Cx, request: crate::services::UiRequest) -> Option<crate::services::UiContribution> {
+    fn meta(&self) -> PluginMeta {
+        meta(
+            "DontRoundMyTimestamps",
+            "Rounds relative timestamps down instead of to the nearest unit.",
+        )
+    }
+    fn ui_policy(
+        &self,
+        _: &Cx,
+        request: crate::services::UiRequest,
+    ) -> Option<crate::services::UiContribution> {
         matches!(request, crate::services::UiRequest::RelativeTimeRounding)
             .then_some(crate::services::UiContribution::FloorRelativeTime)
     }

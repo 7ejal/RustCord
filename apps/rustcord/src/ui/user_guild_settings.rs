@@ -60,12 +60,18 @@ impl RustCord {
             .symmetric_difference(&self.collapsed_synced)
             .filter_map(|cat| Some((*cat, self.store.channels.get(cat)?.guild_id?)))
             .collect();
-        add_fold_changes(&mut guilds, &self.collapsed, &self.collapsed_synced, &server_of);
+        add_fold_changes(
+            &mut guilds,
+            &self.collapsed,
+            &self.collapsed_synced,
+            &server_of,
+        );
         if guilds.is_empty() {
             return;
         }
         self.collapsed_synced = self.collapsed.clone();
-        self.backend.send(Command::GuildSettings(Value::Object(guilds)));
+        self.backend
+            .send(Command::GuildSettings(Value::Object(guilds)));
     }
 
     /// The account's folded categories, from READY (`all`: every server's
@@ -75,14 +81,18 @@ impl RustCord {
         if self.demo {
             return;
         }
-        let servers: HashSet<Id> = settings.iter().filter_map(|s| Id::from_value(&s["guild_id"])).collect();
+        let servers: HashSet<Id> = settings
+            .iter()
+            .filter_map(|s| Id::from_value(&s["guild_id"]))
+            .collect();
         let before = self.collapsed.clone();
         let store = &self.store;
-        self.collapsed.retain(|id| match store.channels.get(id).and_then(|c| c.guild_id) {
-            Some(guild) => !all && !servers.contains(&guild),
-            // Favourites folders, and channels RustCord doesn't know.
-            None => true,
-        });
+        self.collapsed
+            .retain(|id| match store.channels.get(id).and_then(|c| c.guild_id) {
+                Some(guild) => !all && !servers.contains(&guild),
+                // Favourites folders, and channels RustCord doesn't know.
+                None => true,
+            });
         self.collapsed.extend(account_folds(settings));
         if self.collapsed != before {
             self.nav_dirty.set(Some(Instant::now()));
@@ -95,9 +105,16 @@ impl RustCord {
 /// server's change for every category folded here but not on the account,
 /// or the other way round. `server_of` maps those categories to their
 /// servers (categories without one are skipped).
-fn add_fold_changes(guilds: &mut Map<String, Value>, here: &HashSet<Id>, account: &HashSet<Id>, server_of: &HashMap<Id, Id>) {
+fn add_fold_changes(
+    guilds: &mut Map<String, Value>,
+    here: &HashSet<Id>,
+    account: &HashSet<Id>,
+    server_of: &HashMap<Id, Id>,
+) {
     for cat in here.symmetric_difference(account) {
-        let Some(guild) = server_of.get(cat) else { continue };
+        let Some(guild) = server_of.get(cat) else {
+            continue;
+        };
         let change = guilds.entry(guild.to_string()).or_insert_with(|| json!({}));
         change["channel_overrides"][cat.to_string()]["collapsed"] = json!(here.contains(cat));
     }
@@ -128,7 +145,10 @@ mod tests {
         let account = set(&[12, 13]);
         let server_of: HashMap<Id, Id> = [(Id(11), Id(1)), (Id(12), Id(2))].into_iter().collect();
         let mut guilds = Map::new();
-        guilds.insert("1".into(), json!({ "muted": true, "channel_overrides": { "11": { "muted": false } } }));
+        guilds.insert(
+            "1".into(),
+            json!({ "muted": true, "channel_overrides": { "11": { "muted": false } } }),
+        );
         add_fold_changes(&mut guilds, &here, &account, &server_of);
         assert_eq!(
             Value::Object(guilds),

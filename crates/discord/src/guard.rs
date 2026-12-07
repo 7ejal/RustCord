@@ -89,7 +89,9 @@ fn kinds(method: &Method, path: &str) -> Vec<Kind> {
         ("POST", ["channels", _, "messages"]) => out.push(Kind::Messages),
         ("PUT", ["channels", _, "messages", _, "reactions", ..]) => out.push(Kind::Reactions),
         ("DELETE", ["channels", _, "messages", _]) => out.push(Kind::Deletes),
-        ("PUT" | "POST" | "DELETE", ["users", "@me", "relationships", ..]) => out.push(Kind::FriendList),
+        ("PUT" | "POST" | "DELETE", ["users", "@me", "relationships", ..]) => {
+            out.push(Kind::FriendList)
+        }
         ("POST", ["users", "@me", "channels"]) => out.push(Kind::NewDms),
         ("POST", ["invites", _]) => out.push(Kind::Joins),
         ("POST", ["guilds"]) | ("POST", ["guilds", "templates", _]) => out.push(Kind::Creates),
@@ -120,7 +122,14 @@ fn mass_mention(text: &str) -> bool {
 /// The message carries a server invite.
 fn has_invite(text: &str) -> bool {
     let text = text.to_ascii_lowercase();
-    ["discord.gg/", "discord.com/invite/", "discordapp.com/invite/", "dsc.gg/"].iter().any(|p| text.contains(p))
+    [
+        "discord.gg/",
+        "discord.com/invite/",
+        "discordapp.com/invite/",
+        "dsc.gg/",
+    ]
+    .iter()
+    .any(|p| text.contains(p))
 }
 
 fn text_hash(s: &str) -> u64 {
@@ -152,7 +161,9 @@ pub fn warning(kind: Kind, n: usize) -> Warning {
 impl State {
     /// Count one `kind` now; queue a warning if that crosses its threshold.
     fn count(&mut self, kind: Kind, now: Instant) {
-        let Some(&(_, window, limit)) = RULES.iter().find(|r| r.0 == kind) else { return };
+        let Some(&(_, window, limit)) = RULES.iter().find(|r| r.0 == kind) else {
+            return;
+        };
         let q = self.seen.entry(kind).or_default();
         q.push_back(now);
         while q.front().is_some_and(|t| now.duration_since(*t) > window) {
@@ -165,7 +176,11 @@ impl State {
     }
 
     fn warn(&mut self, kind: Kind, n: usize, now: Instant) {
-        if self.warned.get(&kind).is_some_and(|t| now.duration_since(*t) < COOLDOWN) {
+        if self
+            .warned
+            .get(&kind)
+            .is_some_and(|t| now.duration_since(*t) < COOLDOWN)
+        {
             return;
         }
         self.warned.insert(kind, now);
@@ -177,7 +192,11 @@ impl State {
     /// An invite link was posted in `chat`.
     fn invite(&mut self, chat: &str, now: Instant) {
         self.invites.push_back((chat.to_owned(), now));
-        while self.invites.front().is_some_and(|(_, t)| now.duration_since(*t) > INVITE_WINDOW) {
+        while self
+            .invites
+            .front()
+            .is_some_and(|(_, t)| now.duration_since(*t) > INVITE_WINDOW)
+        {
             self.invites.pop_front();
         }
         let mut chats: Vec<&str> = self.invites.iter().map(|(c, _)| c.as_str()).collect();
@@ -201,7 +220,11 @@ impl State {
         }
         let h = text_hash(text);
         self.texts.push_back((h, now));
-        while self.texts.front().is_some_and(|(_, t)| now.duration_since(*t) > SAME_WINDOW) {
+        while self
+            .texts
+            .front()
+            .is_some_and(|(_, t)| now.duration_since(*t) > SAME_WINDOW)
+        {
             self.texts.pop_front();
         }
         let n = self.texts.iter().filter(|(x, _)| *x == h).count();
@@ -223,7 +246,11 @@ fn note_at(method: &Method, path: &str, body: Option<&Value>, now: Instant) {
         st.count(kind, now);
         if kind == Kind::Messages {
             if let Some(text) = body.and_then(|b| b["content"].as_str()) {
-                let chat = path.split('/').filter(|s| !s.is_empty()).nth(1).unwrap_or_default();
+                let chat = path
+                    .split('/')
+                    .filter(|s| !s.is_empty())
+                    .nth(1)
+                    .unwrap_or_default();
                 st.message_text(chat, text, now);
             }
         }
@@ -242,7 +269,10 @@ pub fn take() -> Vec<Warning> {
     if !PENDING.swap(false, Ordering::Relaxed) {
         return Vec::new();
     }
-    STATE.lock().map(|mut st| std::mem::take(&mut st.pending)).unwrap_or_default()
+    STATE
+        .lock()
+        .map(|mut st| std::mem::take(&mut st.pending))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -252,10 +282,22 @@ mod tests {
 
     #[test]
     fn requests_count_as_the_right_kinds() {
-        assert_eq!(kinds(&Method::POST, "/channels/1/messages"), vec![Kind::Messages]);
-        assert_eq!(kinds(&Method::PUT, "/channels/1/messages/2/reactions/%F0%9F%91%8D/@me"), vec![Kind::Reactions]);
+        assert_eq!(
+            kinds(&Method::POST, "/channels/1/messages"),
+            vec![Kind::Messages]
+        );
+        assert_eq!(
+            kinds(
+                &Method::PUT,
+                "/channels/1/messages/2/reactions/%F0%9F%91%8D/@me"
+            ),
+            vec![Kind::Reactions]
+        );
         assert_eq!(kinds(&Method::POST, "/invites/abc"), vec![Kind::Joins]);
-        assert_eq!(kinds(&Method::PUT, "/users/@me/relationships/5"), vec![Kind::FriendList]);
+        assert_eq!(
+            kinds(&Method::PUT, "/users/@me/relationships/5"),
+            vec![Kind::FriendList]
+        );
         assert!(kinds(&Method::GET, "/channels/1/messages?limit=50").is_empty());
     }
 
@@ -284,7 +326,16 @@ mod tests {
     fn the_same_text_three_times_warns() {
         let mut st = State::default();
         let t0 = Instant::now();
-        for (i, text) in ["hi", "join my server", "JOIN my server ", "ok", "join my server"].iter().enumerate() {
+        for (i, text) in [
+            "hi",
+            "join my server",
+            "JOIN my server ",
+            "ok",
+            "join my server",
+        ]
+        .iter()
+        .enumerate()
+        {
             st.message_text("1", text, t0 + Duration::from_secs(i as u64 * 5));
         }
         assert_eq!(st.pending.len(), 1);
@@ -302,7 +353,11 @@ mod tests {
         let t0 = Instant::now();
         st.message_text("1", "@here meeting", t0);
         assert!(st.pending.is_empty());
-        st.message_text("2", "<@1> <@2> <@3> <@4> <@5> gg", t0 + Duration::from_secs(60));
+        st.message_text(
+            "2",
+            "<@1> <@2> <@3> <@4> <@5> gg",
+            t0 + Duration::from_secs(60),
+        );
         assert_eq!(st.pending[0].kind, Kind::Mentions);
     }
 
@@ -314,7 +369,11 @@ mod tests {
         let t0 = Instant::now();
         // The same chat over and over is someone sharing their server.
         for i in 0..4 {
-            st.message_text("10", &format!("discord.gg/abc #{i}"), t0 + Duration::from_secs(i * 30));
+            st.message_text(
+                "10",
+                &format!("discord.gg/abc #{i}"),
+                t0 + Duration::from_secs(i * 30),
+            );
         }
         assert!(st.pending.is_empty());
         st.message_text("11", "come: discord.gg/abc", t0 + Duration::from_secs(150));
@@ -329,7 +388,12 @@ mod tests {
         let body = json!({ "content": "same" });
         let t0 = Instant::now() + Duration::from_secs(3600);
         for i in 0..3 {
-            note_at(&Method::POST, "/channels/9/messages", Some(&body), t0 + Duration::from_secs(i * 20));
+            note_at(
+                &Method::POST,
+                "/channels/9/messages",
+                Some(&body),
+                t0 + Duration::from_secs(i * 20),
+            );
         }
         assert!(take().iter().any(|w| w.kind == Kind::SameMessage));
     }

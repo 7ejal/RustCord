@@ -37,7 +37,6 @@
 mod activity;
 mod agc;
 mod audio;
-mod ogg_opus;
 mod capture;
 mod crypto;
 mod echo;
@@ -45,6 +44,7 @@ mod health;
 mod jitter;
 mod mic;
 mod mixer;
+mod ogg_opus;
 mod presentation;
 mod screen;
 mod settings;
@@ -279,7 +279,13 @@ impl VoiceHandle {
     ) -> VoiceHandle {
         self.disconnect();
         let url = transport::endpoint(&cfg.endpoint);
-        Self::start(cfg, url, &rt, Arc::new(on_event), self.shared.streams.clone())
+        Self::start(
+            cfg,
+            url,
+            &rt,
+            Arc::new(on_event),
+            self.shared.streams.clone(),
+        )
     }
 
     /// Stop sending (the media loop sends trailing silence and `speaking: 0`).
@@ -307,7 +313,10 @@ impl VoiceHandle {
     /// encode at (capped by the server's boost level). Clamped to 8 000..=384 000.
     pub fn set_bitrate(&self, bitrate: u32) {
         let bitrate = i32::try_from(bitrate).unwrap_or(i32::MAX);
-        let bitrate = bitrate.clamp(*transport::OPUS_BITRATES.start(), *transport::OPUS_BITRATES.end());
+        let bitrate = bitrate.clamp(
+            *transport::OPUS_BITRATES.start(),
+            *transport::OPUS_BITRATES.end(),
+        );
         self.shared.update(|controls| controls.bitrate = bitrate);
     }
 
@@ -515,7 +524,10 @@ pub fn cameras() -> Vec<CameraDevice> {
         screen::camera::devices()
             .unwrap_or_default()
             .into_iter()
-            .map(|device| CameraDevice { id: screen::SourceId::Camera(device.id).encode(), name: device.name })
+            .map(|device| CameraDevice {
+                id: screen::SourceId::Camera(device.id).encode(),
+                name: device.name,
+            })
             .collect()
     }
     #[cfg(not(target_os = "windows"))]
@@ -533,30 +545,53 @@ impl CameraFeeds {
     /// Called (from any thread) whenever a new picture is ready. Set it right after
     /// connecting: cameras that appeared earlier don't use it.
     pub fn set_wake(&self, wake: impl Fn() + Send + Sync + 'static) {
-        *self.wake.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(wake));
+        *self
+            .wake
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Arc::new(wake));
     }
     /// The newest picture of `user`'s camera (cheap: a shared picture); `None` while
     /// their camera is off or nothing has been decoded yet.
     pub fn latest(&self, user: u64) -> Option<VideoFrame> {
-        let sink = self.sinks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&user).cloned()?;
+        let sink = self
+            .sinks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(&user)
+            .cloned()?;
         sink.latest()
     }
     /// Who has a camera on right now.
     pub fn users(&self) -> Vec<u64> {
-        self.sinks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).keys().copied().collect()
+        self.sinks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .copied()
+            .collect()
     }
     pub(crate) fn add(&self, user: u64) -> video_receive::VideoSink {
-        let wake = self.wake.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let wake = self
+            .wake
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let sink = video_receive::Output::new(move || {
             if let Some(wake) = &wake {
                 wake();
             }
         });
-        self.sinks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(user, sink.clone());
+        self.sinks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(user, sink.clone());
         sink
     }
     pub(crate) fn remove(&self, user: u64) {
-        self.sinks.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&user);
+        self.sinks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&user);
     }
 }
 
@@ -586,15 +621,26 @@ impl Camera {
         #[cfg(target_os = "windows")]
         {
             let source = screen::SourceId::parse(device).ok_or("Unknown camera")?;
-            let screen::SourceId::Camera(id) = source else { return Err("Unknown camera".into()) };
+            let screen::SourceId::Camera(id) = source else {
+                return Err("Unknown camera".into());
+            };
             let size = screen::camera::size(id, (1280, 720))?;
-            let quality = StreamQuality { max_height: 720, fps: 30 };
+            let quality = StreamQuality {
+                max_height: 720,
+                fps: 30,
+            };
             let mut settings = screen::Settings::new(source, size, quality, false)?;
             settings.cursor = false;
             let preview = video_receive::Output::new(wake);
             let preview_wanted = Arc::new(AtomicBool::new(true));
-            let (worker, video) = screen::Worker::start(settings, preview.clone(), preview_wanted.clone())?;
-            Ok(Camera { _worker: worker, preview, preview_wanted, video: Mutex::new(Some(video)) })
+            let (worker, video) =
+                screen::Worker::start(settings, preview.clone(), preview_wanted.clone())?;
+            Ok(Camera {
+                _worker: worker,
+                preview,
+                preview_wanted,
+                video: Mutex::new(Some(video)),
+            })
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -622,14 +668,24 @@ impl VoiceHandle {
     pub fn set_camera(&self, camera: Option<&Camera>) -> bool {
         let video = match camera {
             Some(camera) => {
-                let taken = camera.video.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take();
+                let taken = camera
+                    .video
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .take();
                 let Some(video) = taken else { return false };
                 Some(video)
             }
             None => None,
         };
         self.shared.running()
-            && self.shared.camera.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send(video).is_ok()
+            && self
+                .shared
+                .camera
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .send(video)
+                .is_ok()
     }
 }
 
@@ -1369,7 +1425,13 @@ mod tests {
             assert!(stream.preview().is_none());
             let stats = stream.stats();
             assert_eq!(
-                (stats.codec, stats.width, stats.fps, stats.bitrate_kbps, stats.engine),
+                (
+                    stats.codec,
+                    stats.width,
+                    stats.fps,
+                    stats.bitrate_kbps,
+                    stats.engine
+                ),
                 ("H264", 0, 0.0, 0, "")
             );
             stream.stop();

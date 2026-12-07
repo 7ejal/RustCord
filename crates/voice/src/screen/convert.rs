@@ -234,8 +234,7 @@ impl Band<'_> {
             let top = &self.source[row * self.stride..][..width * 4];
             let bottom = &self.source[(row + 1) * self.stride..][..width * 4];
             let offset = pair * 2 * width;
-            let (luma_top, luma_bottom) =
-                self.luma[offset..offset + 2 * width].split_at_mut(width);
+            let (luma_top, luma_bottom) = self.luma[offset..offset + 2 * width].split_at_mut(width);
             for (out, line) in [(luma_top, top), (luma_bottom, bottom)] {
                 for (value, pixel) in out.iter_mut().zip(line.as_chunks::<4>().0) {
                     *value = luma([
@@ -246,7 +245,9 @@ impl Band<'_> {
                 }
             }
             let average = |a: &[u8; 8], b: &[u8; 8], byte: usize| {
-                (u32::from(a[byte]) + u32::from(a[byte + 4]) + u32::from(b[byte])
+                (u32::from(a[byte])
+                    + u32::from(a[byte + 4])
+                    + u32::from(b[byte])
                     + u32::from(b[byte + 4])
                     + 2)
                     / 4
@@ -257,18 +258,15 @@ impl Band<'_> {
                 Out::Interleaved(uv) => {
                     let uv = &mut uv[chroma_row * 2..][..width];
                     for (out, (a, b)) in uv.as_chunks_mut::<2>().0.iter_mut().zip(blocks) {
-                        let (u, v) =
-                            chroma([average(a, b, 2), average(a, b, 1), average(a, b, 0)]);
+                        let (u, v) = chroma([average(a, b, 2), average(a, b, 1), average(a, b, 0)]);
                         *out = [u, v];
                     }
                 }
                 Out::Planar(plane_u, plane_v) => {
                     let plane_u = &mut plane_u[chroma_row..][..width / 2];
                     let plane_v = &mut plane_v[chroma_row..][..width / 2];
-                    for ((u, v), (a, b)) in plane_u.iter_mut().zip(plane_v.iter_mut()).zip(blocks)
-                    {
-                        (*u, *v) =
-                            chroma([average(a, b, 2), average(a, b, 1), average(a, b, 0)]);
+                    for ((u, v), (a, b)) in plane_u.iter_mut().zip(plane_v.iter_mut()).zip(blocks) {
+                        (*u, *v) = chroma([average(a, b, 2), average(a, b, 1), average(a, b, 0)]);
                     }
                 }
             }

@@ -2,7 +2,7 @@
 //! the client does the work (it looks each up by its `*_ID`); the plugin
 //! carries the switch, the settings and the small rules below.
 
-use crate::services::{UiRequest, UiContribution};
+use crate::services::{UiContribution, UiRequest};
 use crate::{Plugin, PluginMeta, SettingDef};
 
 pub const READ_ALL_ID: &str = "ReadAllNotificationsButton";
@@ -11,7 +11,14 @@ pub const TYPING_INDICATOR_ID: &str = "TypingIndicator";
 pub const CALL_TIMER_ID: &str = "CallTimer";
 
 fn meta(id: &'static str, description: &'static str) -> PluginMeta {
-    PluginMeta { id, name: id, description, authors: &["RustCord", "MidnightKingg"], vencord_equivalent: Some(id), default_enabled: false }
+    PluginMeta {
+        id,
+        name: id,
+        description,
+        authors: &["RustCord", "MidnightKingg"],
+        vencord_equivalent: Some(id),
+        default_enabled: false,
+    }
 }
 
 /// Vencord's ReadAllNotificationsButton: "Read All" under Home in the server
@@ -19,7 +26,9 @@ fn meta(id: &'static str, description: &'static str) -> PluginMeta {
 pub struct ReadAllNotificationsButton;
 
 impl Plugin for ReadAllNotificationsButton {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
 
     fn ui_policy(&self, _cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
         matches!(request, UiRequest::RailReadAll).then_some(UiContribution::Show)
@@ -34,14 +43,24 @@ impl Plugin for ReadAllNotificationsButton {
 pub struct ShowMeYourName;
 
 impl Plugin for ShowMeYourName {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::HEADER }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::HEADER
+    }
 
-    fn message_header_names(&self, cx: &crate::Cx, nick: &str, username: &str) -> Option<(String, Option<String>)> {
+    fn message_header_names(
+        &self,
+        cx: &crate::Cx,
+        nick: &str,
+        username: &str,
+    ) -> Option<(String, Option<String>)> {
         Some(shown_names(&cx.settings.text("mode"), nick, username))
     }
 
     fn meta(&self) -> PluginMeta {
-        meta(SHOW_ME_YOUR_NAME_ID, "Shows people's usernames in chat beside (or instead of) their nicknames.")
+        meta(
+            SHOW_ME_YOUR_NAME_ID,
+            "Shows people's usernames in chat beside (or instead of) their nicknames.",
+        )
     }
 
     fn settings(&self) -> Vec<SettingDef> {
@@ -50,7 +69,11 @@ impl Plugin for ShowMeYourName {
             "Show",
             "Which names a message's author shows.",
             "user-nick",
-            &[("user-nick", "Username (Nickname)"), ("nick-user", "Nickname (Username)"), ("user", "Username only")],
+            &[
+                ("user-nick", "Username (Nickname)"),
+                ("nick-user", "Nickname (Username)"),
+                ("user", "Username only"),
+            ],
         )]
     }
 }
@@ -73,23 +96,41 @@ pub fn shown_names(mode: &str, nick: &str, username: &str) -> (String, Option<St
 pub struct TypingIndicator;
 
 impl Plugin for TypingIndicator {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
 
     fn ui_policy(&self, cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
         if let UiRequest::TypingDots { muted, selected } = request {
-            ((!muted || cx.settings.bool("includeMutedChannels")) &&
-                (!selected || cx.settings.bool("includeCurrentChannel"))).then_some(UiContribution::Show)
-        } else { None }
+            ((!muted || cx.settings.bool("includeMutedChannels"))
+                && (!selected || cx.settings.bool("includeCurrentChannel")))
+            .then_some(UiContribution::Show)
+        } else {
+            None
+        }
     }
 
     fn meta(&self) -> PluginMeta {
-        meta(TYPING_INDICATOR_ID, "Shows typing dots beside a channel in the channel list while someone is typing in it.")
+        meta(
+            TYPING_INDICATOR_ID,
+            "Shows typing dots beside a channel in the channel list while someone is typing in it.",
+        )
     }
 
     fn settings(&self) -> Vec<SettingDef> {
         vec![
-            SettingDef::bool("includeMutedChannels", "Muted channels too", "Show the dots on channels you've muted.", false),
-            SettingDef::bool("includeCurrentChannel", "The open channel too", "Show the dots on the channel you're looking at.", true),
+            SettingDef::bool(
+                "includeMutedChannels",
+                "Muted channels too",
+                "Show the dots on channels you've muted.",
+                false,
+            ),
+            SettingDef::bool(
+                "includeCurrentChannel",
+                "The open channel too",
+                "Show the dots on the channel you're looking at.",
+                true,
+            ),
         ]
     }
 }
@@ -99,12 +140,19 @@ impl Plugin for TypingIndicator {
 pub struct CallTimer;
 
 impl Plugin for CallTimer {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
 
     fn ui_policy(&self, cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
         if let UiRequest::VoiceDuration { seconds } = request {
-            Some(UiContribution::Text(call_time(seconds,cx.settings.text("format")=="human")))
-        } else { None }
+            Some(UiContribution::Text(call_time(
+                seconds,
+                cx.settings.text("format") == "human",
+            )))
+        } else {
+            None
+        }
     }
 
     fn meta(&self) -> PluginMeta {
@@ -112,7 +160,16 @@ impl Plugin for CallTimer {
     }
 
     fn settings(&self) -> Vec<SettingDef> {
-        vec![SettingDef::select("format", "Format", "How the time reads.", "stopwatch", &[("stopwatch", "Stopwatch (1:02:03)"), ("human", "Words (1h 2m 3s)")])]
+        vec![SettingDef::select(
+            "format",
+            "Format",
+            "How the time reads.",
+            "stopwatch",
+            &[
+                ("stopwatch", "Stopwatch (1:02:03)"),
+                ("human", "Words (1h 2m 3s)"),
+            ],
+        )]
     }
 }
 
@@ -134,10 +191,23 @@ mod tests {
 
     #[test]
     fn show_me_your_name_picks_the_names_like_vencord() {
-        assert_eq!(shown_names("user-nick", "Boss", "deadlyskull"), ("deadlyskull".into(), Some("Boss".into())));
-        assert_eq!(shown_names("nick-user", "Boss", "deadlyskull"), ("Boss".into(), Some("deadlyskull".into())));
-        assert_eq!(shown_names("user", "Boss", "deadlyskull"), ("deadlyskull".into(), None));
-        assert_eq!(shown_names("user-nick", "Deadlyskull", "deadlyskull"), ("Deadlyskull".into(), None), "the same name shows once");
+        assert_eq!(
+            shown_names("user-nick", "Boss", "deadlyskull"),
+            ("deadlyskull".into(), Some("Boss".into()))
+        );
+        assert_eq!(
+            shown_names("nick-user", "Boss", "deadlyskull"),
+            ("Boss".into(), Some("deadlyskull".into()))
+        );
+        assert_eq!(
+            shown_names("user", "Boss", "deadlyskull"),
+            ("deadlyskull".into(), None)
+        );
+        assert_eq!(
+            shown_names("user-nick", "Deadlyskull", "deadlyskull"),
+            ("Deadlyskull".into(), None),
+            "the same name shows once"
+        );
     }
 
     #[test]

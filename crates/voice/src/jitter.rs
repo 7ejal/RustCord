@@ -85,7 +85,13 @@ impl Jitter {
         if let Some(index) = self.packets.iter().position(|(id, _)| *id == next) {
             self.missing = 0;
             let packet = self.packets.swap_remove(index).1;
-            if self.packets.iter().map(|(_, opus)| duration(opus)).sum::<usize>() > DEEP {
+            if self
+                .packets
+                .iter()
+                .map(|(_, opus)| duration(opus))
+                .sum::<usize>()
+                > DEEP
+            {
                 self.deep += 1;
                 // Half a second too deep: skip the packet after this one (20 ms of delay).
                 if self.deep >= 25 {

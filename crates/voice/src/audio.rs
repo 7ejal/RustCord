@@ -170,7 +170,11 @@ impl Audio {
     ) -> Result<Self, &'static str> {
         let gate = Arc::new(Gate::default());
         let worker_gate = gate.clone();
-        let name = if loopback { "rustcord-mic-test" } else { "rustcord-voice-audio" };
+        let name = if loopback {
+            "rustcord-mic-test"
+        } else {
+            "rustcord-voice-audio"
+        };
         let thread = std::thread::Builder::new()
             .name(name.into())
             .spawn(move || worker(&worker_gate, &capture, &playback, loopback, fail))
@@ -322,7 +326,9 @@ fn worker(
             // A live call keeps its place in the channel: the device is reopened as soon
             // as the system offers it again.
             recovery_attempts += 1;
-            log::warn!("voice audio: speaker stream failed; reopening (attempt {recovery_attempts})");
+            log::warn!(
+                "voice audio: speaker stream failed; reopening (attempt {recovery_attempts})"
+            );
             gate.revision.fetch_add(1, Ordering::AcqRel);
             streams = None;
             if recovery_attempts >= MAX_RECOVERY_ATTEMPTS {
@@ -457,7 +463,11 @@ fn worker(
                 CALL_INPUT_LEVEL.store(level.to_bits(), Ordering::Relaxed);
             }
             // (The mic test ignores Push to Talk: it shows what your microphone picks up.)
-            let threshold = if loopback { crate::settings::send_threshold_db() } else { crate::settings::call_threshold_db() };
+            let threshold = if loopback {
+                crate::settings::send_threshold_db()
+            } else {
+                crate::settings::call_threshold_db()
+            };
             let threshold = threshold.saturating_add(raised.round() as i16);
             if active.send_gate.apply(&mut frame, Some(threshold)) {
                 let lead = active.send_gate.take_lead();
@@ -539,16 +549,22 @@ impl Streams {
                 None => (build_output(&default()?, gate, revision)?, output_wanted),
             };
         // A missing or failing microphone keeps the call listen-only and is retried.
-        let (input_stream, input_read, input_id, input_error) =
-            match open_input_stream(&host, &mut input_wanted, gate, revision) {
-                Ok((stream, read, id)) => (Some(stream), read, id, None),
-                Err(error) => {
-                    log::warn!("voice audio: microphone unavailable ({error}); listen-only, retrying every 2 s");
-                    gate.input_failed_revision
-                        .fetch_max(revision, Ordering::AcqRel);
-                    (None, rtrb::RingBuffer::new(QUEUE).1, None, Some(error))
-                }
-            };
+        let (input_stream, input_read, input_id, input_error) = match open_input_stream(
+            &host,
+            &mut input_wanted,
+            gate,
+            revision,
+        ) {
+            Ok((stream, read, id)) => (Some(stream), read, id, None),
+            Err(error) => {
+                log::warn!(
+                    "voice audio: microphone unavailable ({error}); listen-only, retrying every 2 s"
+                );
+                gate.input_failed_revision
+                    .fetch_max(revision, Ordering::AcqRel);
+                (None, rtrb::RingBuffer::new(QUEUE).1, None, Some(error))
+            }
+        };
         if !gate.ready.load(Ordering::Acquire)
             || gate.stopped.load(Ordering::Acquire)
             || gate.revision.load(Ordering::Acquire) != revision
@@ -724,7 +740,10 @@ fn open_input_stream(
     gate: &Arc<Gate>,
     revision: u64,
 ) -> Result<(cpal::Stream, rtrb::Consumer<Frame>, Option<String>), &'static str> {
-    if let Some(device) = wanted.as_deref().and_then(|id| chosen_device(host, id, true)) {
+    if let Some(device) = wanted
+        .as_deref()
+        .and_then(|id| chosen_device(host, id, true))
+    {
         match open_input_on(&device, gate, revision) {
             Ok(opened) => return Ok(opened),
             Err(_) => *wanted = None,
@@ -996,7 +1015,12 @@ impl Capture {
             media_generation: 0,
             downmix: crate::mic::Downmix::new(channels, rate),
             resampler: crate::mic::Resampler::new(rate),
-            framer: Framer { frame: [0.0; 960], index: 0, output, overrun: false },
+            framer: Framer {
+                frame: [0.0; 960],
+                index: 0,
+                output,
+                overrun: false,
+            },
         }
     }
     fn reset(&mut self) {
@@ -1228,7 +1252,10 @@ mod tests {
         gate.deafened.store(true, Ordering::Release);
         playback.render(&mut rendered, 1, &gate);
         assert_eq!(rendered, [0.0; 960]);
-        assert!(own.push([0.5; 960]).is_ok(), "deafening drains the listen queue");
+        assert!(
+            own.push([0.5; 960]).is_ok(),
+            "deafening drains the listen queue"
+        );
     }
 
     #[test]
@@ -1246,8 +1273,15 @@ mod tests {
         own.push([0.5; 960]).unwrap();
         let mut rendered = [0.0_f32; 1_000];
         playback.render(&mut rendered, 1, &gate);
-        assert_eq!(reference.pop().unwrap(), [0.75; 960], "the call and your own voice");
-        assert!(reference.pop().is_err(), "the second frame is not finished yet");
+        assert_eq!(
+            reference.pop().unwrap(),
+            [0.75; 960],
+            "the call and your own voice"
+        );
+        assert!(
+            reference.pop().is_err(),
+            "the second frame is not finished yet"
+        );
         // Deafening plays nothing, and the unfinished frame is forgotten.
         gate.deafened.store(true, Ordering::Release);
         playback.render(&mut rendered, 1, &gate);
@@ -1333,10 +1367,30 @@ mod tests {
         assert!(default_device_changed(Some("a"), || Some("b".into())));
         // A chosen device in use is never polled; a missing one is switched back to.
         let never = || -> Option<String> { panic!("A chosen device in use needs no polling") };
-        assert!(!chosen_device_changed(Some("mic"), Some("mic"), never, |_| panic!()));
-        assert!(chosen_device_changed(Some("default"), Some("mic"), || None, |id| id == "mic"));
-        assert!(!chosen_device_changed(Some("default"), Some("mic"), || Some("default".into()), |_| false));
-        assert!(chosen_device_changed(Some("a"), Some("mic"), || Some("b".into()), |_| false));
+        assert!(!chosen_device_changed(
+            Some("mic"),
+            Some("mic"),
+            never,
+            |_| panic!()
+        ));
+        assert!(chosen_device_changed(
+            Some("default"),
+            Some("mic"),
+            || None,
+            |id| id == "mic"
+        ));
+        assert!(!chosen_device_changed(
+            Some("default"),
+            Some("mic"),
+            || Some("default".into()),
+            |_| false
+        ));
+        assert!(chosen_device_changed(
+            Some("a"),
+            Some("mic"),
+            || Some("b".into()),
+            |_| false
+        ));
         assert!(!chosen_device_changed(None, Some("mic"), || None, |_| true));
     }
 

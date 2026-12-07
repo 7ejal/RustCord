@@ -44,30 +44,66 @@ fn allowed_navigation(value: &str) -> bool {
 /// secrets): the only form of a page's address that goes to the log or the screen.
 pub fn short(url: &str) -> String {
     match url::Url::parse(url) {
-        Ok(u) => format!("{}://{}{}", u.scheme(), u.host_str().unwrap_or(""), u.path()).chars().take(120).collect(),
-        Err(_) => url.split(['?', '#']).next().unwrap_or("").chars().take(60).collect(),
+        Ok(u) => format!(
+            "{}://{}{}",
+            u.scheme(),
+            u.host_str().unwrap_or(""),
+            u.path()
+        )
+        .chars()
+        .take(120)
+        .collect(),
+        Err(_) => url
+            .split(['?', '#'])
+            .next()
+            .unwrap_or("")
+            .chars()
+            .take(60)
+            .collect(),
     }
 }
 
 fn bounds(rect: egui::Rect, pixels_per_point: f32) -> wry::Rect {
     wry::Rect {
-        position: PhysicalPosition::new((rect.left() * pixels_per_point) as i32, (rect.top() * pixels_per_point) as i32).into(),
-        size: PhysicalSize::new((rect.width() * pixels_per_point) as u32, (rect.height() * pixels_per_point) as u32).into(),
+        position: PhysicalPosition::new(
+            (rect.left() * pixels_per_point) as i32,
+            (rect.top() * pixels_per_point) as i32,
+        )
+        .into(),
+        size: PhysicalSize::new(
+            (rect.width() * pixels_per_point) as u32,
+            (rect.height() * pixels_per_point) as u32,
+        )
+        .into(),
     }
 }
 
 impl LoginView {
     /// `background` shows until the page draws (no white flash). Anything the
     /// page sends wakes `ctx`, so a login is picked up at once.
-    pub fn open(parent: &impl HasWindowHandle, ctx: &egui::Context, rect: egui::Rect, pixels_per_point: f32, background: egui::Color32) -> Result<Self, String> {
+    pub fn open(
+        parent: &impl HasWindowHandle,
+        ctx: &egui::Context,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+        background: egui::Color32,
+    ) -> Result<Self, String> {
         #[cfg(target_os = "linux")]
         crate::linux::web_pages_available()?;
         let (send, tokens) = sync_channel(1);
         let (send_note, notes) = sync_channel(16);
         let (send_link, links) = sync_channel(8);
-        let capability: String = (0..32).map(|_| format!("{:02x}", rand::random::<u8>())).collect::<String>() + ":";
-        let (diag_prefix, note_prefix, env_prefix) = (format!("diag:{capability}"), format!("note:{capability}"), format!("env:{capability}"));
-        let script = include_str!("login-handoff.js").replace("__RUSTCORD_LOGIN_CAPABILITY__", &capability);
+        let capability: String = (0..32)
+            .map(|_| format!("{:02x}", rand::random::<u8>()))
+            .collect::<String>()
+            + ":";
+        let (diag_prefix, note_prefix, env_prefix) = (
+            format!("diag:{capability}"),
+            format!("note:{capability}"),
+            format!("env:{capability}"),
+        );
+        let script =
+            include_str!("login-handoff.js").replace("__RUSTCORD_LOGIN_CAPABILITY__", &capability);
         let nav_link = send_link.clone();
         let (nav_ctx, popup_ctx, ipc_ctx) = (ctx.clone(), ctx.clone(), ctx.clone());
         let view = WebViewBuilder::new()
@@ -124,7 +160,12 @@ impl LoginView {
             .with_bounds(bounds(rect, pixels_per_point))
             .build_as_child(parent)
             .map_err(|e| format!("Couldn't open Discord's login page: {e}"))?;
-        Ok(Self { view, tokens, notes, links })
+        Ok(Self {
+            view,
+            tokens,
+            notes,
+            links,
+        })
     }
 
     /// Hide the page and empty it, so Discord's app doesn't go on loading
@@ -159,17 +200,33 @@ mod tests {
 
     #[test]
     fn logged_addresses_carry_no_query_or_fragment() {
-        assert_eq!(short("https://example.com/cb?code=secret&state=x#token=abc"), "https://example.com/cb");
+        assert_eq!(
+            short("https://example.com/cb?code=secret&state=x#token=abc"),
+            "https://example.com/cb"
+        );
         assert_eq!(short("not a url?token=abc"), "not a url");
         assert!(short(&format!("https://example.com/{}", "a".repeat(500))).len() <= 120);
     }
 
     #[test]
     fn only_discord_and_hcaptcha_may_load() {
-        assert!(allowed_navigation("https://discord.com/login") && allowed_navigation("https://newassets.hcaptcha.com/x") && allowed_navigation("about:blank"));
-        for other in ["http://discord.com/login", "https://discord.com.example.com/", "https://discord.com@example.com/", "https://examplehcaptcha.com/", "file:///C:/x"] {
+        assert!(
+            allowed_navigation("https://discord.com/login")
+                && allowed_navigation("https://newassets.hcaptcha.com/x")
+                && allowed_navigation("about:blank")
+        );
+        for other in [
+            "http://discord.com/login",
+            "https://discord.com.example.com/",
+            "https://discord.com@example.com/",
+            "https://examplehcaptcha.com/",
+            "file:///C:/x",
+        ] {
             assert!(!allowed_navigation(other), "{other}");
         }
-        assert!(discord_origin("https://discord.com/api/v9/auth/login") && !discord_origin("https://canary.discord.com.example.com/"));
+        assert!(
+            discord_origin("https://discord.com/api/v9/auth/login")
+                && !discord_origin("https://canary.discord.com.example.com/")
+        );
     }
 }

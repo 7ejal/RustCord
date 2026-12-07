@@ -2,13 +2,15 @@
 //! Mute, Deafen and Settings, that turns "Share my activity" (Discord's
 //! show_current_game setting) on and off.
 
-use crate::services::{UiRequest, UiContribution};
+use crate::services::{UiContribution, UiRequest};
 use crate::{Plugin, PluginMeta};
 
 pub struct GameActivityToggle;
 
 impl Plugin for GameActivityToggle {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
 
     fn ui_policy(&self, _cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
         matches!(request, UiRequest::ActivitySharingToggle).then_some(UiContribution::Show)
@@ -18,13 +20,13 @@ impl Plugin for GameActivityToggle {
         PluginMeta {
             id: "GameActivityToggle",
             name: "GameActivityToggle",
-            description: "Adds a button in the user panel to quickly toggle sharing your game activity.",
+            description:
+                "Adds a button in the user panel to quickly toggle sharing your game activity.",
             authors: &["RustCord", "p4han"],
             vencord_equivalent: Some("GameActivityToggle"),
             default_enabled: false,
         }
     }
-
 }
 
 #[cfg(test)]

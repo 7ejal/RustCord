@@ -13,11 +13,27 @@ pub fn is_dark(primary: u32) -> bool {
 /// The full profile's window colour: the two colours mixed halfway in Lab,
 /// with the lightness held at 10 % or less (80 % or more on a light theme).
 pub fn modal_background(primary: u32, secondary: u32, dark: bool) -> Color32 {
-    let (a, b) = (rgb_to_lab(channels(primary)), rgb_to_lab(channels(secondary)));
-    let mixed = lab_to_rgb([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, (a[2] + b[2]) / 2.0]).map(|c| c.round().clamp(0.0, 255.0));
+    let (a, b) = (
+        rgb_to_lab(channels(primary)),
+        rgb_to_lab(channels(secondary)),
+    );
+    let mixed = lab_to_rgb([
+        (a[0] + b[0]) / 2.0,
+        (a[1] + b[1]) / 2.0,
+        (a[2] + b[2]) / 2.0,
+    ])
+    .map(|c| c.round().clamp(0.0, 255.0));
     let [h, s, l] = rgb_to_hsl(mixed);
     let l = (l * 100.0).round() / 100.0;
-    to_color(hsl_to_rgb([h, s, if dark { l.clamp(0.0, 0.1) } else { l.clamp(0.8, 1.0) }]))
+    to_color(hsl_to_rgb([
+        h,
+        s,
+        if dark {
+            l.clamp(0.0, 0.1)
+        } else {
+            l.clamp(0.8, 1.0)
+        },
+    ]))
 }
 
 /// The primary button on a themed profile: the primary colour, darkened or
@@ -57,9 +73,13 @@ pub fn modal_shade(window: Color32, dark: bool, share: f32) -> Color32 {
     // CSS mixes premultiplied: each colour counts by its share and its alpha.
     let (w_over, w_under) = (OVERLAY_ALPHA * share, 1.0 - share);
     let alpha = w_over + w_under;
-    let mixed = oklab_to_rgb(std::array::from_fn(|i| (over[i] * w_over + under[i] * w_under) / alpha));
+    let mixed = oklab_to_rgb(std::array::from_fn(|i| {
+        (over[i] * w_over + under[i] * w_under) / alpha
+    }));
     // Then laid over the window colour, as the browser blends: in sRGB.
-    to_color(std::array::from_fn(|i| mixed[i] * alpha + bg[i] * (1.0 - alpha)))
+    to_color(std::array::from_fn(|i| {
+        mixed[i] * alpha + bg[i] * (1.0 - alpha)
+    }))
 }
 
 fn linear(v: f32) -> f32 {
@@ -72,7 +92,12 @@ fn linear(v: f32) -> f32 {
 }
 
 fn encoded(v: f32) -> f32 {
-    255.0 * if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.max(0.0).powf(1.0 / 2.4) - 0.055 }
+    255.0
+        * if v <= 0.003_130_8 {
+            12.92 * v
+        } else {
+            1.055 * v.max(0.0).powf(1.0 / 2.4) - 0.055
+        }
 }
 
 /// sRGB (0–255) to OKLab (Björn Ottosson's matrices, as CSS uses).
@@ -101,7 +126,11 @@ fn oklab_to_rgb(lab: [f32; 3]) -> [f32; 3] {
 }
 
 fn channels(c: u32) -> [f32; 3] {
-    [(c >> 16 & 255) as f32, (c >> 8 & 255) as f32, (c & 255) as f32]
+    [
+        (c >> 16 & 255) as f32,
+        (c >> 8 & 255) as f32,
+        (c & 255) as f32,
+    ]
 }
 
 fn to_color(c: [f32; 3]) -> Color32 {
@@ -143,7 +172,11 @@ fn rgb_to_lab(c: [f32; 3]) -> [f32; 3] {
     let x = f((0.412_456_4 * r + 0.357_576_1 * g + 0.180_437_5 * b) / WHITE[0]);
     let y = f((0.212_672_9 * r + 0.715_152_2 * g + 0.072_175 * b) / WHITE[1]);
     let z = f((0.019_333_9 * r + 0.119_192 * g + 0.950_304_1 * b) / WHITE[2]);
-    [(116.0 * y - 16.0).max(0.0), 500.0 * (x - y), 200.0 * (y - z)]
+    [
+        (116.0 * y - 16.0).max(0.0),
+        500.0 * (x - y),
+        200.0 * (y - z),
+    ]
 }
 
 fn lab_to_rgb(lab: [f32; 3]) -> [f32; 3] {
@@ -151,7 +184,14 @@ fn lab_to_rgb(lab: [f32; 3]) -> [f32; 3] {
     let y = (lab[0] + 16.0) / 116.0;
     let (x, z) = (y + lab[1] / 500.0, y - lab[2] / 200.0);
     let (x, y, z) = (WHITE[0] * f(x), WHITE[1] * f(y), WHITE[2] * f(z));
-    let gamma = |v: f32| 255.0 * if v <= 0.003_04 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 };
+    let gamma = |v: f32| {
+        255.0
+            * if v <= 0.003_04 {
+                12.92 * v
+            } else {
+                1.055 * v.powf(1.0 / 2.4) - 0.055
+            }
+    };
     [
         gamma(3.240_454_2 * x - 1.537_138_5 * y - 0.498_531_4 * z),
         gamma(-0.969_266 * x + 1.876_010_8 * y + 0.041_556 * z),
@@ -168,7 +208,11 @@ fn rgb_to_hsl(c: [f32; 3]) -> [f32; 3] {
         return [0.0, 0.0, l];
     }
     let d = max - min;
-    let s = if l < 0.5 { d / (max + min) } else { d / (2.0 - max - min) };
+    let s = if l < 0.5 {
+        d / (max + min)
+    } else {
+        d / (2.0 - max - min)
+    };
     let h = if r == max {
         (g - b) / d
     } else if g == max {
@@ -184,19 +228,24 @@ fn hsl_to_rgb(hsl: [f32; 3]) -> [f32; 3] {
     if s == 0.0 {
         return [l * 255.0; 3];
     }
-    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
     let p = 2.0 * l - q;
     let channel = |t: f32| {
         let t = t.rem_euclid(1.0);
-        255.0 * if t < 1.0 / 6.0 {
-            p + (q - p) * 6.0 * t
-        } else if t < 0.5 {
-            q
-        } else if t < 2.0 / 3.0 {
-            p + (q - p) * (2.0 / 3.0 - t) * 6.0
-        } else {
-            p
-        }
+        255.0
+            * if t < 1.0 / 6.0 {
+                p + (q - p) * 6.0 * t
+            } else if t < 0.5 {
+                q
+            } else if t < 2.0 / 3.0 {
+                p + (q - p) * (2.0 / 3.0 - t) * 6.0
+            } else {
+                p
+            }
     };
     let h = h / 360.0;
     [channel(h + 1.0 / 3.0), channel(h), channel(h - 1.0 / 3.0)]
@@ -207,7 +256,9 @@ mod tests {
     use super::*;
 
     fn close(a: Color32, b: (u8, u8, u8)) -> bool {
-        (a.r() as i32 - b.0 as i32).abs() <= 1 && (a.g() as i32 - b.1 as i32).abs() <= 1 && (a.b() as i32 - b.2 as i32).abs() <= 1
+        (a.r() as i32 - b.0 as i32).abs() <= 1
+            && (a.g() as i32 - b.1 as i32).abs() <= 1
+            && (a.b() as i32 - b.2 as i32).abs() <= 1
     }
 
     // A profile seen in Discord web on 2026-12-01: primary rgb(29, 61, 157),
@@ -228,7 +279,10 @@ mod tests {
         assert!(close(button_color(PRIMARY), (29, 61, 157)));
         // A pale colour is darkened until white text reads on it.
         let c = button_color(0xffe08a);
-        assert!(1.05 / (luminance([c.r() as f32, c.g() as f32, c.b() as f32]) + 0.05) >= 6.5, "{c:?}");
+        assert!(
+            1.05 / (luminance([c.r() as f32, c.g() as f32, c.b() as f32]) + 0.05) >= 6.5,
+            "{c:?}"
+        );
     }
 
     #[test]
@@ -236,7 +290,11 @@ mod tests {
         assert!(is_dark(PRIMARY));
         assert!(!is_dark(0xffe08a));
         // Discord: --custom-theme-base-color-dark: rgb(0, 7, 26).
-        assert!(close(base_color(PRIMARY, true), (0, 7, 26)), "{:?}", base_color(PRIMARY, true));
+        assert!(
+            close(base_color(PRIMARY, true), (0, 7, 26)),
+            "{:?}",
+            base_color(PRIMARY, true)
+        );
     }
 
     #[test]
@@ -245,7 +303,10 @@ mod tests {
         // gradient of oklab(0.0636 / 0.68) to oklab(0.188 / 0.92), which the
         // browser lays over it as about 9 at the top and 20 at 300 px.
         let window = Color32::from_rgb(25, 26, 25);
-        let (top, foot) = (modal_shade(window, true, 0.8), modal_shade(window, true, 0.2));
+        let (top, foot) = (
+            modal_shade(window, true, 0.8),
+            modal_shade(window, true, 0.2),
+        );
         assert!((8..=10).contains(&top.g()), "{top:?}");
         assert!((19..=21).contains(&foot.g()), "{foot:?}");
         // Nothing mixed in: the window colour itself.
@@ -254,7 +315,12 @@ mod tests {
 
     #[test]
     fn lab_round_trips() {
-        for c in [[29.0, 61.0, 157.0], [255.0, 255.0, 255.0], [0.0, 0.0, 0.0], [200.0, 30.0, 90.0]] {
+        for c in [
+            [29.0, 61.0, 157.0],
+            [255.0, 255.0, 255.0],
+            [0.0, 0.0, 0.0],
+            [200.0, 30.0, 90.0],
+        ] {
             let back = lab_to_rgb(rgb_to_lab(c));
             let ok = oklab_to_rgb(rgb_to_oklab(c));
             for i in 0..3 {

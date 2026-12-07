@@ -6,7 +6,9 @@
 //! to Top, a channel's Move to…, Duplicate Channel and Hide Names aren't
 //! here yet.
 
-use super::guild_menu::{draw_menu, item, level_label, mute_until_label, sub_path_id, Row, MUTE_TIMES};
+use super::guild_menu::{
+    draw_menu, item, level_label, mute_until_label, sub_path_id, Row, MUTE_TIMES,
+};
 use crate::app::RustCord;
 use crate::store::GuildNotify;
 use crate::style::icon;
@@ -57,32 +59,67 @@ impl RustCord {
 
     /// Discord's channel context menu (called every frame).
     pub fn channel_menu_ui(&mut self, ctx: &egui::Context) {
-        let Some((ch, at, opened)) = self.channel_menu else { return };
+        let Some((ch, at, opened)) = self.channel_menu else {
+            return;
+        };
         let Some(mut rows) = self.channel_menu_rows(ch) else {
             self.channel_menu = None;
             return;
         };
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
-            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
-                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
-            }))
-            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
-                channel,
-                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
-                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
-                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
-            }));
-        let commands = self.rencord.menu_commands(rencord::commands::MenuTarget::Channel(ch), &view);
-        if !commands.is_empty() { rows.push(Row::Sep); }
-        rows.extend(commands.into_iter().map(|token| item(None, token.label(), ChannelAct::Plugin(token))));
+        let view =
+            crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)
+                .with_profiles(&self.profiles)
+                .with_client_preferences(self.prefs.plugin_preferences())
+                .with_own_voice(self.voice.as_ref().map(|v| rencord::views::OwnVoiceView {
+                    channel: v.channel,
+                    connected: v.connected,
+                    muted: self.self_mute || self.self_deaf,
+                    deafened: self.self_deaf,
+                }))
+                .with_draft(self.current_channel.map(|channel| {
+                    rencord::views::DraftView {
+                        channel,
+                        text: self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                        reply: self
+                            .reply
+                            .as_ref()
+                            .filter(|r| r.channel == channel)
+                            .map(|r| r.msg),
+                        upload_count: self.uploads.get(&channel).map_or(0, Vec::len),
+                    }
+                }));
+        let commands = self
+            .rencord
+            .menu_commands(rencord::commands::MenuTarget::Channel(ch), &view);
+        if !commands.is_empty() {
+            rows.push(Row::Sep);
+        }
+        rows.extend(
+            commands
+                .into_iter()
+                .map(|token| item(None, token.label(), ChannelAct::Plugin(token))),
+        );
         let t = self.theme.clone();
         let mut picked = None;
         let mut rects = Vec::new();
-        draw_menu(ctx, &t, egui::Id::new("channel_menu"), at, &rows, 0, &mut picked, &mut rects);
+        draw_menu(
+            ctx,
+            &t,
+            egui::Id::new("channel_menu"),
+            at,
+            &rows,
+            0,
+            &mut picked,
+            &mut rects,
+        );
         let now = ctx.cumulative_pass_nr();
         let outside = now > opened + 1
-            && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !rects.iter().any(|r: &Rect| r.contains(p))));
+            && ctx.input(|i| {
+                i.pointer.any_pressed()
+                    && i.pointer
+                        .interact_pos()
+                        .is_some_and(|p| !rects.iter().any(|r: &Rect| r.contains(p)))
+            });
         if picked.is_some() || outside || ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.channel_menu = None;
         }
@@ -105,10 +142,25 @@ impl RustCord {
         let unread = self.store.is_unread(ch) || self.store.mentions(ch) > 0;
         let mut rows = Vec::new();
 
-        rows.push(Row::Item { glyph: None, label: "Mark As Read".into(), sub: None, act: ChannelAct::MarkRead, danger: false, enabled: unread });
+        rows.push(Row::Item {
+            glyph: None,
+            label: "Mark As Read".into(),
+            sub: None,
+            act: ChannelAct::MarkRead,
+            danger: false,
+            enabled: unread,
+        });
         rows.push(Row::Sep);
         if has(permissions::CREATE_INSTANT_INVITE) {
-            rows.push(item(None, if voice { "Invite to Voice" } else { "Invite to Channel" }, ChannelAct::Invite));
+            rows.push(item(
+                None,
+                if voice {
+                    "Invite to Voice"
+                } else {
+                    "Invite to Channel"
+                },
+                ChannelAct::Invite,
+            ));
         }
         rows.push(item(None, "Copy Link", ChannelAct::CopyLink));
         rows.push(Row::Sep);
@@ -125,8 +177,23 @@ impl RustCord {
             rows.push(Row::Sep);
             rows.push(item(None, "Edit Channel", ChannelAct::Edit));
             let kind = if voice { 2 } else { 0 };
-            rows.push(item(None, if voice { "Create Voice Channel" } else { "Create Text Channel" }, ChannelAct::Create(kind)));
-            rows.push(Row::Item { glyph: None, label: "Delete Channel".into(), sub: None, act: ChannelAct::Delete, danger: true, enabled: true });
+            rows.push(item(
+                None,
+                if voice {
+                    "Create Voice Channel"
+                } else {
+                    "Create Text Channel"
+                },
+                ChannelAct::Create(kind),
+            ));
+            rows.push(Row::Item {
+                glyph: None,
+                label: "Delete Channel".into(),
+                sub: None,
+                act: ChannelAct::Delete,
+                danger: true,
+                enabled: true,
+            });
         }
         rows.push(Row::Sep);
         rows.push(item(Some(icon::ID), "Copy Channel ID", ChannelAct::CopyId));
@@ -142,30 +209,79 @@ impl RustCord {
         let has = |p: u64| perms & p != 0;
         let categories = self.guild_categories(guild);
         let picking = self.picking_channels(guild);
-        let unread = self.category_channels(cat.id).iter().any(|&c| self.store.is_unread(c) || self.store.mentions(c) > 0);
+        let unread = self
+            .category_channels(cat.id)
+            .iter()
+            .any(|&c| self.store.is_unread(c) || self.store.mentions(c) > 0);
 
-        let read = vec![Row::Item { glyph: None, label: "Mark As Read".into(), sub: None, act: ChannelAct::MarkRead, danger: false, enabled: unread }];
+        let read = vec![Row::Item {
+            glyph: None,
+            label: "Mark As Read".into(),
+            sub: None,
+            act: ChannelAct::MarkRead,
+            danger: false,
+            enabled: unread,
+        }];
 
         let mut list = Vec::new();
         if picking {
-            let listed = self.store.channel_flags.get(&cat.id).is_some_and(|f| f & GuildNotify::CHANNEL_OPT_IN != 0);
-            list.push(item(None, if listed { "Remove from Channel List" } else { "Add to Channel List" }, ChannelAct::ChannelList(!listed)));
+            let listed = self
+                .store
+                .channel_flags
+                .get(&cat.id)
+                .is_some_and(|f| f & GuildNotify::CHANNEL_OPT_IN != 0);
+            list.push(item(
+                None,
+                if listed {
+                    "Remove from Channel List"
+                } else {
+                    "Add to Channel List"
+                },
+                ChannelAct::ChannelList(!listed),
+            ));
         }
-        list.push(Row::Check { glyph: None, label: "Collapse Category".into(), on: self.collapsed.contains(&cat.id), act: ChannelAct::Collapse });
+        list.push(Row::Check {
+            glyph: None,
+            label: "Collapse Category".into(),
+            on: self.collapsed.contains(&cat.id),
+            act: ChannelAct::Collapse,
+        });
         // Gone once every category is folded.
         if !categories.iter().all(|c| self.collapsed.contains(c)) {
-            list.push(item(None, "Collapse All Categories", ChannelAct::CollapseAll));
+            list.push(item(
+                None,
+                "Collapse All Categories",
+                ChannelAct::CollapseAll,
+            ));
         }
 
-        let notify = vec![self.mute_row(cat.id, "Mute Category", "Unmute Category"), self.notify_row(cat.id, "Use Server Default")];
+        let notify = vec![
+            self.mute_row(cat.id, "Mute Category", "Unmute Category"),
+            self.notify_row(cat.id, "Use Server Default"),
+        ];
 
         // Like Discord: with Manage Channels, more than one category, and
         // not while you pick your own channels.
         let mut move_to = Vec::new();
         if has(permissions::MANAGE_CHANNELS) && !picking && categories.len() > 1 {
-            let place = |label: &str, act, at: Option<&Id>| Row::Item { glyph: None, label: label.into(), sub: None, act, danger: false, enabled: at != Some(&cat.id) };
-            let rows = vec![place("First in List", ChannelAct::MoveFirst, categories.first()), place("Last in List", ChannelAct::MoveLast, categories.last())];
-            move_to.push(Row::Sub { glyph: None, label: "Move to...".into(), sub: None, rows });
+            let place = |label: &str, act, at: Option<&Id>| Row::Item {
+                glyph: None,
+                label: label.into(),
+                sub: None,
+                act,
+                danger: false,
+                enabled: at != Some(&cat.id),
+            };
+            let rows = vec![
+                place("First in List", ChannelAct::MoveFirst, categories.first()),
+                place("Last in List", ChannelAct::MoveLast, categories.last()),
+            ];
+            move_to.push(Row::Sub {
+                glyph: None,
+                label: "Move to...".into(),
+                sub: None,
+                rows,
+            });
         }
 
         // Edit opens Channel Settings, which has a page for either permission.
@@ -174,7 +290,14 @@ impl RustCord {
             admin.push(item(None, "Edit Category", ChannelAct::Edit));
         }
         if has(permissions::MANAGE_CHANNELS) {
-            admin.push(Row::Item { glyph: None, label: "Delete Category".into(), sub: None, act: ChannelAct::Delete, danger: true, enabled: true });
+            admin.push(Row::Item {
+                glyph: None,
+                label: "Delete Category".into(),
+                sub: None,
+                act: ChannelAct::Delete,
+                danger: true,
+                enabled: true,
+            });
         }
 
         let copy = vec![item(Some(icon::ID), "Copy Category ID", ChannelAct::CopyId)];
@@ -194,11 +317,30 @@ impl RustCord {
     /// when the mute ends.
     fn mute_row(&self, ch: Id, mute: &str, unmute: &str) -> Row<ChannelAct> {
         if self.store.muted_channels.contains(&ch) {
-            let sub = self.store.channel_mute_until.get(&ch).and_then(|end| mute_until_label(end));
-            Row::Item { glyph: None, label: unmute.into(), sub, act: ChannelAct::Unmute, danger: false, enabled: true }
+            let sub = self
+                .store
+                .channel_mute_until
+                .get(&ch)
+                .and_then(|end| mute_until_label(end));
+            Row::Item {
+                glyph: None,
+                label: unmute.into(),
+                sub,
+                act: ChannelAct::Unmute,
+                danger: false,
+                enabled: true,
+            }
         } else {
-            let times = MUTE_TIMES.iter().map(|(s, l)| item(None, l, ChannelAct::Mute(*s))).collect();
-            Row::Sub { glyph: None, label: mute.into(), sub: None, rows: times }
+            let times = MUTE_TIMES
+                .iter()
+                .map(|(s, l)| item(None, l, ChannelAct::Mute(*s)))
+                .collect();
+            Row::Sub {
+                glyph: None,
+                label: mute.into(),
+                sub: None,
+                rows: times,
+            }
         }
     }
 
@@ -207,12 +349,27 @@ impl RustCord {
     fn notify_row(&self, ch: Id, default: &str) -> Row<ChannelAct> {
         let own = self.store.channel_notify.get(&ch).copied();
         let inherited = self.inherited_notify(ch);
-        let mut levels = vec![Row::Radio { label: default.into(), sub: Some(level_label(inherited).into()), on: own.is_none(), act: ChannelAct::Notify(3) }];
+        let mut levels = vec![Row::Radio {
+            label: default.into(),
+            sub: Some(level_label(inherited).into()),
+            on: own.is_none(),
+            act: ChannelAct::Notify(3),
+        }];
         for (v, label) in [(0u8, "All Messages"), (1, "Only @mentions"), (2, "Nothing")] {
-            levels.push(Row::Radio { label: label.into(), sub: None, on: own == Some(v), act: ChannelAct::Notify(v) });
+            levels.push(Row::Radio {
+                label: label.into(),
+                sub: None,
+                on: own == Some(v),
+                act: ChannelAct::Notify(v),
+            });
         }
         let current = level_label(own.unwrap_or(inherited));
-        Row::Sub { glyph: None, label: "Notification Settings".into(), sub: Some(current.into()), rows: levels }
+        Row::Sub {
+            glyph: None,
+            label: "Notification Settings".into(),
+            sub: Some(current.into()),
+            rows: levels,
+        }
     }
 
     /// A server's categories, top to bottom.
@@ -221,7 +378,13 @@ impl RustCord {
             .store
             .guilds
             .get(&guild)
-            .map(|g| g.channels.iter().filter_map(|c| self.store.channels.get(c)).filter(|c| c.kind == channel_kind::GUILD_CATEGORY).collect())
+            .map(|g| {
+                g.channels
+                    .iter()
+                    .filter_map(|c| self.store.channels.get(c))
+                    .filter(|c| c.kind == channel_kind::GUILD_CATEGORY)
+                    .collect()
+            })
             .unwrap_or_default();
         cats.sort_by_key(|c| (c.position, c.id));
         cats.into_iter().map(|c| c.id).collect()
@@ -229,8 +392,16 @@ impl RustCord {
 
     /// A category's channels and their threads (what its Mark As Read acks).
     fn category_channels(&self, cat: Id) -> Vec<Id> {
-        let children: Vec<Id> = self.store.channels.values().filter(|c| c.parent_id == Some(cat)).map(|c| c.id).collect();
-        let threads = self.store.channels.values().filter(|c| channel_kind::is_thread(c.kind) && c.parent_id.is_some_and(|p| children.contains(&p)));
+        let children: Vec<Id> = self
+            .store
+            .channels
+            .values()
+            .filter(|c| c.parent_id == Some(cat))
+            .map(|c| c.id)
+            .collect();
+        let threads = self.store.channels.values().filter(|c| {
+            channel_kind::is_thread(c.kind) && c.parent_id.is_some_and(|p| children.contains(&p))
+        });
         let threads: Vec<Id> = threads.map(|c| c.id).collect();
         children.into_iter().chain(threads).collect()
     }
@@ -238,21 +409,39 @@ impl RustCord {
     /// "Show All Channels" off in a Community server: your channel list holds
     /// only the channels and categories you picked.
     fn picking_channels(&self, guild: Id) -> bool {
-        let community = self.store.guilds.get(&guild).is_some_and(|g| super::guild_pages::has_feature(&g.guild, "COMMUNITY"));
-        community && self.store.guild_notify.get(&guild).is_some_and(|n| n.flags & GuildNotify::OPT_IN_CHANNELS_ON != 0)
+        let community = self
+            .store
+            .guilds
+            .get(&guild)
+            .is_some_and(|g| super::guild_pages::has_feature(&g.guild, "COMMUNITY"));
+        community
+            && self
+                .store
+                .guild_notify
+                .get(&guild)
+                .is_some_and(|n| n.flags & GuildNotify::OPT_IN_CHANNELS_ON != 0)
     }
 
     /// The level a channel without its own setting follows: its category's,
     /// else the server's.
     fn inherited_notify(&self, ch: Id) -> u8 {
         let c = self.store.channels.get(&ch);
-        let category = c.and_then(|c| c.parent_id).and_then(|p| self.store.channel_notify.get(&p).copied());
-        category.or_else(|| c.and_then(|c| c.guild_id).and_then(|g| self.store.notify_level.get(&g).copied())).unwrap_or(0)
+        let category = c
+            .and_then(|c| c.parent_id)
+            .and_then(|p| self.store.channel_notify.get(&p).copied());
+        category
+            .or_else(|| {
+                c.and_then(|c| c.guild_id)
+                    .and_then(|g| self.store.notify_level.get(&g).copied())
+            })
+            .unwrap_or(0)
     }
 
     /// Do what a channel menu row asked.
     fn channel_act(&mut self, ch: Id, act: ChannelAct) {
-        let Some(c) = self.store.channels.get(&ch) else { return };
+        let Some(c) = self.store.channels.get(&ch) else {
+            return;
+        };
         let (guild, parent, kind) = (c.guild_id, c.parent_id, c.kind);
         let category = kind == channel_kind::GUILD_CATEGORY;
         match act {
@@ -266,7 +455,8 @@ impl RustCord {
             ChannelAct::Invite => self.open_invite(ch),
             ChannelAct::CopyLink => {
                 let g = guild.map_or_else(|| "@me".to_string(), |g| g.to_string());
-                self.ctx.copy_text(format!("https://discord.com/channels/{g}/{ch}"));
+                self.ctx
+                    .copy_text(format!("https://discord.com/channels/{g}/{ch}"));
                 self.toast("Link copied.", false);
             }
             ChannelAct::OpenChat => {
@@ -286,14 +476,35 @@ impl RustCord {
             ChannelAct::Edit => self.open_channel_settings(ch),
             ChannelAct::Create(kind) => {
                 if let Some(guild) = guild {
-                    self.server_dialog = Some(crate::features::ServerDialog::CreateChannel { guild, parent, name: String::new(), kind, private: false, category: false });
+                    self.server_dialog = Some(crate::features::ServerDialog::CreateChannel {
+                        guild,
+                        parent,
+                        name: String::new(),
+                        kind,
+                        private: false,
+                        category: false,
+                    });
                 }
             }
-            ChannelAct::Delete => self.server_dialog = Some(crate::features::ServerDialog::DeleteChannel { channel: ch, category }),
-            ChannelAct::Plugin(token) => self.run_plugin_menu_command(rencord::commands::MenuTarget::Channel(ch), token),
+            ChannelAct::Delete => {
+                self.server_dialog = Some(crate::features::ServerDialog::DeleteChannel {
+                    channel: ch,
+                    category,
+                })
+            }
+            ChannelAct::Plugin(token) => {
+                self.run_plugin_menu_command(rencord::commands::MenuTarget::Channel(ch), token)
+            }
             ChannelAct::CopyId => {
                 self.ctx.copy_text(ch.to_string());
-                self.toast(if category { "Category ID copied." } else { "Channel ID copied." }, false);
+                self.toast(
+                    if category {
+                        "Category ID copied."
+                    } else {
+                        "Channel ID copied."
+                    },
+                    false,
+                );
             }
             ChannelAct::Collapse => self.set_category_collapsed(ch, !self.collapsed.contains(&ch)),
             ChannelAct::CollapseAll => {
@@ -305,8 +516,16 @@ impl RustCord {
             }
             ChannelAct::MoveFirst | ChannelAct::MoveLast => {
                 let Some(guild) = guild else { return };
-                let others: Vec<Id> = self.guild_categories(guild).into_iter().filter(|c| *c != ch).collect();
-                let target = if act == ChannelAct::MoveFirst { others.first() } else { others.last() };
+                let others: Vec<Id> = self
+                    .guild_categories(guild)
+                    .into_iter()
+                    .filter(|c| *c != ch)
+                    .collect();
+                let target = if act == ChannelAct::MoveFirst {
+                    others.first()
+                } else {
+                    others.last()
+                };
                 if let Some(&target) = target {
                     self.move_channel(guild, ch, target, true, act == ChannelAct::MoveLast);
                 }
@@ -319,7 +538,9 @@ impl RustCord {
     /// the opt-in flag on the channel's override, here and on Discord.
     /// Removing also clears its pin (FAVORITED), like Discord's web client.
     fn set_in_channel_list(&mut self, ch: Id, add: bool) {
-        let Some(g) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else { return };
+        let Some(g) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else {
+            return;
+        };
         let mut flags = self.store.channel_flags.get(&ch).copied().unwrap_or(0);
         if add {
             flags |= GuildNotify::CHANNEL_OPT_IN;
@@ -334,7 +555,9 @@ impl RustCord {
     /// Mute a server channel for `secs` seconds (-1: until unmuted), or
     /// unmute it (None), here and on Discord.
     pub fn mute_channel(&mut self, ch: Id, secs: Option<i64>) {
-        let Some(g) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else { return };
+        let Some(g) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else {
+            return;
+        };
         let over = match secs {
             None => {
                 self.store.muted_channels.remove(&ch);
@@ -343,7 +566,10 @@ impl RustCord {
             }
             Some(secs) => {
                 self.store.muted_channels.insert(ch);
-                let end = (secs > 0).then(|| (chrono::Utc::now() + chrono::Duration::seconds(secs)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true));
+                let end = (secs > 0).then(|| {
+                    (chrono::Utc::now() + chrono::Duration::seconds(secs))
+                        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                });
                 match &end {
                     Some(e) => self.store.channel_mute_until.insert(ch, e.clone()),
                     None => self.store.channel_mute_until.remove(&ch),
@@ -358,13 +584,16 @@ impl RustCord {
     /// A server channel's notification level (3: back to the category's or
     /// server's), here and on Discord.
     pub fn set_channel_notify(&mut self, ch: Id, n: u8) {
-        let Some(g) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else { return };
+        let Some(g) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else {
+            return;
+        };
         if n == 3 {
             self.store.channel_notify.remove(&ch);
         } else {
             self.store.channel_notify.insert(ch, n);
         }
-        let patch = json!({ "channel_overrides": { ch.to_string(): { "message_notifications": n } } });
+        let patch =
+            json!({ "channel_overrides": { ch.to_string(): { "message_notifications": n } } });
         self.save_guild_settings(g, patch);
     }
 }

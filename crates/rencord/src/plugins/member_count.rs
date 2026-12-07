@@ -1,18 +1,23 @@
 //! Port of Vencord's MemberCount: shows online and total member counts in
 //! server list tooltips and at the top of the member list.
 
-use crate::services::{UiRequest, UiContribution, CountSurface};
+use crate::services::{CountSurface, UiContribution, UiRequest};
 use crate::{Plugin, PluginMeta, SettingDef};
 
 pub struct MemberCount;
 
 impl Plugin for MemberCount {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
 
     fn ui_policy(&self, cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
         match request {
             UiRequest::MemberCount(surface) => {
-                let key = match surface { CountSurface::MemberList => "memberList", CountSurface::GuildTooltip => "toolTip" };
+                let key = match surface {
+                    CountSurface::MemberList => "memberList",
+                    CountSurface::GuildTooltip => "toolTip",
+                };
                 cx.settings.bool(key).then_some(UiContribution::Show)
             }
             _ => None,

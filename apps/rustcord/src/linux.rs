@@ -44,7 +44,9 @@ pub fn init() {
     }
     match gtk::init() {
         Ok(()) => GTK_READY.store(true, Ordering::Relaxed),
-        Err(e) => log::warn!("linux: GTK didn't start ({e}); Discord's login page and web players are unavailable"),
+        Err(e) => log::warn!(
+            "linux: GTK didn't start ({e}); Discord's login page and web players are unavailable"
+        ),
     }
 }
 
@@ -56,8 +58,12 @@ pub fn init() {
 /// XWayland) made winit panic with "Failed to focus input context".
 pub fn keep_x_errors_apart(cc: &eframe::CreationContext<'_>) {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
-    let Ok(handle) = cc.display_handle() else { return };
-    let RawDisplayHandle::Xlib(xlib) = handle.as_raw() else { return };
+    let Ok(handle) = cc.display_handle() else {
+        return;
+    };
+    let RawDisplayHandle::Xlib(xlib) = handle.as_raw() else {
+        return;
+    };
     let Some(display) = xlib.display else { return };
     // (As a number: the hook must be Send, and only compares it.)
     let window_display = display.as_ptr() as usize;
@@ -119,12 +125,21 @@ pub fn replace_running() {
     let uid = unsafe { libc::getuid() };
     // An abstract socket: it exists only while its process runs, so nothing
     // is left behind after a crash.
-    let Ok(name) = SocketAddr::from_abstract_name(format!("rustcord-{uid}")) else { return };
+    let Ok(name) = SocketAddr::from_abstract_name(format!("rustcord-{uid}")) else {
+        return;
+    };
     let asked = ask_to_quit(&name);
     if asked {
         log::info!("asked the RustCord already running to close");
     }
-    let mut listener = take(&name, if asked { Duration::from_secs(3) } else { Duration::ZERO });
+    let mut listener = take(
+        &name,
+        if asked {
+            Duration::from_secs(3)
+        } else {
+            Duration::ZERO
+        },
+    );
     // Any left: versions before 0.4.45 don't listen, or one didn't close in
     // time. Closed the way a plain `kill` does.
     let older = other_rustcords(uid);
@@ -143,14 +158,16 @@ pub fn replace_running() {
             return;
         }
     };
-    let spawned = std::thread::Builder::new().name("rustcord-instance".into()).spawn(move || loop {
-        wait_for_quit_request(&listener, uid);
-        log::info!("RustCord was launched again: closing this one");
-        QUIT_ASKED.store(true, Ordering::Relaxed);
-        if let Some(ui) = UI.get() {
-            ui.request_repaint();
-        }
-    });
+    let spawned = std::thread::Builder::new()
+        .name("rustcord-instance".into())
+        .spawn(move || loop {
+            wait_for_quit_request(&listener, uid);
+            log::info!("RustCord was launched again: closing this one");
+            QUIT_ASKED.store(true, Ordering::Relaxed);
+            if let Some(ui) = UI.get() {
+                ui.request_repaint();
+            }
+        });
     if let Err(e) = spawned {
         log::warn!("linux: another launch won't be able to close this RustCord ({e})");
     }
@@ -170,7 +187,9 @@ pub fn quit_asked() -> bool {
 
 /// Ask the RustCord listening on `name` to quit. `false` when none is.
 fn ask_to_quit(name: &SocketAddr) -> bool {
-    UnixStream::connect_addr(name).and_then(|mut running| running.write_all(QUIT)).is_ok()
+    UnixStream::connect_addr(name)
+        .and_then(|mut running| running.write_all(QUIT))
+        .is_ok()
 }
 
 /// Listen on `name` once it's free, waiting up to `wait` for the RustCord
@@ -212,12 +231,22 @@ fn wait_for_quit_request(listener: &UnixListener, uid: u32) {
 
 /// The user id of the process at the other end.
 fn peer_uid(stream: &UnixStream) -> Option<u32> {
-    let mut cred = libc::ucred { pid: 0, uid: 0, gid: 0 };
+    let mut cred = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     // SAFETY: the kernel writes at most `len` bytes into `cred`, which is
     // that size.
     let got = unsafe {
-        libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, std::ptr::addr_of_mut!(cred).cast(), &mut len)
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            std::ptr::addr_of_mut!(cred).cast(),
+            &mut len,
+        )
     };
     (got == 0).then_some(cred.uid)
 }
@@ -226,13 +255,18 @@ fn peer_uid(stream: &UnixStream) -> Option<u32> {
 /// program's process name is its file name, "rustcord".)
 fn other_rustcords(uid: u32) -> Vec<i32> {
     let me = std::process::id();
-    let Ok(processes) = std::fs::read_dir("/proc") else { return Vec::new() };
+    let Ok(processes) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
     processes
         .flatten()
         .filter_map(|p| p.file_name().to_str()?.parse::<u32>().ok())
         .filter(|&pid| pid != me)
         .filter(|pid| std::fs::metadata(format!("/proc/{pid}")).is_ok_and(|m| m.uid() == uid))
-        .filter(|pid| std::fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|name| name.trim_end() == "rustcord"))
+        .filter(|pid| {
+            std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                .is_ok_and(|name| name.trim_end() == "rustcord")
+        })
         .filter_map(|pid| i32::try_from(pid).ok())
         .collect()
 }
@@ -243,7 +277,8 @@ mod tests {
 
     #[test]
     fn a_launch_asks_the_running_one_to_quit_and_takes_over() {
-        let name = SocketAddr::from_abstract_name(format!("rustcord-test-{}", std::process::id())).unwrap();
+        let name = SocketAddr::from_abstract_name(format!("rustcord-test-{}", std::process::id()))
+            .unwrap();
         // SAFETY: as in `replace_running`.
         let uid = unsafe { libc::getuid() };
         // Nothing running yet.

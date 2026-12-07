@@ -44,14 +44,22 @@ pub fn query_at(text: &str, caret: usize) -> Option<(char, usize, String)> {
     if chars.len() < caret {
         return None;
     }
-    let at = chars.iter().rposition(|c| c.is_whitespace()).map_or(0, |i| i + 1);
+    let at = chars
+        .iter()
+        .rposition(|c| c.is_whitespace())
+        .map_or(0, |i| i + 1);
     let sigil = *chars.get(at).filter(|c| matches!(c, '@' | '#' | ':'))?;
     if caret - at > 33 {
         return None;
     }
     let query: String = chars[at + 1..].iter().collect();
     // An emoji name: two letters at least, and nothing a smiley has (":-)").
-    if sigil == ':' && (query.chars().count() < 2 || !query.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '+')) {
+    if sigil == ':'
+        && (query.chars().count() < 2
+            || !query
+                .chars()
+                .all(|c| c.is_alphanumeric() || c == '_' || c == '+'))
+    {
         return None;
     }
     Some((sigil, at, query))
@@ -66,20 +74,40 @@ fn in_order(hay: &str, needle: &str) -> bool {
 /// What a user is typed as in the box: the username (with the old #tag where
 /// an account still has one, as bots do).
 fn user_tag(u: &User) -> String {
-    match u.discriminator.as_deref().filter(|d| !d.is_empty() && d.chars().any(|c| c != '0')) {
+    match u
+        .discriminator
+        .as_deref()
+        .filter(|d| !d.is_empty() && d.chars().any(|c| c != '0'))
+    {
         Some(d) => format!("{}#{d}", u.username),
         None => u.username.clone(),
     }
 }
 
 enum Entry {
-    User { user: User, nick: Option<String> },
-    Role { name: String, color: u32 },
+    User {
+        user: User,
+        nick: Option<String>,
+    },
+    Role {
+        name: String,
+        color: u32,
+    },
     Everyone,
     Here,
-    Channel { name: String, kind: u8, category: Option<String> },
+    Channel {
+        name: String,
+        kind: u8,
+        category: Option<String>,
+    },
     /// `text` is what goes in the box: the emoji, or `<:name:id>`.
-    Emoji { name: String, url: String, text: String, unicode: bool, from: Option<String> },
+    Emoji {
+        name: String,
+        url: String,
+        text: String,
+        unicode: bool,
+        from: Option<String>,
+    },
 }
 
 impl Entry {
@@ -114,8 +142,12 @@ fn replace_names(text: &str, sigil: char, names: &[(String, String)]) -> String 
                 .iter()
                 .filter(|(name, _)| {
                     !name.is_empty()
-                        && after.get(..name.len()).is_some_and(|s| s.eq_ignore_ascii_case(name))
-                        && !after[name.len()..].chars().next().is_some_and(|n| n.is_alphanumeric() || n == '_' || (sigil == '#' && n == '-'))
+                        && after
+                            .get(..name.len())
+                            .is_some_and(|s| s.eq_ignore_ascii_case(name))
+                        && !after[name.len()..].chars().next().is_some_and(|n| {
+                            n.is_alphanumeric() || n == '_' || (sigil == '#' && n == '-')
+                        })
                 })
                 .max_by_key(|(name, _)| name.len());
             if let Some((name, mention)) = hit {
@@ -136,7 +168,9 @@ impl RustCord {
     /// Everyone RustCord knows who can be mentioned in a channel, most recent
     /// speakers first: (user, server nickname).
     pub(super) fn mention_pool(&self, ch: Id) -> Vec<(User, Option<String>)> {
-        let Some(channel) = self.store.channels.get(&ch) else { return Vec::new() };
+        let Some(channel) = self.store.channels.get(&ch) else {
+            return Vec::new();
+        };
         let mut seen: HashSet<Id> = HashSet::new();
         let mut out: Vec<(User, Option<String>)> = Vec::new();
         let Some(guild) = channel.guild_id else {
@@ -147,17 +181,27 @@ impl RustCord {
             }
             return out;
         };
-        let nick = |id: Id| self.store.members.get(&(guild, id)).and_then(|m| m.nick.clone());
+        let nick = |id: Id| {
+            self.store
+                .members
+                .get(&(guild, id))
+                .and_then(|m| m.nick.clone())
+        };
         if let Some(cm) = self.store.messages.get(&ch) {
             // (Webhooks post under made-up users: nobody to mention.)
             for m in cm.list.iter().rev().filter(|m| m.webhook_id.is_none()) {
                 if seen.insert(m.author.id) {
-                    let n = nick(m.author.id).or_else(|| m.member.as_ref().and_then(|p| p.nick.clone()));
+                    let n = nick(m.author.id)
+                        .or_else(|| m.member.as_ref().and_then(|p| p.nick.clone()));
                     out.push((m.author.clone(), n));
                 }
             }
         }
-        if let Some(list) = self.store.list_id_for(ch).and_then(|key| self.store.member_lists.get(&key)) {
+        if let Some(list) = self
+            .store
+            .list_id_for(ch)
+            .and_then(|key| self.store.member_lists.get(&key))
+        {
             for item in list.items.iter().flatten() {
                 if let ListItem::Member { user, nick, .. } = item {
                     if seen.insert(user.id) {
@@ -180,22 +224,44 @@ impl RustCord {
     /// The server's channels "#" can name: the text-like ones you can see (in
     /// sidebar order), then its threads. Discord's list has no voice channels.
     pub(super) fn channel_pool(&self, ch: Id) -> Vec<&discord::model::Channel> {
-        let Some(guild) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else { return Vec::new() };
+        let Some(guild) = self.store.channels.get(&ch).and_then(|c| c.guild_id) else {
+            return Vec::new();
+        };
         let mut out: Vec<&discord::model::Channel> = self
             .store
             .channels
             .values()
-            .filter(|c| c.guild_id == Some(guild) && c.kind != channel_kind::GUILD_CATEGORY && !channel_kind::is_voice(c.kind))
+            .filter(|c| {
+                c.guild_id == Some(guild)
+                    && c.kind != channel_kind::GUILD_CATEGORY
+                    && !channel_kind::is_voice(c.kind)
+            })
             .filter(|c| c.name.as_deref().is_some_and(|n| !n.is_empty()))
-            .filter(|c| match (channel_kind::is_thread(c.kind), c.parent_id.and_then(|p| self.store.channels.get(&p))) {
-                // A thread is seen by whoever sees its channel.
-                (true, Some(parent)) => self.store.can_view(parent),
-                (true, None) => false,
-                (false, _) => self.store.can_view(c),
+            .filter(|c| {
+                match (
+                    channel_kind::is_thread(c.kind),
+                    c.parent_id.and_then(|p| self.store.channels.get(&p)),
+                ) {
+                    // A thread is seen by whoever sees its channel.
+                    (true, Some(parent)) => self.store.can_view(parent),
+                    (true, None) => false,
+                    (false, _) => self.store.can_view(c),
+                }
             })
             .collect();
-        let cat_pos = |c: &discord::model::Channel| c.parent_id.and_then(|p| self.store.channels.get(&p)).map_or(-1, |p| p.position);
-        out.sort_by_key(|c| (channel_kind::is_thread(c.kind), cat_pos(c), c.position, c.id));
+        let cat_pos = |c: &discord::model::Channel| {
+            c.parent_id
+                .and_then(|p| self.store.channels.get(&p))
+                .map_or(-1, |p| p.position)
+        };
+        out.sort_by_key(|c| {
+            (
+                channel_kind::is_thread(c.kind),
+                cat_pos(c),
+                c.position,
+                c.id,
+            )
+        });
         out
     }
 
@@ -229,7 +295,10 @@ impl RustCord {
                 name: c.name.clone().unwrap_or_default(),
                 kind: c.kind,
                 // (A thread's channel, or a channel's category.)
-                category: c.parent_id.and_then(|p| self.store.channels.get(&p)).and_then(|p| p.name.clone()),
+                category: c
+                    .parent_id
+                    .and_then(|p| self.store.channels.get(&p))
+                    .and_then(|p| p.name.clone()),
             })
             .collect()
     }
@@ -254,21 +323,53 @@ impl RustCord {
         };
         let here = rules.here;
         let mut hits: Vec<((u8, u8), Entry)> = Vec::new();
-        for gid in here.iter().chain(self.store.guild_order.iter().filter(|g| Some(**g) != here)) {
-            let Some(g) = self.store.guilds.get(gid) else { continue };
-            let usable = |e: &&discord::model::GuildEmoji| rules.access(*gid, e.animated, e.managed) == crate::features::EmojiAccess::Usable;
-            for e in g.guild.emojis.iter().filter(|e| e.available != Some(false)).filter(usable) {
-                let (Some(id), Some(name)) = (e.id, e.name.as_ref()) else { continue };
-                let Some(r) = rank(&name.to_lowercase()) else { continue };
+        for gid in here
+            .iter()
+            .chain(self.store.guild_order.iter().filter(|g| Some(**g) != here))
+        {
+            let Some(g) = self.store.guilds.get(gid) else {
+                continue;
+            };
+            let usable = |e: &&discord::model::GuildEmoji| {
+                rules.access(*gid, e.animated, e.managed) == crate::features::EmojiAccess::Usable
+            };
+            for e in g
+                .guild
+                .emojis
+                .iter()
+                .filter(|e| e.available != Some(false))
+                .filter(usable)
+            {
+                let (Some(id), Some(name)) = (e.id, e.name.as_ref()) else {
+                    continue;
+                };
+                let Some(r) = rank(&name.to_lowercase()) else {
+                    continue;
+                };
                 let text = format!("<{}:{name}:{id}>", if e.animated { "a" } else { "" });
-                let entry = Entry::Emoji { name: name.clone(), url: discord::model::emoji_url(id, false, 48), text, unicode: false, from: Some(g.guild.name.clone()) };
+                let entry = Entry::Emoji {
+                    name: name.clone(),
+                    url: discord::model::emoji_url(id, false, 48),
+                    text,
+                    unicode: false,
+                    from: Some(g.guild.name.clone()),
+                };
                 hits.push(((r, if Some(*gid) == here { 0 } else { 2 }), entry));
             }
         }
-        for (emoji, name) in crate::emoji_data::CATEGORIES.iter().flat_map(|(_, items)| items.iter()) {
+        for (emoji, name) in crate::emoji_data::CATEGORIES
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+        {
             if let Some(r) = crate::emoji::search_rank(emoji, name, &q) {
                 let emoji = crate::emoji::in_chosen_tone(emoji);
-                let entry = Entry::Emoji { name: name.to_string(), url: crate::emoji::twemoji_url(&emoji), text: emoji.to_string(), unicode: true, from: None };
+                let entry = Entry::Emoji {
+                    name: name.to_string(),
+                    url: crate::emoji::twemoji_url(&emoji),
+                    text: emoji.to_string(),
+                    unicode: true,
+                    from: None,
+                };
                 hits.push(((r, 1), entry));
             }
         }
@@ -286,7 +387,9 @@ impl RustCord {
         if sigil == ':' {
             return self.emoji_entries(ch, query);
         }
-        let Some(channel) = self.store.channels.get(&ch) else { return Vec::new() };
+        let Some(channel) = self.store.channels.get(&ch) else {
+            return Vec::new();
+        };
         let q = query.to_lowercase();
         let rank = |names: &[&str]| -> Option<u8> {
             let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
@@ -302,15 +405,26 @@ impl RustCord {
             .mention_pool(ch)
             .into_iter()
             .filter_map(|(u, nick)| {
-                let r = rank(&[u.username.as_str(), u.global_name.as_deref().unwrap_or(""), nick.as_deref().unwrap_or("")])?;
+                let r = rank(&[
+                    u.username.as_str(),
+                    u.global_name.as_deref().unwrap_or(""),
+                    nick.as_deref().unwrap_or(""),
+                ])?;
                 Some((r, u, nick))
             })
             .collect();
         users.sort_by_key(|(r, _, _)| *r);
-        let mut out: Vec<Entry> = users.into_iter().take(MAX_MEMBERS).map(|(_, user, nick)| Entry::User { user, nick }).collect();
+        let mut out: Vec<Entry> = users
+            .into_iter()
+            .take(MAX_MEMBERS)
+            .map(|(_, user, nick)| Entry::User { user, nick })
+            .collect();
 
         let everyone = match channel.guild_id {
-            Some(_) => self.store.channel_perms(channel).map_or(true, |p| p & MENTION_EVERYONE != 0),
+            Some(_) => self
+                .store
+                .channel_perms(channel)
+                .map_or(true, |p| p & MENTION_EVERYONE != 0),
             None => channel.kind == channel_kind::GROUP_DM,
         };
         if everyone {
@@ -330,7 +444,10 @@ impl RustCord {
                 .filter_map(|r| Some((rank(&[r.name.as_str()])?, r)))
                 .collect();
             roles.sort_by_key(|(rank, r)| (*rank, -r.position));
-            out.extend(roles.into_iter().take(MAX_ROLES).map(|(_, r)| Entry::Role { name: r.name.clone(), color: r.color }));
+            out.extend(roles.into_iter().take(MAX_ROLES).map(|(_, r)| Entry::Role {
+                name: r.name.clone(),
+                color: r.color,
+            }));
         }
         out
     }
@@ -340,8 +457,11 @@ impl RustCord {
     /// `<#id>`).
     pub fn resolve_mentions(&self, text: &str, ch: Id) -> String {
         let text = if text.contains('#') {
-            let names: Vec<(String, String)> =
-                self.channel_pool(ch).iter().map(|c| (c.name.clone().unwrap_or_default(), format!("<#{}>", c.id))).collect();
+            let names: Vec<(String, String)> = self
+                .channel_pool(ch)
+                .iter()
+                .map(|c| (c.name.clone().unwrap_or_default(), format!("<#{}>", c.id)))
+                .collect();
             replace_names(text, '#', &names)
         } else {
             text.to_string()
@@ -350,10 +470,25 @@ impl RustCord {
         if !text.contains('@') {
             return text.to_string();
         }
-        let mut names: Vec<(String, String)> = self.mention_pool(ch).iter().map(|(u, _)| (user_tag(u), format!("<@{}>", u.id))).collect();
-        let guild = self.store.channels.get(&ch).and_then(|c| c.guild_id).and_then(|g| self.store.guilds.get(&g));
+        let mut names: Vec<(String, String)> = self
+            .mention_pool(ch)
+            .iter()
+            .map(|(u, _)| (user_tag(u), format!("<@{}>", u.id)))
+            .collect();
+        let guild = self
+            .store
+            .channels
+            .get(&ch)
+            .and_then(|c| c.guild_id)
+            .and_then(|g| self.store.guilds.get(&g));
         if let Some(g) = guild {
-            names.extend(g.guild.roles.iter().filter(|r| r.id != g.guild.id).map(|r| (r.name.clone(), format!("<@&{}>", r.id))));
+            names.extend(
+                g.guild
+                    .roles
+                    .iter()
+                    .filter(|r| r.id != g.guild.id)
+                    .map(|r| (r.name.clone(), format!("<@&{}>", r.id))),
+            );
         }
         // (These two already are what Discord wants; listed so "@everyone"
         // never matches a role or user called "every".)
@@ -365,7 +500,9 @@ impl RustCord {
     /// Arrows / Enter / Tab / Escape for the list, taken before the message
     /// box sees them. True while the list has them.
     pub(super) fn mention_keys(&mut self, ui: &egui::Ui, ch: Id) -> bool {
-        let Some(m) = self.compose.mention.as_ref().filter(|m| m.channel == ch) else { return false };
+        let Some(m) = self.compose.mention.as_ref().filter(|m| m.channel == ch) else {
+            return false;
+        };
         if self.compose.mention_rows == 0 {
             return false;
         }
@@ -377,7 +514,9 @@ impl RustCord {
             if i.consume_key(egui::Modifiers::NONE, Key::ArrowUp) {
                 self.compose.mention_nav -= 1;
             }
-            if i.consume_key(egui::Modifiers::NONE, Key::Tab) || i.consume_key(egui::Modifiers::NONE, Key::Enter) {
+            if i.consume_key(egui::Modifiers::NONE, Key::Tab)
+                || i.consume_key(egui::Modifiers::NONE, Key::Enter)
+            {
                 self.compose.mention_pick = true;
             }
             if i.consume_key(egui::Modifiers::NONE, Key::Escape) {
@@ -393,7 +532,15 @@ impl RustCord {
             .and_then(|s| s.cursor.char_range())
             .filter(|r| r.primary.index == r.secondary.index)
             .map(|r| r.primary.index);
-        let now = caret.and_then(|c| query_at(draft, c).map(|(sigil, start, query)| MentionQuery { channel: ch, sigil, start, end: c, query }));
+        let now = caret.and_then(|c| {
+            query_at(draft, c).map(|(sigil, start, query)| MentionQuery {
+                channel: ch,
+                sigil,
+                start,
+                end: c,
+                query,
+            })
+        });
         // A different word: the highlight goes back to the first match.
         if now != self.compose.mention {
             self.compose.mention_sel = 0;
@@ -403,7 +550,13 @@ impl RustCord {
 
     pub(super) fn mention_list_ui(&mut self, ctx: &egui::Context) {
         let query = match (self.compose.composer_rect, self.compose.mention.clone()) {
-            (Some((ch, rect)), Some(m)) if m.channel == ch && Some(ch) == self.current_channel && self.compose.command.is_none() => Some((rect, m)),
+            (Some((ch, rect)), Some(m))
+                if m.channel == ch
+                    && Some(ch) == self.current_channel
+                    && self.compose.command.is_none() =>
+            {
+                Some((rect, m))
+            }
             _ => None,
         };
         let Some((composer, m)) = query else {
@@ -425,7 +578,10 @@ impl RustCord {
         if let Some(g) = guild.filter(|_| m.sigil == '@' && !m.query.is_empty()) {
             let key = (g, m.query.clone());
             if self.compose.mention_searched.as_ref() != Some(&key) {
-                self.backend.send(crate::backend::Command::SearchMembers { guild: g, query: m.query.clone() });
+                self.backend.send(crate::backend::Command::SearchMembers {
+                    guild: g,
+                    query: m.query.clone(),
+                });
                 self.compose.mention_searched = Some(key);
             }
         }
@@ -437,7 +593,8 @@ impl RustCord {
         }
         let t = self.theme.clone();
         let n = entries.len() as i64;
-        let sel = (self.compose.mention_sel as i64 + self.compose.mention_nav as i64).rem_euclid(n) as usize;
+        let sel = (self.compose.mention_sel as i64 + self.compose.mention_nav as i64).rem_euclid(n)
+            as usize;
         self.compose.mention_sel = sel;
         self.compose.mention_nav = 0;
         let mut chosen = std::mem::take(&mut self.compose.mention_pick).then_some(sel);
@@ -459,8 +616,14 @@ impl RustCord {
             ('#', true) => Some("Text Channels".to_string()),
             ('#', false) => Some(format!("Text channels matching #{}", m.query)),
             (':', _) => Some(format!("Emoji matching :{}", m.query)),
-            (_, true) => entries.iter().any(|e| group(e) == 0).then(|| "Members".to_string()),
-            (_, false) => entries.iter().any(|e| group(e) == 0).then(|| format!("Members matching @{}", m.query)),
+            (_, true) => entries
+                .iter()
+                .any(|e| group(e) == 0)
+                .then(|| "Members".to_string()),
+            (_, false) => entries
+                .iter()
+                .any(|e| group(e) == 0)
+                .then(|| format!("Members matching @{}", m.query)),
         };
         let mut items: Vec<Item> = title.into_iter().map(Item::Title).collect();
         for (i, e) in entries.iter().enumerate() {
@@ -483,8 +646,15 @@ impl RustCord {
             })
             .sum::<f32>()
             + PAD_BOTTOM
-            + if matches!(items.first(), Some(Item::Title(_))) { 0.0 } else { 8.0 };
-        let rect = Rect::from_min_max(pos2(composer.left() + 8.0, composer.top() - 8.0 - height), pos2(composer.right() - 16.0, composer.top() - 8.0));
+            + if matches!(items.first(), Some(Item::Title(_))) {
+                0.0
+            } else {
+                8.0
+            };
+        let rect = Rect::from_min_max(
+            pos2(composer.left() + 8.0, composer.top() - 8.0 - height),
+            pos2(composer.right() - 16.0, composer.top() - 8.0),
+        );
         let small = FontId::proportional(12.0);
         egui::Area::new(egui::Id::new("mention_list")).order(Order::Foreground).fixed_pos(rect.min).show(ctx, |ui| {
             ui.expand_to_include_rect(rect);
@@ -559,10 +729,16 @@ impl RustCord {
             }
         });
 
-        let Some(entry) = chosen.and_then(|i| entries.get(i)) else { return };
+        let Some(entry) = chosen.and_then(|i| entries.get(i)) else {
+            return;
+        };
         // (A standard emoji picked here counts towards Frequently Used.)
         let used = match entry {
-            Entry::Emoji { text, unicode: true, .. } => Some(text.clone()),
+            Entry::Emoji {
+                text,
+                unicode: true,
+                ..
+            } => Some(text.clone()),
             _ => None,
         };
         let draft = self.drafts.entry(ch).or_default();
@@ -579,7 +755,9 @@ impl RustCord {
         *draft = text;
         let id = egui::Id::new(("composer", ch.0));
         let mut st = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
-        st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(caret))));
+        st.cursor.set_char_range(Some(egui::text::CCursorRange::one(
+            egui::text::CCursor::new(caret),
+        )));
         st.store(ctx, id);
         self.compose.mention = None;
         self.compose.mention_rows = 0;
@@ -627,13 +805,35 @@ mod tests {
             ("Mod".to_string(), "<@&4>".to_string()),
             ("everyone".to_string(), "@everyone".to_string()),
         ];
-        assert_eq!(replace_names("hey @ferris, look", '@', &names), "hey <@1>, look");
+        assert_eq!(
+            replace_names("hey @ferris, look", '@', &names),
+            "hey <@1>, look"
+        );
         assert_eq!(replace_names("@fer @Ferris", '@', &names), "<@2> <@1>");
-        assert_eq!(replace_names("ping @Mod Team now and @Mod", '@', &names), "ping <@&3> now and <@&4>");
+        assert_eq!(
+            replace_names("ping @Mod Team now and @Mod", '@', &names),
+            "ping <@&3> now and <@&4>"
+        );
         // Not whole words, not at a word's start, or inside code: left alone.
-        assert_eq!(replace_names("@ferrissa me@fer `@fer`", '@', &names), "@ferrissa me@fer `@fer`");
-        assert_eq!(replace_names("<@1> @everyone @nobody", '@', &names), "<@1> @everyone @nobody");
-        let channels = vec![("general".to_string(), "<#7>".to_string()), ("general-chat".to_string(), "<#8>".to_string())];
-        assert_eq!(replace_names("go to #general or #general-chat, not a#general", '#', &channels), "go to <#7> or <#8>, not a#general");
+        assert_eq!(
+            replace_names("@ferrissa me@fer `@fer`", '@', &names),
+            "@ferrissa me@fer `@fer`"
+        );
+        assert_eq!(
+            replace_names("<@1> @everyone @nobody", '@', &names),
+            "<@1> @everyone @nobody"
+        );
+        let channels = vec![
+            ("general".to_string(), "<#7>".to_string()),
+            ("general-chat".to_string(), "<#8>".to_string()),
+        ];
+        assert_eq!(
+            replace_names(
+                "go to #general or #general-chat, not a#general",
+                '#',
+                &channels
+            ),
+            "go to <#7> or <#8>, not a#general"
+        );
     }
 }

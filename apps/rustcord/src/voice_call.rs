@@ -9,7 +9,10 @@ use crate::backend::Command;
 use crate::style::{icon_font, rgba, Theme};
 use crate::ui::SizedOffScreen;
 use discord::model::Id;
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Frame, Margin, Order, Rect, RichText, Sense, Stroke, Ui};
+use eframe::egui::{
+    self, pos2, vec2, Align2, Color32, FontId, Frame, Margin, Order, Rect, RichText, Sense, Stroke,
+    Ui,
+};
 use serde_json::Value;
 use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
@@ -37,8 +40,13 @@ pub const LOCK: &str = "\u{E72E}";
 /// Joining: how long Discord gets to give you a working call.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(20);
 /// Waits before each automatic rejoin after a call dropped (like Discord's client).
-const REJOIN_BACKOFF: [Duration; 5] =
-    [Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(15)];
+const REJOIN_BACKOFF: [Duration; 5] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+    Duration::from_secs(8),
+    Duration::from_secs(15),
+];
 /// How long a rejoin waits for Discord to confirm you left before joining anyway.
 const LEAVE_WAIT: Duration = Duration::from_secs(3);
 /// A call that stayed up this long starts its next drop from the first attempt again.
@@ -161,7 +169,9 @@ fn explain_failure(reason: &str) -> String {
 fn endpoint_name(endpoint: &str) -> String {
     let host = endpoint.trim().trim_start_matches("wss://");
     let host = host.split([':', '/']).next().unwrap_or(host);
-    host.strip_suffix(".discord.media").unwrap_or(host).to_string()
+    host.strip_suffix(".discord.media")
+        .unwrap_or(host)
+        .to_string()
 }
 
 /// Voice & Video choices, saved in `<config>/voice.json` (per device, like Discord's).
@@ -260,8 +270,16 @@ impl VoicePrefs {
             input_volume: self.input_volume / 100.0,
             output_volume: self.output_volume / 100.0,
             voice_isolation: self.voice_isolation,
-            echo_cancellation: if self.custom_profile { self.echo_cancellation } else { self.voice_isolation },
-            automatic_gain_control: if self.custom_profile { self.automatic_gain_control } else { self.voice_isolation },
+            echo_cancellation: if self.custom_profile {
+                self.echo_cancellation
+            } else {
+                self.voice_isolation
+            },
+            automatic_gain_control: if self.custom_profile {
+                self.automatic_gain_control
+            } else {
+                self.voice_isolation
+            },
             listen_to_mic: self.listen_to_mic,
             input_sensitivity_db: self.input_sensitivity,
         }
@@ -301,8 +319,20 @@ impl VoiceUi {
 
     /// Saved preferences, applied to the voice engine at once.
     pub fn load() -> Self {
-        let prefs = Self::path().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        let ui = Self { prefs, devices: None, listed_at: None, listing: None, mic_test: None, meter: -100.0, menu: None, menu_drawn: 0 };
+        let prefs = Self::path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        let ui = Self {
+            prefs,
+            devices: None,
+            listed_at: None,
+            listing: None,
+            mic_test: None,
+            meter: -100.0,
+            menu: None,
+            menu_drawn: 0,
+        };
         ui.apply();
         ui
     }
@@ -312,7 +342,9 @@ impl VoiceUi {
         voice::set_audio_settings(&self.prefs.audio());
         voice::set_video_hardware_acceleration(self.prefs.video_hardware_acceleration);
         // (Push to Talk without a key yet would mute you for good: voice activity until one is set.)
-        crate::hotkey::set_push_to_talk((self.prefs.push_to_talk && self.prefs.ptt_key != 0).then_some(self.prefs.ptt_key));
+        crate::hotkey::set_push_to_talk(
+            (self.prefs.push_to_talk && self.prefs.ptt_key != 0).then_some(self.prefs.ptt_key),
+        );
     }
 
     /// Apply and save.
@@ -340,16 +372,21 @@ impl VoiceUi {
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => self.listing = None,
             }
         }
-        if self.listed_at.is_some_and(|at| at.elapsed() < Duration::from_secs(5)) {
+        if self
+            .listed_at
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(5))
+        {
             return;
         }
         self.listed_at = Some(Instant::now());
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
-        let spawned = std::thread::Builder::new().name("rustcord-audio-devices".into()).spawn(move || {
-            let _ = tx.send(voice::audio_devices());
-            ctx.request_repaint();
-        });
+        let spawned = std::thread::Builder::new()
+            .name("rustcord-audio-devices".into())
+            .spawn(move || {
+                let _ = tx.send(voice::audio_devices());
+                ctx.request_repaint();
+            });
         if spawned.is_ok() {
             self.listing = Some(rx);
         }
@@ -357,10 +394,20 @@ impl VoiceUi {
 
     /// The picker's current text: "System Default – Speakers (FxSound)" or the device.
     pub fn device_label(&self, input: bool) -> String {
-        let (id, name) = if input { (&self.prefs.input_device, &self.prefs.input_name) } else { (&self.prefs.output_device, &self.prefs.output_name) };
+        let (id, name) = if input {
+            (&self.prefs.input_device, &self.prefs.input_name)
+        } else {
+            (&self.prefs.output_device, &self.prefs.output_name)
+        };
         let list = self.devices.as_ref();
         match id {
-            None => match list.and_then(|d| if input { d.default_input.clone() } else { d.default_output.clone() }) {
+            None => match list.and_then(|d| {
+                if input {
+                    d.default_input.clone()
+                } else {
+                    d.default_output.clone()
+                }
+            }) {
                 Some(default) => format!("System Default – {default}"),
                 None => "System Default".into(),
             },
@@ -368,7 +415,10 @@ impl VoiceUi {
                 let devices = list.map(|d| if input { &d.inputs } else { &d.outputs });
                 match devices.and_then(|l| l.iter().find(|d| d.id == *id)) {
                     Some(d) => d.name.clone(),
-                    None if list.is_some() => format!("{} (disconnected)", name.as_deref().unwrap_or("Unknown device")),
+                    None if list.is_some() => format!(
+                        "{} (disconnected)",
+                        name.as_deref().unwrap_or("Unknown device")
+                    ),
                     None => name.clone().unwrap_or_else(|| "Unknown device".into()),
                 }
             }
@@ -377,29 +427,59 @@ impl VoiceUi {
 
     /// Rows for a microphone / speaker picker: System Default, then each device.
     pub fn device_choices(&self, input: bool) -> Vec<DeviceChoice> {
-        let current = if input { &self.prefs.input_device } else { &self.prefs.output_device };
-        let default_name = self.devices.as_ref().and_then(|d| if input { d.default_input.clone() } else { d.default_output.clone() });
+        let current = if input {
+            &self.prefs.input_device
+        } else {
+            &self.prefs.output_device
+        };
+        let default_name = self.devices.as_ref().and_then(|d| {
+            if input {
+                d.default_input.clone()
+            } else {
+                d.default_output.clone()
+            }
+        });
         let mut out = vec![DeviceChoice {
             id: None,
             name: None,
-            label: default_name.map_or_else(|| "System Default".into(), |n| format!("System Default – {n}")),
+            label: default_name.map_or_else(
+                || "System Default".into(),
+                |n| format!("System Default – {n}"),
+            ),
             selected: current.is_none(),
         }];
         if let Some(d) = &self.devices {
             for dev in if input { &d.inputs } else { &d.outputs } {
-                out.push(DeviceChoice { id: Some(dev.id.clone()), name: Some(dev.name.clone()), label: dev.name.clone(), selected: current.as_deref() == Some(dev.id.as_str()) });
+                out.push(DeviceChoice {
+                    id: Some(dev.id.clone()),
+                    name: Some(dev.name.clone()),
+                    label: dev.name.clone(),
+                    selected: current.as_deref() == Some(dev.id.as_str()),
+                });
             }
         }
         // A chosen device that's unplugged stays listed (and selected).
-        if let Some(id) = current.as_ref().filter(|id| !out.iter().any(|c| c.id.as_ref() == Some(*id))) {
-            out.push(DeviceChoice { id: Some(id.clone()), name: None, label: self.device_label(input), selected: true });
+        if let Some(id) = current
+            .as_ref()
+            .filter(|id| !out.iter().any(|c| c.id.as_ref() == Some(*id)))
+        {
+            out.push(DeviceChoice {
+                id: Some(id.clone()),
+                name: None,
+                label: self.device_label(input),
+                selected: true,
+            });
         }
         out
     }
 
     /// Pick a microphone / speaker (`None`: System Default); applied to a running call.
     pub fn choose_device(&mut self, input: bool, id: Option<String>, name: Option<String>) {
-        let (slot, label) = if input { (&mut self.prefs.input_device, &mut self.prefs.input_name) } else { (&mut self.prefs.output_device, &mut self.prefs.output_name) };
+        let (slot, label) = if input {
+            (&mut self.prefs.input_device, &mut self.prefs.input_name)
+        } else {
+            (&mut self.prefs.output_device, &mut self.prefs.output_name)
+        };
         if *slot == id {
             return;
         }
@@ -426,7 +506,11 @@ impl VoiceUi {
 
     /// Someone's "User Volume" (percent, 100 unless changed).
     pub fn user_volume(&self, user: Id) -> f32 {
-        self.prefs.user_volumes.get(&user.0).copied().unwrap_or(100.0)
+        self.prefs
+            .user_volumes
+            .get(&user.0)
+            .copied()
+            .unwrap_or(100.0)
     }
 
     pub fn locally_muted(&self, user: Id) -> bool {
@@ -447,24 +531,41 @@ impl RustCord {
     /// The bitrate to send at in `channel`: its own setting, capped by its server's boost
     /// level, 64 kbit/s where it has none (DM calls).
     fn voice_bitrate(&self, guild: Option<Id>, channel: Id) -> u32 {
-        let wanted = self.store.channels.get(&channel).and_then(|c| c.bitrate).unwrap_or(64_000);
-        let limit = guild.and_then(|g| self.store.guilds.get(&g)).map_or(u32::MAX, |g| {
-            let vip = g.guild.features.as_ref().is_some_and(|f| f.iter().any(|f| f == "VIP_REGIONS"));
-            bitrate_limit(g.guild.premium_tier.unwrap_or(0), vip)
-        });
+        let wanted = self
+            .store
+            .channels
+            .get(&channel)
+            .and_then(|c| c.bitrate)
+            .unwrap_or(64_000);
+        let limit = guild
+            .and_then(|g| self.store.guilds.get(&g))
+            .map_or(u32::MAX, |g| {
+                let vip = g
+                    .guild
+                    .features
+                    .as_ref()
+                    .is_some_and(|f| f.iter().any(|f| f == "VIP_REGIONS"));
+                bitrate_limit(g.guild.premium_tier.unwrap_or(0), vip)
+            });
         wanted.min(limit).max(8_000)
     }
 
     /// Discord's voice cue for `cue`, if sounds are on.
     pub fn voice_cue(&mut self, cue: crate::audio::Cue) {
-        if self.voice_ui.prefs.sounds && self.prefs.sounds_allowed() && !self.prefs.muted_cues.iter().any(|c| c == cue.name()) {
-            self.audio.cue(cue, self.voice_ui.prefs.output_volume / 100.0);
+        if self.voice_ui.prefs.sounds
+            && self.prefs.sounds_allowed()
+            && !self.prefs.muted_cues.iter().any(|c| c == cue.name())
+        {
+            self.audio
+                .cue(cue, self.voice_ui.prefs.output_volume / 100.0);
         }
     }
 
     /// CALL_CREATE / CALL_UPDATE / CALL_DELETE: a call in one of your DMs.
     pub fn call_dispatch(&mut self, name: &str, d: &Value) {
-        let Some(channel) = Id::from_value(&d["channel_id"]) else { return };
+        let Some(channel) = Id::from_value(&d["channel_id"]) else {
+            return;
+        };
         if name == "CALL_DELETE" {
             log::info!("call: the call in {channel} ended");
             self.calls.remove(&channel);
@@ -475,9 +576,22 @@ impl RustCord {
         for state in d["voice_states"].as_array().into_iter().flatten() {
             self.store.voice_state_update(state);
         }
-        let ringing: Vec<Id> = d["ringing"].as_array().into_iter().flatten().filter_map(Id::from_value).collect();
+        let ringing: Vec<Id> = d["ringing"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Id::from_value)
+            .collect();
         let me = self.store.me_id();
-        log::info!("call: {name} in {channel}, ringing {} ({})", ringing.len(), if me.is_some_and(|m| ringing.contains(&m)) { "including you" } else { "not you" });
+        log::info!(
+            "call: {name} in {channel}, ringing {} ({})",
+            ringing.len(),
+            if me.is_some_and(|m| ringing.contains(&m)) {
+                "including you"
+            } else {
+                "not you"
+            }
+        );
         self.calls.insert(channel, DmCall { ringing });
     }
 
@@ -509,7 +623,12 @@ impl RustCord {
             self.toast("Voice needs a real account (this is the demo).", true);
             return;
         }
-        let running = self.calls.contains_key(&channel) || self.store.voice.get(&channel).is_some_and(|l| !l.is_empty());
+        let running = self.calls.contains_key(&channel)
+            || self
+                .store
+                .voice
+                .get(&channel)
+                .is_some_and(|l| !l.is_empty());
         self.dismissed_calls.remove(&channel);
         if running {
             self.join_voice(channel);
@@ -518,7 +637,12 @@ impl RustCord {
         // As Discord's client does: ask whether the DM can be rung, then join and ring.
         log::info!("call: asking Discord whether {channel} can be rung");
         self.call_check = Some(channel);
-        self.api("call-check", reqwest::Method::GET, format!("/channels/{channel}/call"), None);
+        self.api(
+            "call-check",
+            reqwest::Method::GET,
+            format!("/channels/{channel}/call"),
+            None,
+        );
     }
 
     /// Someone is calling: the DM whose call rings you (not one you're in or dismissed).
@@ -527,7 +651,11 @@ impl RustCord {
         let in_voice = self.voice.as_ref().map(|v| v.channel);
         self.calls
             .iter()
-            .filter(|(channel, call)| call.ringing.contains(&me) && in_voice != Some(**channel) && !self.dismissed_calls.contains(*channel))
+            .filter(|(channel, call)| {
+                call.ringing.contains(&me)
+                    && in_voice != Some(**channel)
+                    && !self.dismissed_calls.contains(*channel)
+            })
             .map(|(channel, _)| *channel)
             .min()
     }
@@ -546,12 +674,23 @@ impl RustCord {
         if crate::diagnostics::dev_var_os("RUSTCORD_DEV_CALL").is_some() {
             return;
         }
-        self.api("call-stop-ringing", reqwest::Method::POST, format!("/channels/{channel}/call/stop-ringing"), Some(serde_json::json!({})));
+        self.api(
+            "call-stop-ringing",
+            reqwest::Method::POST,
+            format!("/channels/{channel}/call/stop-ringing"),
+            Some(serde_json::json!({})),
+        );
     }
 
     /// A DM shows its call area: a call is running there, or you're in voice there.
     pub fn dm_call_visible(&self, channel: Id) -> bool {
-        self.calls.contains_key(&channel) || self.voice.as_ref().is_some_and(|v| v.channel == channel) || self.store.voice.get(&channel).is_some_and(|l| !l.is_empty())
+        self.calls.contains_key(&channel)
+            || self.voice.as_ref().is_some_and(|v| v.channel == channel)
+            || self
+                .store
+                .voice
+                .get(&channel)
+                .is_some_and(|l| !l.is_empty())
     }
 
     /// Rings the others once a call you started is connected, and keeps Discord's looping
@@ -562,7 +701,11 @@ impl RustCord {
         // Connected panel as if you were in a call in the open channel; incoming |
         // outgoing pretends the open DM has a call that rings you / the other person.
         // Nothing is sent, and joins stay blocked.
-        if let (Ok("connected"), None, Some(channel)) = (crate::diagnostics::dev_var("RUSTCORD_DEV_CALL").as_deref(), self.voice.as_ref(), self.current_channel) {
+        if let (Ok("connected"), None, Some(channel)) = (
+            crate::diagnostics::dev_var("RUSTCORD_DEV_CALL").as_deref(),
+            self.voice.as_ref(),
+            self.current_channel,
+        ) {
             let now = Instant::now();
             self.voice = Some(VoiceSession {
                 guild: self.current_guild,
@@ -587,10 +730,26 @@ impl RustCord {
                 bitrate_sent: None,
             });
         }
-        if let (Ok(kind), Some(channel), Some(me)) = (crate::diagnostics::dev_var("RUSTCORD_DEV_CALL"), self.current_channel.filter(|_| self.current_guild.is_none()), self.store.me_id()) {
-            if kind != "connected" && !self.calls.contains_key(&channel) && !self.dismissed_calls.contains(&channel) {
-                let other = self.store.channels.get(&channel).and_then(|c| c.recipients.first().map(|u| u.id));
-                let ringing = if kind == "incoming" { vec![me] } else { other.into_iter().collect() };
+        if let (Ok(kind), Some(channel), Some(me)) = (
+            crate::diagnostics::dev_var("RUSTCORD_DEV_CALL"),
+            self.current_channel
+                .filter(|_| self.current_guild.is_none()),
+            self.store.me_id(),
+        ) {
+            if kind != "connected"
+                && !self.calls.contains_key(&channel)
+                && !self.dismissed_calls.contains(&channel)
+            {
+                let other = self
+                    .store
+                    .channels
+                    .get(&channel)
+                    .and_then(|c| c.recipients.first().map(|u| u.id));
+                let ringing = if kind == "incoming" {
+                    vec![me]
+                } else {
+                    other.into_iter().collect()
+                };
                 self.calls.insert(channel, DmCall { ringing });
             }
         }
@@ -599,7 +758,12 @@ impl RustCord {
                 Some(v) if v.channel == channel && v.connected => {
                     self.ring_when_connected = None;
                     log::info!("call: ringing the others in {channel}");
-                    self.api("call-ring", reqwest::Method::POST, format!("/channels/{channel}/call/ring"), Some(serde_json::json!({ "recipients": null })));
+                    self.api(
+                        "call-ring",
+                        reqwest::Method::POST,
+                        format!("/channels/{channel}/call/ring"),
+                        Some(serde_json::json!({ "recipients": null })),
+                    );
                 }
                 Some(v) if v.channel == channel => {}
                 _ => self.ring_when_connected = None,
@@ -643,7 +807,12 @@ impl RustCord {
             log::warn!("call: declining failed: {e}");
         }
         let calling = self.voice.as_ref().is_some_and(|v| {
-            v.guild.is_none() && self.calls.get(&v.channel).is_some_and(|c| !c.ringing.is_empty()) && self.store.voice.get(&v.channel).map_or(0, Vec::len) < 2
+            v.guild.is_none()
+                && self
+                    .calls
+                    .get(&v.channel)
+                    .is_some_and(|c| !c.ringing.is_empty())
+                && self.store.voice.get(&v.channel).map_or(0, Vec::len) < 2
         });
         let ring = if !self.voice_ui.prefs.sounds {
             None
@@ -657,29 +826,46 @@ impl RustCord {
         // (The screenshot aid stays silent: it must not ring into a real call.)
         let ring = ring.filter(|_| crate::diagnostics::dev_var_os("RUSTCORD_DEV_CALL").is_none());
         // Notifications → Sounds: Incoming Ring, and the switch for all sounds.
-        let ring = ring.filter(|c| self.prefs.sounds_allowed() && (*c != crate::audio::Cue::Ringing || self.prefs.sound_ring) && !self.prefs.muted_cues.iter().any(|m| m == c.name()));
-        self.audio.set_ring(ring, self.voice_ui.prefs.output_volume / 100.0);
+        let ring = ring.filter(|c| {
+            self.prefs.sounds_allowed()
+                && (*c != crate::audio::Cue::Ringing || self.prefs.sound_ring)
+                && !self.prefs.muted_cues.iter().any(|m| m == c.name())
+        });
+        self.audio
+            .set_ring(ring, self.voice_ui.prefs.output_volume / 100.0);
     }
 
     /// Every five seconds while online: what Spotify is playing goes into your
     /// presence ("Listening to Spotify"), like Discord's own client does for a
     /// connected Spotify account. Off with "Share your detected activities".
     pub fn spotify_tick(&mut self) {
-        if self.demo || self.conn != crate::app::ConnState::Online || self.spotify_at.is_some_and(|at| at.elapsed() < Duration::from_secs(5)) {
+        if self.demo
+            || self.conn != crate::app::ConnState::Online
+            || self
+                .spotify_at
+                .is_some_and(|at| at.elapsed() < Duration::from_secs(5))
+        {
             return;
         }
-        let Some(user) = self.store.me_id() else { return };
+        let Some(user) = self.store.me_id() else {
+            return;
+        };
         self.spotify_at = Some(Instant::now());
         let share = self.discord_setting("show_current_game", true);
         let fresh = std::mem::take(&mut self.spotify_fresh);
-        self.backend.send(Command::SpotifyPoll { share, user, fresh });
+        self.backend
+            .send(Command::SpotifyPoll { share, user, fresh });
     }
 
     /// Put the games' Rich Presence in your presence, unless "Share your detected
     /// activities with others" is off. Only sends when something changed.
     pub fn sync_rpc_presence(&mut self) {
         let share = self.discord_setting("show_current_game", true);
-        let now: Vec<(String, serde_json::Value)> = if share { self.rpc_activities.values().cloned().collect() } else { Vec::new() };
+        let now: Vec<(String, serde_json::Value)> = if share {
+            self.rpc_activities.values().cloned().collect()
+        } else {
+            Vec::new()
+        };
         if self.rpc_sent.as_ref() == Some(&now) {
             return;
         }
@@ -700,7 +886,10 @@ impl RustCord {
         } else {
             self.voice_ui.prefs.user_volumes.insert(user.0, percent);
         }
-        self.backend.send(Command::VoiceUserVolume { user, volume: self.voice_ui.playback_gain(user) });
+        self.backend.send(Command::VoiceUserVolume {
+            user,
+            volume: self.voice_ui.playback_gain(user),
+        });
         if save {
             self.voice_ui.changed();
         }
@@ -711,7 +900,10 @@ impl RustCord {
         if !self.voice_ui.prefs.local_mutes.remove(&user.0) {
             self.voice_ui.prefs.local_mutes.insert(user.0);
         }
-        self.backend.send(Command::VoiceUserVolume { user, volume: self.voice_ui.playback_gain(user) });
+        self.backend.send(Command::VoiceUserVolume {
+            user,
+            volume: self.voice_ui.playback_gain(user),
+        });
         self.voice_ui.changed();
     }
 
@@ -763,17 +955,38 @@ impl RustCord {
             self.backend.send(Command::SubscribeGuild(guild));
         }
         // Saved per-person volumes and local mutes ride along with every call.
-        let people: HashSet<u64> = self.voice_ui.prefs.user_volumes.keys().chain(self.voice_ui.prefs.local_mutes.iter()).copied().collect();
+        let people: HashSet<u64> = self
+            .voice_ui
+            .prefs
+            .user_volumes
+            .keys()
+            .chain(self.voice_ui.prefs.local_mutes.iter())
+            .copied()
+            .collect();
         for user in people {
-            self.backend.send(Command::VoiceUserVolume { user: Id(user), volume: self.voice_ui.playback_gain(Id(user)) });
+            self.backend.send(Command::VoiceUserVolume {
+                user: Id(user),
+                volume: self.voice_ui.playback_gain(Id(user)),
+            });
         }
-        log::info!("voice: joining channel {channel} (mute {} deaf {})", self.self_mute, self.self_deaf);
-        self.backend.send(Command::VoiceState { guild, channel: Some(channel), mute: self.self_mute || self.self_deaf, deaf: self.self_deaf });
+        log::info!(
+            "voice: joining channel {channel} (mute {} deaf {})",
+            self.self_mute,
+            self.self_deaf
+        );
+        self.backend.send(Command::VoiceState {
+            guild,
+            channel: Some(channel),
+            mute: self.self_mute || self.self_deaf,
+            deaf: self.self_deaf,
+        });
     }
 
     /// Show the call you're in: the voice channel's page (a DM call shows the DM).
     pub fn open_call_view(&mut self) {
-        let Some((guild, channel)) = self.voice.as_ref().map(|v| (v.guild, v.channel)) else { return };
+        let Some((guild, channel)) = self.voice.as_ref().map(|v| (v.guild, v.channel)) else {
+            return;
+        };
         self.current_guild = guild;
         self.select_channel(Some(channel));
     }
@@ -789,7 +1002,12 @@ impl RustCord {
         log::info!("voice: leaving channel {}", v.channel);
         self.voice_cue(crate::audio::Cue::Leave);
         self.backend.send(Command::VoiceDisconnect);
-        self.backend.send(Command::VoiceState { guild: v.guild, channel: None, mute: self.self_mute || self.self_deaf, deaf: self.self_deaf });
+        self.backend.send(Command::VoiceState {
+            guild: v.guild,
+            channel: None,
+            mute: self.self_mute || self.self_deaf,
+            deaf: self.self_deaf,
+        });
     }
 
     /// Mute / deafen changed in the user panel.
@@ -802,15 +1020,27 @@ impl RustCord {
         }
         if self.voice.is_some() {
             // Deafening mutes too, as in Discord's own voice states.
-            log::info!("voice: self mute {} deaf {}", self.self_mute || self.self_deaf, self.self_deaf);
-            self.backend.send(Command::VoiceSelfState { mute: self.self_mute || self.self_deaf, deaf: self.self_deaf });
+            log::info!(
+                "voice: self mute {} deaf {}",
+                self.self_mute || self.self_deaf,
+                self.self_deaf
+            );
+            self.backend.send(Command::VoiceSelfState {
+                mute: self.self_mute || self.self_deaf,
+                deaf: self.self_deaf,
+            });
         }
     }
 
     /// A moderator's Server Mute / Server Deafen on you in the call you're in:
     /// (muted, deafened). Discord shows them on your own buttons too.
     pub fn server_muted_me(&self) -> (bool, bool) {
-        let f = self.voice.as_ref().zip(self.store.me_id()).map(|(v, me)| self.store.voice_flags_in(v.channel, me)).unwrap_or_default();
+        let f = self
+            .voice
+            .as_ref()
+            .zip(self.store.me_id())
+            .map(|(v, me)| self.store.voice_flags_in(v.channel, me))
+            .unwrap_or_default();
         (f.server_mute || f.server_deaf, f.server_deaf)
     }
 
@@ -823,14 +1053,22 @@ impl RustCord {
             self.voice_cue(crate::audio::Cue::Undeafen);
         } else {
             self.self_mute = !self.self_mute;
-            self.voice_cue(if self.self_mute { crate::audio::Cue::Mute } else { crate::audio::Cue::Unmute });
+            self.voice_cue(if self.self_mute {
+                crate::audio::Cue::Mute
+            } else {
+                crate::audio::Cue::Unmute
+            });
         }
         self.voice_mute_changed();
     }
 
     pub fn toggle_self_deaf(&mut self) {
         self.self_deaf = !self.self_deaf;
-        self.voice_cue(if self.self_deaf { crate::audio::Cue::Deafen } else { crate::audio::Cue::Undeafen });
+        self.voice_cue(if self.self_deaf {
+            crate::audio::Cue::Deafen
+        } else {
+            crate::audio::Cue::Undeafen
+        });
         self.voice_mute_changed();
     }
 
@@ -845,7 +1083,8 @@ impl RustCord {
                 // Another of your devices (the official app on your phone…) has its own
                 // voice state: only this session's is about this call.
                 let session = d["session_id"].as_str();
-                let other_device = matches!((session, my_session.as_deref()), (Some(s), Some(mine)) if s != mine);
+                let other_device =
+                    matches!((session, my_session.as_deref()), (Some(s), Some(mine)) if s != mine);
                 if other_device {
                     if Id::from_value(&d["channel_id"]).is_some() && v.connected {
                         // Joined voice elsewhere: Discord moves the call there (like the official app).
@@ -877,7 +1116,10 @@ impl RustCord {
                         v.channel = c;
                         if let Some(s) = d["session_id"].as_str() {
                             if v.session_id.is_none() {
-                                log::info!("voice: own voice state after {} ms", v.joined_at.elapsed().as_millis());
+                                log::info!(
+                                    "voice: own voice state after {} ms",
+                                    v.joined_at.elapsed().as_millis()
+                                );
                             }
                             v.session_id = Some(s.to_string());
                         }
@@ -885,17 +1127,25 @@ impl RustCord {
                 }
             }
             "VOICE_SERVER_UPDATE" => {
-                let ours = Id::from_value(&d["guild_id"]).map_or(v.guild.is_none(), |g| Some(g) == v.guild);
+                let ours = Id::from_value(&d["guild_id"])
+                    .map_or(v.guild.is_none(), |g| Some(g) == v.guild);
                 if !ours {
                     return;
                 }
                 // A null endpoint means "wait for the next one".
-                if let (Some(token), Some(endpoint)) = (d["token"].as_str(), d["endpoint"].as_str()) {
-                    log::info!("voice: voice server {} after {} ms", endpoint_name(endpoint), v.joined_at.elapsed().as_millis());
+                if let (Some(token), Some(endpoint)) = (d["token"].as_str(), d["endpoint"].as_str())
+                {
+                    log::info!(
+                        "voice: voice server {} after {} ms",
+                        endpoint_name(endpoint),
+                        v.joined_at.elapsed().as_millis()
+                    );
                     v.server = Some((token.to_string(), endpoint.to_string()));
                     v.started = false;
                 } else {
-                    log::info!("voice: voice server update without an endpoint (waiting for the next one)");
+                    log::info!(
+                        "voice: voice server update without an endpoint (waiting for the next one)"
+                    );
                 }
             }
             _ => return,
@@ -907,7 +1157,9 @@ impl RustCord {
     }
 
     fn maybe_start_call(&mut self) {
-        let Some(user) = self.store.me_id() else { return };
+        let Some(user) = self.store.me_id() else {
+            return;
+        };
         let Some(v) = self.voice.as_mut() else { return };
         if v.started {
             return;
@@ -915,7 +1167,10 @@ impl RustCord {
         if v.rejoin.is_some() {
             return;
         }
-        let (Some(session_id), Some((token, endpoint))) = (v.session_id.clone(), v.server.clone()) else { return };
+        let (Some(session_id), Some((token, endpoint))) = (v.session_id.clone(), v.server.clone())
+        else {
+            return;
+        };
         v.started = true;
         v.connected = false;
         // The join timeout counts from this connection attempt (a voice server move
@@ -924,8 +1179,21 @@ impl RustCord {
         // A new generation: the call it replaces (voice server move) ends quietly.
         v.gen = next_gen();
         let server = v.guild.unwrap_or(v.channel);
-        log::info!("voice: connecting to {} (call {}, {} ms after the join)", endpoint_name(&endpoint), v.gen, v.joined_at.elapsed().as_millis());
-        self.backend.send(Command::VoiceConnect { gen: v.gen, user, session_id, token, endpoint, server, channel: v.channel });
+        log::info!(
+            "voice: connecting to {} (call {}, {} ms after the join)",
+            endpoint_name(&endpoint),
+            v.gen,
+            v.joined_at.elapsed().as_millis()
+        );
+        self.backend.send(Command::VoiceConnect {
+            gen: v.gen,
+            user,
+            session_id,
+            token,
+            endpoint,
+            server,
+            channel: v.channel,
+        });
     }
 
     /// The call dropped (or never came up): rejoin automatically, waiting a little longer
@@ -950,7 +1218,12 @@ impl RustCord {
         v.session_id = None;
         v.server = None;
         v.speaking.clear();
-        v.rejoin = Some(Rejoin { due: Instant::now() + wait, left_at: None, departed: false, why });
+        v.rejoin = Some(Rejoin {
+            due: Instant::now() + wait,
+            left_at: None,
+            departed: false,
+            why,
+        });
         self.backend.send(Command::VoiceDisconnect);
         // Streams ride on the call: they end with it (rejoin, then share again).
         if streaming {
@@ -964,11 +1237,18 @@ impl RustCord {
     pub fn voice_after_ready(&mut self) {
         // Already in voice from another device (or an earlier session)?
         if let Some(me) = self.store.me_id() {
-            if let Some((ch, _)) = self.store.voice.iter().find(|(_, users)| users.contains(&me)) {
+            if let Some((ch, _)) = self
+                .store
+                .voice
+                .iter()
+                .find(|(_, users)| users.contains(&me))
+            {
                 log::info!("voice: this account is in voice elsewhere (channel {ch})");
             }
         }
-        let same_session = self.voice.as_ref().is_some_and(|v| v.gateway_session.is_some() && v.gateway_session == self.store.session_id);
+        let same_session = self.voice.as_ref().is_some_and(|v| {
+            v.gateway_session.is_some() && v.gateway_session == self.store.session_id
+        });
         if same_session {
             // The READY of the session the join was sent on: the voice state stands.
             return;
@@ -1004,7 +1284,12 @@ impl RustCord {
                     None if now >= r.due => {
                         r.left_at = Some(now);
                         v.leave_pending = true;
-                        self.backend.send(Command::VoiceState { guild: v.guild, channel: None, mute: self.self_mute || self.self_deaf, deaf: self.self_deaf });
+                        self.backend.send(Command::VoiceState {
+                            guild: v.guild,
+                            channel: None,
+                            mute: self.self_mute || self.self_deaf,
+                            deaf: self.self_deaf,
+                        });
                         wake = Some(Duration::from_millis(200));
                     }
                     None => wake = Some(r.due - now),
@@ -1012,7 +1297,12 @@ impl RustCord {
                         log::info!("voice: rejoining ({})", r.why);
                         v.rejoin = None;
                         v.joined_at = now;
-                        self.backend.send(Command::VoiceState { guild: v.guild, channel: Some(v.channel), mute: self.self_mute || self.self_deaf, deaf: self.self_deaf });
+                        self.backend.send(Command::VoiceState {
+                            guild: v.guild,
+                            channel: Some(v.channel),
+                            mute: self.self_mute || self.self_deaf,
+                            deaf: self.self_deaf,
+                        });
                         wake = Some(Duration::from_millis(500));
                     }
                     Some(_) => wake = Some(Duration::from_millis(200)),
@@ -1029,7 +1319,9 @@ impl RustCord {
         }
         if timed_out {
             let why = match self.voice.as_ref() {
-                Some(v) if v.session_id.is_none() => "Discord didn't answer the join (no permission, or the channel is full?)",
+                Some(v) if v.session_id.is_none() => {
+                    "Discord didn't answer the join (no permission, or the channel is full?)"
+                }
                 Some(v) if v.server.is_none() => "Discord didn't assign a voice server",
                 _ => "the voice server didn't answer",
             };
@@ -1037,7 +1329,8 @@ impl RustCord {
             wake = Some(Duration::from_millis(500));
         }
         if let Some(w) = wake {
-            self.ctx.request_repaint_after(w.max(Duration::from_millis(16)));
+            self.ctx
+                .request_repaint_after(w.max(Duration::from_millis(16)));
         }
     }
 
@@ -1049,7 +1342,10 @@ impl RustCord {
         }
         match e {
             voice::VoiceEvent::Connected => {
-                log::info!("voice: connected (call {gen}) {} ms after the join", v.joined_at.elapsed().as_millis());
+                log::info!(
+                    "voice: connected (call {gen}) {} ms after the join",
+                    v.joined_at.elapsed().as_millis()
+                );
                 v.connected = true;
                 let first = v.connected_at.is_none();
                 v.connected_at.get_or_insert_with(Instant::now);
@@ -1073,7 +1369,10 @@ impl RustCord {
                 v.pings.push_back((Instant::now(), ms));
             }
             voice::VoiceEvent::Progress(phase) => {
-                log::info!("voice: {phase} (call {gen}, {} ms after the join)", v.joined_at.elapsed().as_millis());
+                log::info!(
+                    "voice: {phase} (call {gen}, {} ms after the join)",
+                    v.joined_at.elapsed().as_millis()
+                );
                 v.phase = phase;
             }
             // Others coming and going, once you're in (the roster at join time is silent).
@@ -1081,7 +1380,11 @@ impl RustCord {
             voice::VoiceEvent::UserJoined(_) | voice::VoiceEvent::UserLeft(_) if v.connected => {
                 let people = self.store.voice.get(&v.channel).map_or(0, Vec::len);
                 if people <= 25 {
-                    self.voice_cue(if matches!(e, voice::VoiceEvent::UserJoined(_)) { crate::audio::Cue::UserJoin } else { crate::audio::Cue::UserLeave });
+                    self.voice_cue(if matches!(e, voice::VoiceEvent::UserJoined(_)) {
+                        crate::audio::Cue::UserJoin
+                    } else {
+                        crate::audio::Cue::UserLeave
+                    });
                 }
             }
             voice::VoiceEvent::UserJoined(_) | voice::VoiceEvent::UserLeft(_) => {}
@@ -1098,13 +1401,21 @@ impl RustCord {
                         self.voice_cue(crate::audio::Cue::Leave);
                         self.toast(format!("Voice disconnected: {r}"), true);
                         let guild = self.store.channels.get(&channel).and_then(|c| c.guild_id);
-                        self.backend.send(Command::VoiceState { guild, channel: None, mute: self.self_mute || self.self_deaf, deaf: self.self_deaf });
+                        self.backend.send(Command::VoiceState {
+                            guild,
+                            channel: None,
+                            mute: self.self_mute || self.self_deaf,
+                            deaf: self.self_deaf,
+                        });
                     }
                     // A failure that a rejoin can't fix (the channel can't be joined the way
                     // RustCord joins calls): say so at once instead of retrying for a minute.
                     Some(r) if permanent_failure(&r) => {
                         log::warn!("voice: not retrying: {r}");
-                        self.toast(format!("Couldn't join voice: {}", explain_failure(&r)), true);
+                        self.toast(
+                            format!("Couldn't join voice: {}", explain_failure(&r)),
+                            true,
+                        );
                         self.leave_voice();
                     }
                     // Everything else (server restart, timeouts, network change…): rejoin.
@@ -1116,14 +1427,20 @@ impl RustCord {
 
     /// Is `user` talking in the call you're in?
     pub fn is_speaking(&self, user: Id) -> bool {
-        self.voice.as_ref().is_some_and(|v| v.speaking.contains(&user.0))
+        self.voice
+            .as_ref()
+            .is_some_and(|v| v.speaking.contains(&user.0))
     }
 
     /// When Rencord's CallTimer counts from: the call's connection, while
     /// it's up and the plugin is on (the panel is a line taller then).
     pub fn call_duration_label(&self) -> Option<String> {
         let at = self.voice.as_ref().filter(|v| v.connected)?.connected_at?;
-        match self.rencord.ui_policy(rencord::services::UiRequest::VoiceDuration { seconds: at.elapsed().as_secs() }) {
+        match self
+            .rencord
+            .ui_policy(rencord::services::UiRequest::VoiceDuration {
+                seconds: at.elapsed().as_secs(),
+            }) {
             Some(rencord::services::UiContribution::Text(text)) => Some(text),
             _ => None,
         }
@@ -1134,11 +1451,18 @@ impl RustCord {
     /// voice isolation and disconnect. Returns true if it drew something.
     /// The rows stack with no gaps of their own: [`VOICE_PANEL_H`] adds them up.
     pub fn voice_panel(&mut self, ui: &mut Ui, t: &Theme) -> bool {
-        let Some(v) = self.voice.as_ref() else { return false };
+        let Some(v) = self.voice.as_ref() else {
+            return false;
+        };
         ui.spacing_mut().item_spacing.y = 0.0;
         let (connected, ping, stats_open) = (v.connected, v.ping, v.stats_open);
         let rejoining = v.rejoin.is_some() || v.attempt > 0 && !connected;
-        let channel = self.store.channels.get(&v.channel).map(crate::store::Store::channel_label).unwrap_or_default();
+        let channel = self
+            .store
+            .channels
+            .get(&v.channel)
+            .map(crate::store::Store::channel_label)
+            .unwrap_or_default();
         // Discord: "channel / server", and for a DM call just "@name".
         let place_line = match v.guild.and_then(|g| self.store.guilds.get(&g)) {
             Some(g) => format!("{channel} / {}", g.guild.name),
@@ -1156,14 +1480,35 @@ impl RustCord {
             ("RTC Connecting…", VOICE_YELLOW)
         };
         let bold = FontId::new(14.0, egui::FontFamily::Name(crate::style::BOLD.into()));
-        let label_w = ui.painter().layout_no_wrap(label.into(), bold.clone(), color).size().x;
-        let status = Rect::from_min_size(pos2(rect.left(), rect.top() + 1.0), vec2(label_w + 30.0, 22.0));
-        let sresp = ui.interact(status, egui::Id::new("voice_status"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let label_w = ui
+            .painter()
+            .layout_no_wrap(label.into(), bold.clone(), color)
+            .size()
+            .x;
+        let status = Rect::from_min_size(
+            pos2(rect.left(), rect.top() + 1.0),
+            vec2(label_w + 30.0, 22.0),
+        );
+        let sresp = ui
+            .interact(status, egui::Id::new("voice_status"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         if sresp.hovered() || stats_open {
             ui.painter().rect_filled(status, 4.0, t.bg_hover);
         }
-        ui.painter().text(pos2(status.left() + 12.0, status.center().y), Align2::CENTER_CENTER, SIGNAL, icon_font(13.0), color);
-        ui.painter().text(pos2(status.left() + 24.0, status.center().y), Align2::LEFT_CENTER, label, bold, color);
+        ui.painter().text(
+            pos2(status.left() + 12.0, status.center().y),
+            Align2::CENTER_CENTER,
+            SIGNAL,
+            icon_font(13.0),
+            color,
+        );
+        ui.painter().text(
+            pos2(status.left() + 24.0, status.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            bold,
+            color,
+        );
         // Rencord's CallTimer (Vencord's): how long you've been in the call,
         // on a line of its own under the channel.
         let call_time = self.call_duration_label();
@@ -1171,47 +1516,116 @@ impl RustCord {
             Some(ms) => format!("{ms} ms"),
             None => "Measuring ping…".into(),
         };
-        let sresp = if stats_open { sresp } else { sresp.on_hover_text(tip) };
-        let toggle_stats = sresp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+        let sresp = if stats_open {
+            sresp
+        } else {
+            sresp.on_hover_text(tip)
+        };
+        let toggle_stats = sresp
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked();
         // Channel / server: opens the call view.
-        let line = Rect::from_min_max(pos2(rect.left(), rect.top() + 24.0), pos2(rect.right() - 76.0, rect.bottom()));
+        let line = Rect::from_min_max(
+            pos2(rect.left(), rect.top() + 24.0),
+            pos2(rect.right() - 76.0, rect.bottom()),
+        );
         let lresp = ui.interact(line, egui::Id::new("voice_channel_line"), Sense::click());
-        let fg = if lresp.hovered() { t.interactive_hover } else { t.text_muted };
+        let fg = if lresp.hovered() {
+            t.interactive_hover
+        } else {
+            t.text_muted
+        };
         let p = ui.painter_at(line);
-        let text = p.text(pos2(line.left() + 6.0, line.center().y), Align2::LEFT_CENTER, place_line, FontId::proportional(12.5), fg);
+        let text = p.text(
+            pos2(line.left() + 6.0, line.center().y),
+            Align2::LEFT_CENTER,
+            place_line,
+            FontId::proportional(12.5),
+            fg,
+        );
         if lresp.hovered() {
-            p.hline(text.x_range(), text.bottom() - 1.0, Stroke::new(1.0_f32, fg));
+            p.hline(
+                text.x_range(),
+                text.bottom() - 1.0,
+                Stroke::new(1.0_f32, fg),
+            );
         }
-        let open_view = lresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Open the call").clicked();
+        let open_view = lresp
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text("Open the call")
+            .clicked();
         // Voice isolation, then hang up.
         let iso_on = self.voice_ui.prefs.voice_isolation;
-        let iso = Rect::from_center_size(pos2(rect.right() - 52.0, rect.center().y), vec2(32.0, 32.0));
-        let iresp = ui.interact(iso, egui::Id::new("voice_isolation_toggle"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let iso =
+            Rect::from_center_size(pos2(rect.right() - 52.0, rect.center().y), vec2(32.0, 32.0));
+        let iresp = ui
+            .interact(iso, egui::Id::new("voice_isolation_toggle"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         if iresp.hovered() {
             ui.painter().rect_filled(iso, 6.0, t.bg_hover);
         }
-        let ic = if iresp.hovered() { t.header_primary } else { t.interactive_normal };
-        ui.painter().text(iso.center(), Align2::CENTER_CENTER, WAVEFORM, icon_font(16.0), ic);
+        let ic = if iresp.hovered() {
+            t.header_primary
+        } else {
+            t.interactive_normal
+        };
+        ui.painter().text(
+            iso.center(),
+            Align2::CENTER_CENTER,
+            WAVEFORM,
+            icon_font(16.0),
+            ic,
+        );
         if !iso_on {
-            ui.painter().line_segment([iso.center() + vec2(-8.0, -8.0), iso.center() + vec2(8.0, 8.0)], Stroke::new(2.0_f32, ic));
+            ui.painter().line_segment(
+                [
+                    iso.center() + vec2(-8.0, -8.0),
+                    iso.center() + vec2(8.0, 8.0),
+                ],
+                Stroke::new(2.0_f32, ic),
+            );
         }
-        let tip = if iso_on { "Voice Isolation: on (click for Studio, no processing)" } else { "Voice Isolation: off (click to cut background noise)" };
+        let tip = if iso_on {
+            "Voice Isolation: on (click for Studio, no processing)"
+        } else {
+            "Voice Isolation: off (click to cut background noise)"
+        };
         if iresp.on_hover_text(tip).clicked() {
             self.voice_ui.set_voice_isolation(!iso_on);
         }
-        let hang = Rect::from_center_size(pos2(rect.right() - 18.0, rect.center().y), vec2(32.0, 32.0));
-        let resp = ui.interact(hang, egui::Id::new("voice_hangup"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let hang =
+            Rect::from_center_size(pos2(rect.right() - 18.0, rect.center().y), vec2(32.0, 32.0));
+        let resp = ui
+            .interact(hang, egui::Id::new("voice_hangup"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.hovered() {
             ui.painter().rect_filled(hang, 6.0, t.bg_hover);
         }
-        ui.painter().text(hang.center(), Align2::CENTER_CENTER, HANG_UP, icon_font(17.0), if resp.hovered() { t.header_primary } else { t.interactive_normal });
+        ui.painter().text(
+            hang.center(),
+            Align2::CENTER_CENTER,
+            HANG_UP,
+            icon_font(17.0),
+            if resp.hovered() {
+                t.header_primary
+            } else {
+                t.interactive_normal
+            },
+        );
         if resp.on_hover_text("Disconnect").clicked() {
             self.leave_voice();
             return true;
         }
         if let Some(time) = call_time {
-            let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), CALL_TIMER_LINE), Sense::hover());
-            ui.painter().text(pos2(row.left() + 6.0, row.center().y), Align2::LEFT_CENTER, format!("Connected for {time}"), FontId::monospace(12.0), t.text_muted);
+            let (row, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), CALL_TIMER_LINE), Sense::hover());
+            ui.painter().text(
+                pos2(row.left() + 6.0, row.center().y),
+                Align2::LEFT_CENTER,
+                format!("Connected for {time}"),
+                FontId::monospace(12.0),
+                t.text_muted,
+            );
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
         // Discord's row of call buttons under it: camera, Share Your Screen and the
@@ -1220,33 +1634,98 @@ impl RustCord {
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
         let w = (row.width() - 16.0) / 3.0;
         let cam = Rect::from_min_size(row.min, vec2(w, 32.0));
-        let cr = ui.interact(cam, egui::Id::new("voice_panel_camera"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let cr = ui
+            .interact(cam, egui::Id::new("voice_panel_camera"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         let cam_on = self.camera.on.is_some();
         let cam_ready = self.voice.as_ref().is_some_and(|v| v.connected);
-        let fill = if cam_on { VOICE_GREEN } else { crate::ui::soundboard::button_fill(self.camera.pending, cr.hovered(), t) };
+        let fill = if cam_on {
+            VOICE_GREEN
+        } else {
+            crate::ui::soundboard::button_fill(self.camera.pending, cr.hovered(), t)
+        };
         ui.painter().rect_filled(cam, 8.0, fill);
-        ui.painter().rect_stroke(cam, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
-        let fg = if cam_on { Color32::WHITE } else if cam_ready { t.header_primary } else { t.text_muted };
-        ui.painter().text(cam.center(), Align2::CENTER_CENTER, crate::camera::CAMERA, icon_font(18.0), fg);
-        let tip = if cam_on { "Turn Off Camera" } else if self.camera.pending { "Starting your camera…" } else if cam_ready { "Turn On Camera" } else { "Turn On Camera (once you're connected)" };
+        ui.painter()
+            .rect_stroke(cam, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
+        let fg = if cam_on {
+            Color32::WHITE
+        } else if cam_ready {
+            t.header_primary
+        } else {
+            t.text_muted
+        };
+        ui.painter().text(
+            cam.center(),
+            Align2::CENTER_CENTER,
+            crate::camera::CAMERA,
+            icon_font(18.0),
+            fg,
+        );
+        let tip = if cam_on {
+            "Turn Off Camera"
+        } else if self.camera.pending {
+            "Starting your camera…"
+        } else if cam_ready {
+            "Turn On Camera"
+        } else {
+            "Turn On Camera (once you're connected)"
+        };
         let camera_clicked = cr.on_hover_text(tip).clicked() && cam_ready;
         let live = self.go_live.is_some();
         let can_share = live || self.can_go_live();
         let share = Rect::from_min_size(pos2(cam.right() + 8.0, row.top()), vec2(w, 32.0));
-        let sr = ui.interact(share, egui::Id::new("voice_panel_share"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        let fill = if live { crate::golive::LIVE_RED } else { crate::ui::soundboard::button_fill(false, sr.hovered(), t) };
+        let sr = ui
+            .interact(share, egui::Id::new("voice_panel_share"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let fill = if live {
+            crate::golive::LIVE_RED
+        } else {
+            crate::ui::soundboard::button_fill(false, sr.hovered(), t)
+        };
         ui.painter().rect_filled(share, 8.0, fill);
-        ui.painter().rect_stroke(share, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
-        let fg = if live { Color32::WHITE } else if can_share { t.header_primary } else { t.text_muted };
-        ui.painter().text(share.center(), Align2::CENTER_CENTER, crate::golive::SCREEN, icon_font(18.0), fg);
-        let tip = if live { "Stop Streaming" } else if can_share { "Share Your Screen" } else { "Share Your Screen (once you're connected)" };
+        ui.painter()
+            .rect_stroke(share, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
+        let fg = if live {
+            Color32::WHITE
+        } else if can_share {
+            t.header_primary
+        } else {
+            t.text_muted
+        };
+        ui.painter().text(
+            share.center(),
+            Align2::CENTER_CENTER,
+            crate::golive::SCREEN,
+            icon_font(18.0),
+            fg,
+        );
+        let tip = if live {
+            "Stop Streaming"
+        } else if can_share {
+            "Share Your Screen"
+        } else {
+            "Share Your Screen (once you're connected)"
+        };
         let share_clicked = sr.on_hover_text(tip).clicked();
         let sb = Rect::from_min_size(pos2(share.right() + 8.0, row.top()), vec2(w, 32.0));
-        let br = ui.interact(sb, egui::Id::new("voice_panel_soundboard"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let br = ui
+            .interact(sb, egui::Id::new("voice_panel_soundboard"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         let sb_open = self.soundboard_open();
-        ui.painter().rect_filled(sb, 8.0, crate::ui::soundboard::button_fill(sb_open, br.hovered(), t));
-        ui.painter().rect_stroke(sb, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
-        ui.painter().text(sb.center(), Align2::CENTER_CENTER, crate::ui::soundboard::SOUNDBOARD, icon_font(18.0), t.header_primary);
+        ui.painter().rect_filled(
+            sb,
+            8.0,
+            crate::ui::soundboard::button_fill(sb_open, br.hovered(), t),
+        );
+        ui.painter()
+            .rect_stroke(sb, 8.0, Stroke::new(1.0_f32, rgba(151, 151, 159, 10)));
+        ui.painter().text(
+            sb.center(),
+            Align2::CENTER_CENTER,
+            crate::ui::soundboard::SOUNDBOARD,
+            icon_font(18.0),
+            t.header_primary,
+        );
         self.soundboard_anchor(sb);
         if br.on_hover_text("Open Soundboard").clicked() {
             self.toggle_soundboard(sb);
@@ -1280,9 +1759,14 @@ impl RustCord {
     fn voice_stats_popover(&mut self, ctx: &egui::Context, t: &Theme, panel: Rect, status: Rect) {
         let Some(v) = self.voice.as_ref() else { return };
         let pings: Vec<(Instant, u32)> = v.pings.iter().copied().collect();
-        let server = v.server.as_ref().map(|(_, e)| endpoint_name(e)).filter(|s| !s.is_empty());
+        let server = v
+            .server
+            .as_ref()
+            .map(|(_, e)| endpoint_name(e))
+            .filter(|s| !s.is_empty());
         let (connected, last) = (v.connected, v.ping);
-        let average = (!pings.is_empty()).then(|| pings.iter().map(|(_, ms)| u64::from(*ms)).sum::<u64>() / pings.len() as u64);
+        let average = (!pings.is_empty())
+            .then(|| pings.iter().map(|(_, ms)| u64::from(*ms)).sum::<u64>() / pings.len() as u64);
         let area = egui::Area::new(egui::Id::new("voice_stats"))
             .order(Order::Foreground)
             .pivot(Align2::LEFT_BOTTOM)
@@ -1331,7 +1815,12 @@ impl RustCord {
                     });
             });
         // Click elsewhere or Escape closes it (the status line toggles it itself).
-        let outside = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !status.contains(p)));
+        let outside = ctx.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| !area.response.rect.contains(p) && !status.contains(p))
+        });
         if outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             if let Some(v) = self.voice.as_mut() {
                 v.stats_open = false;
@@ -1350,11 +1839,22 @@ fn ping_graph(ui: &mut Ui, t: &Theme, pings: &[(Instant, u32)]) {
     let small = FontId::proportional(10.5);
     let peak = pings.iter().map(|(_, ms)| *ms).max().unwrap_or(0);
     // A round top: 20, 40, 60, 80, 100, 150, 200, 300, 400, 500, 1000…
-    let top = [20u32, 40, 60, 80, 100, 150, 200, 300, 400, 500, 1000, 2000, 5000].into_iter().find(|v| *v >= peak).unwrap_or(peak.max(1));
+    let top = [
+        20u32, 40, 60, 80, 100, 150, 200, 300, 400, 500, 1000, 2000, 5000,
+    ]
+    .into_iter()
+    .find(|v| *v >= peak)
+    .unwrap_or(peak.max(1));
     for (frac, value) in [(0.0, 0), (0.5, top / 2), (1.0, top)] {
         let y = plot.bottom() - frac * plot.height();
         p.hline(plot.x_range(), y, Stroke::new(1.0_f32, t.border_subtle));
-        p.text(pos2(rect.right() - 8.0, y), Align2::RIGHT_CENTER, value.to_string(), small.clone(), t.text_muted);
+        p.text(
+            pos2(rect.right() - 8.0, y),
+            Align2::RIGHT_CENTER,
+            value.to_string(),
+            small.clone(),
+            t.text_muted,
+        );
     }
     let now = Instant::now();
     let window = GRAPH_WINDOW.as_secs_f32();
@@ -1374,17 +1874,34 @@ fn ping_graph(ui: &mut Ui, t: &Theme, pings: &[(Instant, u32)]) {
         }
         let label = at.format(crate::ui::time_fmt()).to_string();
         let label = label.strip_prefix('0').unwrap_or(&label);
-        p.text(pos2(x, plot.bottom() + 11.0), Align2::CENTER_CENTER, label, small.clone(), t.text_muted);
+        p.text(
+            pos2(x, plot.bottom() + 11.0),
+            Align2::CENTER_CENTER,
+            label,
+            small.clone(),
+            t.text_muted,
+        );
     }
     let points: Vec<egui::Pos2> = pings
         .iter()
         .map(|(at, ms)| (now.saturating_duration_since(*at).as_secs_f32(), *ms))
         .filter(|(ago, _)| *ago <= window)
-        .map(|(ago, ms)| pos2(x_at(ago), plot.bottom() - (ms as f32 / top as f32).min(1.0) * plot.height()))
+        .map(|(ago, ms)| {
+            pos2(
+                x_at(ago),
+                plot.bottom() - (ms as f32 / top as f32).min(1.0) * plot.height(),
+            )
+        })
         .collect();
     match points.len() {
         0 => {
-            p.text(plot.center(), Align2::CENTER_CENTER, "Measuring…", FontId::proportional(12.0), t.text_muted);
+            p.text(
+                plot.center(),
+                Align2::CENTER_CENTER,
+                "Measuring…",
+                FontId::proportional(12.0),
+                t.text_muted,
+            );
         }
         1 => {
             p.circle_filled(points[0], 3.0, VOICE_GREEN);
@@ -1403,7 +1920,10 @@ fn ping_graph(ui: &mut Ui, t: &Theme, pings: &[(Instant, u32)]) {
                 mesh.add_triangle(k + 1, k + 2, k + 3);
             }
             p.add(egui::Shape::mesh(mesh));
-            p.add(egui::Shape::line(points.clone(), Stroke::new(2.0_f32, VOICE_GREEN)));
+            p.add(egui::Shape::line(
+                points.clone(),
+                Stroke::new(2.0_f32, VOICE_GREEN),
+            ));
             if let Some(last) = points.last() {
                 p.circle_filled(*last, 3.0, VOICE_GREEN);
             }
@@ -1417,22 +1937,44 @@ mod tests {
 
     #[test]
     fn endpoint_names_match_discords() {
-        assert_eq!(endpoint_name("c-lhr09-6118dde8.discord.media:443"), "c-lhr09-6118dde8");
-        assert_eq!(endpoint_name("wss://rotterdam1234.discord.media"), "rotterdam1234");
+        assert_eq!(
+            endpoint_name("c-lhr09-6118dde8.discord.media:443"),
+            "c-lhr09-6118dde8"
+        );
+        assert_eq!(
+            endpoint_name("wss://rotterdam1234.discord.media"),
+            "rotterdam1234"
+        );
         assert_eq!(ping_color(Some(23)), VOICE_GREEN);
         assert_eq!(ping_color(Some(400)), VOICE_RED);
     }
 
     #[test]
     fn only_deterministic_failures_skip_the_rejoin() {
-        assert!(permanent_failure("Required DAVE version 1 encryption was not negotiated"));
-        assert!(permanent_failure("Discord requested a voice encryption downgrade; call stopped"));
-        assert!(permanent_failure("Discord voice authentication failed; the voice token is invalid (4004)"));
+        assert!(permanent_failure(
+            "Required DAVE version 1 encryption was not negotiated"
+        ));
+        assert!(permanent_failure(
+            "Discord requested a voice encryption downgrade; call stopped"
+        ));
+        assert!(permanent_failure(
+            "Discord voice authentication failed; the voice token is invalid (4004)"
+        ));
         assert!(!permanent_failure("Voice connection timed out"));
-        assert!(!permanent_failure("Discord voice session timed out; rejoin the call (4009)"));
-        assert!(!permanent_failure("Discord voice connection closed; rejoin the call"));
-        assert!(explain_failure("Required DAVE version 1 encryption was not negotiated").contains("end-to-end"));
-        assert_eq!(explain_failure("Voice UDP send failed"), "Voice UDP send failed");
+        assert!(!permanent_failure(
+            "Discord voice session timed out; rejoin the call (4009)"
+        ));
+        assert!(!permanent_failure(
+            "Discord voice connection closed; rejoin the call"
+        ));
+        assert!(
+            explain_failure("Required DAVE version 1 encryption was not negotiated")
+                .contains("end-to-end")
+        );
+        assert_eq!(
+            explain_failure("Voice UDP send failed"),
+            "Voice UDP send failed"
+        );
     }
 
     #[test]
@@ -1444,9 +1986,17 @@ mod tests {
         // Echo Cancellation: on with Voice Isolation (the default), off in Studio, and
         // Custom's own switch.
         assert!(a.echo_cancellation);
-        let studio = VoicePrefs { voice_isolation: false, ..p.clone() };
+        let studio = VoicePrefs {
+            voice_isolation: false,
+            ..p.clone()
+        };
         assert!(!studio.audio().echo_cancellation);
-        let custom = VoicePrefs { custom_profile: true, voice_isolation: false, echo_cancellation: true, ..p };
+        let custom = VoicePrefs {
+            custom_profile: true,
+            voice_isolation: false,
+            echo_cancellation: true,
+            ..p
+        };
         assert!(custom.audio().echo_cancellation);
     }
 }

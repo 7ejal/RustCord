@@ -61,7 +61,10 @@ unsafe impl Send for Shape {}
 
 impl Pointer {
     pub(super) fn new(target: Target) -> Self {
-        Self { target, shape: None }
+        Self {
+            target,
+            shape: None,
+        }
     }
 
     /// Draws the pointer into one BGRA frame of the target, if it is showing over it.
@@ -78,7 +81,10 @@ impl Pointer {
     }
 
     fn draw_physical(&mut self, frame: &mut [u8], width: u32, height: u32) {
-        let mut info = CURSORINFO { cbSize: size_of::<CURSORINFO>() as u32, ..Default::default() };
+        let mut info = CURSORINFO {
+            cbSize: size_of::<CURSORINFO>() as u32,
+            ..Default::default()
+        };
         // SAFETY: `info` is a correctly sized CURSORINFO.
         if unsafe { GetCursorInfo(&mut info) }.is_err()
             || info.flags.0 & CURSOR_SHOWING.0 == 0
@@ -90,7 +96,8 @@ impl Pointer {
         let Some(bounds) = self.bounds(point) else {
             return;
         };
-        let (bounds_width, bounds_height) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
+        let (bounds_width, bounds_height) =
+            (bounds.right - bounds.left, bounds.bottom - bounds.top);
         if bounds_width <= 0
             || bounds_height <= 0
             || !(bounds.left..bounds.right).contains(&point.x)
@@ -98,7 +105,11 @@ impl Pointer {
         {
             return;
         }
-        if self.shape.as_ref().is_none_or(|shape| shape.cursor != info.hCursor) {
+        if self
+            .shape
+            .as_ref()
+            .is_none_or(|shape| shape.cursor != info.hCursor)
+        {
             self.shape = Shape::read(info.hCursor);
         }
         let Some(shape) = &self.shape else {
@@ -110,7 +121,10 @@ impl Pointer {
         shape.blend(
             frame,
             (width as usize, height as usize),
-            (x - i64::from(shape.hotspot.0), y - i64::from(shape.hotspot.1)),
+            (
+                x - i64::from(shape.hotspot.0),
+                y - i64::from(shape.hotspot.1),
+            ),
         );
     }
 
@@ -118,10 +132,14 @@ impl Pointer {
     fn bounds(&self, point: POINT) -> Option<RECT> {
         match self.target {
             Target::Display(monitor) => {
-                let mut info =
-                    MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                let mut info = MONITORINFO {
+                    cbSize: size_of::<MONITORINFO>() as u32,
+                    ..Default::default()
+                };
                 // SAFETY: `info` is a correctly sized MONITORINFO; a stale handle only fails.
-                unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then_some(info.rcMonitor)
+                unsafe { GetMonitorInfoW(monitor, &mut info) }
+                    .as_bool()
+                    .then_some(info.rcMonitor)
             }
             Target::Window(window) => {
                 // SAFETY: stale or foreign handles only make these calls fail or return null.
@@ -163,7 +181,11 @@ impl Shape {
             let mut header = BITMAP::default();
             // SAFETY: writes at most `size_of::<BITMAP>()` bytes into `header`.
             let written = unsafe {
-                GetObjectW(bitmap, size_of::<BITMAP>() as i32, Some((&raw mut header).cast()))
+                GetObjectW(
+                    bitmap,
+                    size_of::<BITMAP>() as i32,
+                    Some((&raw mut header).cast()),
+                )
             };
             (written > 0).then_some((header.bmWidth, header.bmHeight))
         };
@@ -188,9 +210,17 @@ impl Shape {
         let count = width as usize * height as usize;
         let mut pixels = Vec::with_capacity(count * 4);
         let mut invert = Vec::with_capacity(count);
-        for (black, white) in on_black.as_chunks::<4>().0.iter().zip(on_white.as_chunks::<4>().0) {
+        for (black, white) in on_black
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(on_white.as_chunks::<4>().0)
+        {
             // Covered pixels look the same on both; uncovered ones show the background.
-            let shown = (0..3).map(|i| i32::from(white[i]) - i32::from(black[i])).max().unwrap_or(0);
+            let shown = (0..3)
+                .map(|i| i32::from(white[i]) - i32::from(black[i]))
+                .max()
+                .unwrap_or(0);
             if shown < 0 {
                 // Black on white and white on black: the pixel inverts its background.
                 pixels.extend_from_slice(&[0; 4]);
@@ -249,7 +279,8 @@ impl Shape {
                     continue;
                 }
                 for (channel, &colour) in target.iter_mut().zip(pixel) {
-                    *channel = (u16::from(colour) + (u16::from(*channel) * behind + 127) / 255) as u8;
+                    *channel =
+                        (u16::from(colour) + (u16::from(*channel) * behind + 127) / 255) as u8;
                 }
             }
         }
@@ -268,7 +299,10 @@ fn render(icon: HICON, width: u32, height: u32, background: u8) -> Option<Vec<u8
         biCompression: BI_RGB.0,
         ..Default::default()
     };
-    let info = BITMAPINFO { bmiHeader: header, ..Default::default() };
+    let info = BITMAPINFO {
+        bmiHeader: header,
+        ..Default::default()
+    };
     let len = width as usize * height as usize * 4;
     // SAFETY: the bitmap's `len` bytes of pixels stay valid until it is deleted, after they are
     // copied out; the device context and bitmap are released on every path.
@@ -285,8 +319,18 @@ fn render(icon: HICON, width: u32, height: u32, background: u8) -> Option<Vec<u8
         };
         let previous = SelectObject(dc, bitmap.into());
         std::ptr::write_bytes(bits.cast::<u8>(), background, len);
-        let drawn =
-            DrawIconEx(dc, 0, 0, icon, width as i32, height as i32, 0, None, DI_NORMAL).is_ok();
+        let drawn = DrawIconEx(
+            dc,
+            0,
+            0,
+            icon,
+            width as i32,
+            height as i32,
+            0,
+            None,
+            DI_NORMAL,
+        )
+        .is_ok();
         let _ = GdiFlush();
         let pixels = drawn.then(|| std::slice::from_raw_parts(bits.cast::<u8>(), len).to_vec());
         SelectObject(dc, previous);
@@ -341,7 +385,21 @@ mod tests {
         let arrow = unsafe { LoadCursorW(None, IDC_ARROW) }.expect("arrow cursor");
         let shape = Shape::read(arrow).expect("arrow shape");
         assert!(shape.width >= 16 && shape.height >= 16);
-        assert!(shape.pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] == 255));
-        assert!(shape.pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] == 0));
+        assert!(
+            shape
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] == 255)
+        );
+        assert!(
+            shape
+                .pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] == 0)
+        );
     }
 }

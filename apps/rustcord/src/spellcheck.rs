@@ -35,7 +35,10 @@ static SHARED: OnceLock<Shared> = OnceLock::new();
 pub static ENABLED: AtomicBool = AtomicBool::new(true);
 
 fn shared() -> &'static Shared {
-    SHARED.get_or_init(|| Shared { cache: Default::default(), jobs: Mutex::new(None) })
+    SHARED.get_or_init(|| Shared {
+        cache: Default::default(),
+        jobs: Mutex::new(None),
+    })
 }
 
 /// Start the worker (Windows only; elsewhere nothing is ever flagged).
@@ -45,7 +48,9 @@ pub fn install(ctx: &egui::Context) {
         let (tx, rx) = std::sync::mpsc::channel::<Job>();
         *shared().jobs.lock().unwrap() = Some(tx);
         let ctx = ctx.clone();
-        let _ = std::thread::Builder::new().name("spellcheck".into()).spawn(move || win::run(rx, ctx));
+        let _ = std::thread::Builder::new()
+            .name("spellcheck".into())
+            .spawn(move || win::run(rx, ctx));
     }
     #[cfg(not(windows))]
     let _ = ctx;
@@ -84,7 +89,9 @@ pub fn words(text: &str) -> Vec<Range<usize>> {
             || tok.starts_with('#')
             || tok.starts_with('/')
             || (tok.starts_with(':') && tok.ends_with(':') && tok.len() > 2)
-            || tok.chars().any(|c| c.is_ascii_digit() || c == '_' || c == '@');
+            || tok
+                .chars()
+                .any(|c| c.is_ascii_digit() || c == '_' || c == '@');
         if skip {
             continue;
         }
@@ -158,7 +165,13 @@ pub fn suggestions(word: &str) -> Option<Vec<String>> {
 
 /// Ask for a word's corrections (the answer lands in [`suggestions`]).
 pub fn request_suggestions(word: &str) {
-    if shared().cache.lock().unwrap().suggestions.contains_key(word) {
+    if shared()
+        .cache
+        .lock()
+        .unwrap()
+        .suggestions
+        .contains_key(word)
+    {
         return;
     }
     send(Job::Suggest(word.to_string()));
@@ -167,7 +180,12 @@ pub fn request_suggestions(word: &str) {
 /// "Add to Dictionary": the word goes into the user's Windows dictionary
 /// (shared with every app that uses Windows' spell checker).
 pub fn add_to_dictionary(word: &str) {
-    shared().cache.lock().unwrap().words.insert(word.to_string(), Some(false));
+    shared()
+        .cache
+        .lock()
+        .unwrap()
+        .words
+        .insert(word.to_string(), Some(false));
     send(Job::Add(word.to_string()));
 }
 
@@ -177,8 +195,12 @@ mod win {
     use eframe::egui;
     use std::sync::mpsc::Receiver;
     use windows::core::{HSTRING, PWSTR};
-    use windows::Win32::Globalization::{GetUserDefaultLocaleName, ISpellChecker, ISpellCheckerFactory, SpellCheckerFactory};
-    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+    use windows::Win32::Globalization::{
+        GetUserDefaultLocaleName, ISpellChecker, ISpellCheckerFactory, SpellCheckerFactory,
+    };
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+    };
 
     /// The checkers for the user's languages: their Windows display language
     /// first, then English (most Discord chat is at least partly English).
@@ -186,7 +208,11 @@ mod win {
         let mut out = Vec::new();
         // SAFETY: plain COM calls on this thread's own apartment.
         unsafe {
-            let Ok(factory) = CoCreateInstance::<_, ISpellCheckerFactory>(&SpellCheckerFactory, None, CLSCTX_INPROC_SERVER) else {
+            let Ok(factory) = CoCreateInstance::<_, ISpellCheckerFactory>(
+                &SpellCheckerFactory,
+                None,
+                CLSCTX_INPROC_SERVER,
+            ) else {
                 log::warn!("spellcheck: Windows' spell checker isn't available");
                 return out;
             };
@@ -201,7 +227,11 @@ mod win {
             }
             for tag in tags {
                 let tag_h = HSTRING::from(tag.as_str());
-                if !factory.IsSupported(&tag_h).map(|b| b.as_bool()).unwrap_or(false) {
+                if !factory
+                    .IsSupported(&tag_h)
+                    .map(|b| b.as_bool())
+                    .unwrap_or(false)
+                {
                     continue;
                 }
                 if let Ok(checker) = factory.CreateSpellChecker(&tag_h) {
@@ -222,7 +252,9 @@ mod win {
         let w = HSTRING::from(word);
         // SAFETY: COM calls with a valid, NUL-terminated string.
         let bad = |c: &ISpellChecker| unsafe {
-            let Ok(errors) = c.Check(&w) else { return false };
+            let Ok(errors) = c.Check(&w) else {
+                return false;
+            };
             // S_OK with an error; S_FALSE and nothing when the word is fine.
             let mut error = None;
             let _ = errors.Next(&mut error);
@@ -274,7 +306,12 @@ mod win {
                 }
                 Job::Suggest(word) => {
                     let list = suggest(&checkers, &word);
-                    shared().cache.lock().unwrap().suggestions.insert(word, list);
+                    shared()
+                        .cache
+                        .lock()
+                        .unwrap()
+                        .suggestions
+                        .insert(word, list);
                 }
                 Job::Add(word) => {
                     if let Some(c) = checkers.first() {
@@ -300,15 +337,24 @@ mod tests {
 
     #[test]
     fn splits_words_and_keeps_apostrophes() {
-        assert_eq!(list("I've never, (ever) been half-done."), ["I've", "never", "ever", "been", "half", "done"]);
+        assert_eq!(
+            list("I've never, (ever) been half-done."),
+            ["I've", "never", "ever", "been", "half", "done"]
+        );
         assert_eq!(list("rock 'n' roll"), ["rock", "n", "roll"]);
     }
 
     #[test]
     fn skips_links_mentions_emoji_and_code() {
         assert_eq!(list("see https://example.com/teh now"), ["see", "now"]);
-        assert_eq!(list("hi <@123> and <:blob:42> :smile: ok"), ["hi", "and", "ok"]);
-        assert_eq!(list("run `cargo biuld` then `x y z` done"), ["run", "then", "done"]);
+        assert_eq!(
+            list("hi <@123> and <:blob:42> :smile: ok"),
+            ["hi", "and", "ok"]
+        );
+        assert_eq!(
+            list("run `cargo biuld` then `x y z` done"),
+            ["run", "then", "done"]
+        );
         assert_eq!(list("/giphy teh"), ["teh"]);
         assert_eq!(list("user_name b4 word"), ["word"]);
     }

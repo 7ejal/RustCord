@@ -71,7 +71,11 @@ pub fn dev_var_os(name: &str) -> Option<std::ffi::OsString> {
 /// decides instead.
 pub fn set_debug(on: bool) {
     if std::env::var_os("RUST_LOG").is_none() {
-        log::set_max_level(if on { log::LevelFilter::Debug } else { log::LevelFilter::Info });
+        log::set_max_level(if on {
+            log::LevelFilter::Debug
+        } else {
+            log::LevelFilter::Info
+        });
     }
 }
 
@@ -83,8 +87,11 @@ pub fn init() {
     // A side-by-side test instance (`RUSTCORD_KEEP_OTHERS`) keeps its own file, so it never
     // wipes or blocks the log of the RustCord being used. If the usual file cannot be
     // replaced (left behind by another account or a sandbox), a second name is used.
-    let names: &[&str] =
-        if std::env::var_os("RUSTCORD_KEEP_OTHERS").is_some() { &["rustcord-test.log"] } else { &["rustcord.log", "rustcord-2.log"] };
+    let names: &[&str] = if std::env::var_os("RUSTCORD_KEEP_OTHERS").is_some() {
+        &["rustcord-test.log"]
+    } else {
+        &["rustcord.log", "rustcord-2.log"]
+    };
     let file = dir.and_then(|d| {
         let _ = std::fs::create_dir_all(&d);
         names.iter().find_map(|name| {
@@ -101,11 +108,22 @@ pub fn init() {
     });
     // (RustCord's own crates are let through at debug, for Settings → Voice & Video →
     // Debug logging; `set_debug` holds everything at info until that is switched on.)
-    let mut builder = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,rustcord=debug,discord=debug,voice=debug,rencord=debug,wgpu=warn,naga=warn"));
+    let mut builder = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(
+        "info,rustcord=debug,discord=debug,voice=debug,rencord=debug,wgpu=warn,naga=warn",
+    ));
     // The network libraries never log below info, whatever RUST_LOG says: at
     // trace they write whole frames and requests, and the gateway's IDENTIFY
     // and RESUME carry the login token.
-    for module in ["tungstenite", "tokio_tungstenite", "hyper", "hyper_util", "reqwest", "h2", "rustls", "native_tls"] {
+    for module in [
+        "tungstenite",
+        "tokio_tungstenite",
+        "hyper",
+        "hyper_util",
+        "reqwest",
+        "h2",
+        "rustls",
+        "native_tls",
+    ] {
         builder.filter_module(module, log::LevelFilter::Info);
     }
     // D-Bus on Linux (the keyring, accessibility) logs every socket read at info,
@@ -114,15 +132,27 @@ pub fn init() {
         builder.filter_module(module, log::LevelFilter::Warn);
     }
     builder
-        .target(env_logger::Target::Pipe(Box::new(Tee { file: file.map(Mutex::new) })))
+        .target(env_logger::Target::Pipe(Box::new(Tee {
+            file: file.map(Mutex::new),
+        })))
         .format_timestamp_millis()
         .init();
-    log::info!("RustCord {} starting (pid {})", env!("CARGO_PKG_VERSION"), std::process::id());
+    log::info!(
+        "RustCord {} starting (pid {})",
+        env!("CARGO_PKG_VERSION"),
+        std::process::id()
+    );
 
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
-        log::error!("PANIC on thread '{thread}': {info}\n{}", std::backtrace::Backtrace::force_capture());
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("unnamed")
+            .to_string();
+        log::error!(
+            "PANIC on thread '{thread}': {info}\n{}",
+            std::backtrace::Backtrace::force_capture()
+        );
         default_hook(info);
     }));
 
@@ -136,7 +166,9 @@ mod windows_crash {
     use windows_sys::Win32::Foundation::HMODULE;
     /// Let Windows carry on with its normal crash handling after RustCord has logged.
     const EXCEPTION_CONTINUE_SEARCH: i32 = 0;
-    use windows_sys::Win32::System::Diagnostics::Debug::{SetUnhandledExceptionFilter, EXCEPTION_POINTERS};
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        SetUnhandledExceptionFilter, EXCEPTION_POINTERS,
+    };
     use windows_sys::Win32::System::LibraryLoader::{
         GetModuleFileNameW, GetModuleHandleExW, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
         GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -224,7 +256,9 @@ pub fn close_other_instances() {
                 .creation_flags(CREATE_NO_WINDOW)
                 .stderr(std::process::Stdio::null())
                 .output()
-                .map(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("SUCCESS"))
+                .map(|o| {
+                    o.status.success() && String::from_utf8_lossy(&o.stdout).contains("SUCCESS")
+                })
                 .unwrap_or(false)
         };
         // Then taskkill for any left (versions before 0.4.41): a polite close
@@ -242,9 +276,26 @@ pub fn close_other_instances() {
 pub fn heap_summary() -> String {
     let (mut rss, mut peak_rss, mut commit, mut peak_commit) = (0usize, 0usize, 0usize, 0usize);
     let (mut a, mut b, mut c, mut d) = (0usize, 0usize, 0usize, 0usize);
-    unsafe { libmimalloc_sys::mi_process_info(&mut a, &mut b, &mut c, &mut rss, &mut peak_rss, &mut commit, &mut peak_commit, &mut d) };
+    unsafe {
+        libmimalloc_sys::mi_process_info(
+            &mut a,
+            &mut b,
+            &mut c,
+            &mut rss,
+            &mut peak_rss,
+            &mut commit,
+            &mut peak_commit,
+            &mut d,
+        )
+    };
     let mb = |v: usize| v as f64 / (1024.0 * 1024.0);
-    format!("process: rss {:.0} MB (peak {:.0}), commit {:.0} MB (peak {:.0})", mb(rss), mb(peak_rss), mb(commit), mb(peak_commit))
+    format!(
+        "process: rss {:.0} MB (peak {:.0}), commit {:.0} MB (peak {:.0})",
+        mb(rss),
+        mb(peak_rss),
+        mb(commit),
+        mb(peak_commit)
+    )
 }
 
 /// Hand memory the allocator is holding but not using back to the system.
@@ -265,9 +316,14 @@ pub fn release_unused_memory() {
 pub fn working_set_mb() -> u64 {
     #[cfg(windows)]
     {
-        let mut c = win_mem::Counters { cb: std::mem::size_of::<win_mem::Counters>() as u32, ..Default::default() };
+        let mut c = win_mem::Counters {
+            cb: std::mem::size_of::<win_mem::Counters>() as u32,
+            ..Default::default()
+        };
         // SAFETY: `c` is a correctly sized PROCESS_MEMORY_COUNTERS for this call.
-        if unsafe { win_mem::K32GetProcessMemoryInfo(win_mem::GetCurrentProcess(), &mut c, c.cb) } != 0 {
+        if unsafe { win_mem::K32GetProcessMemoryInfo(win_mem::GetCurrentProcess(), &mut c, c.cb) }
+            != 0
+        {
             return (c.working_set / (1024 * 1024)) as u64;
         }
     }
@@ -319,7 +375,9 @@ pub fn trim_working_set() {
 /// thread of its own and the first frame doesn't wait for it.
 pub fn trim_after_graphics_setup() {
     #[cfg(windows)]
-    let _ = std::thread::Builder::new().name("rustcord-trim".into()).spawn(trim_working_set);
+    let _ = std::thread::Builder::new()
+        .name("rustcord-trim".into())
+        .spawn(trim_working_set);
 }
 
 /// Hand RAM back to Windows whenever RustCord sits idle, from a thread of its
@@ -445,8 +503,11 @@ pub mod idle {
                 return None;
             }
             let (from_ws, from_commit) = self.from.take()?;
-            let read_in = ws.saturating_sub(from_ws).saturating_sub(commit.saturating_sub(from_commit));
-            if read_in < Self::MIN_MB || (self.released > 0 && now < self.released + Self::GAP_SECS) {
+            let read_in = ws
+                .saturating_sub(from_ws)
+                .saturating_sub(commit.saturating_sub(from_commit));
+            if read_in < Self::MIN_MB || (self.released > 0 && now < self.released + Self::GAP_SECS)
+            {
                 return None;
             }
             self.released = now;
@@ -461,7 +522,11 @@ pub mod idle {
         // Start-up: RustCord's own memory (commit) grows with the working set.
         assert_eq!(p.look(1, 120, 200), None);
         assert_eq!(p.look(2, 220, 310), None);
-        assert_eq!(p.look(3, 160, 250), None, "its own growth is not handed back");
+        assert_eq!(
+            p.look(3, 160, 250),
+            None,
+            "its own growth is not handed back"
+        );
         // An outside read: the working set climbs over two looks, commit doesn't.
         assert_eq!(p.look(4, 230, 250), None, "not while it is still climbing");
         assert_eq!(p.look(5, 300, 251), None);
@@ -469,7 +534,11 @@ pub mod idle {
         // Again soon after: left for the next time.
         assert_eq!(p.look(10, 100, 251), None);
         assert_eq!(p.look(11, 200, 251), None);
-        assert_eq!(p.look(12, 200, 251), None, "not within half a minute of the last");
+        assert_eq!(
+            p.look(12, 200, 251),
+            None,
+            "not within half a minute of the last"
+        );
         // Small climbs (a font read in, a settings page's code) are left alone.
         assert_eq!(p.look(60, 210, 251), None);
         assert_eq!(p.look(61, 230, 251), None);
@@ -619,13 +688,28 @@ mod mac_proc {
         // which all zeroes is a valid value.
         let mut usage: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
         // SAFETY: `usage` is the rusage_info_v4 that RUSAGE_INFO_V4 fills.
-        if unsafe { libc::proc_pid_rusage(pid as i32, libc::RUSAGE_INFO_V4, (&mut usage as *mut libc::rusage_info_v4).cast()) } != 0 {
+        if unsafe {
+            libc::proc_pid_rusage(
+                pid as i32,
+                libc::RUSAGE_INFO_V4,
+                (&mut usage as *mut libc::rusage_info_v4).cast(),
+            )
+        } != 0
+        {
             return None;
         }
         let mut task: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
         let size = std::mem::size_of::<libc::proc_taskinfo>() as i32;
         // SAFETY: `task` is a proc_taskinfo of the size passed.
-        let filled = unsafe { libc::proc_pidinfo(pid as i32, libc::PROC_PIDTASKINFO, 0, (&mut task as *mut libc::proc_taskinfo).cast(), size) };
+        let filled = unsafe {
+            libc::proc_pidinfo(
+                pid as i32,
+                libc::PROC_PIDTASKINFO,
+                0,
+                (&mut task as *mut libc::proc_taskinfo).cast(),
+                size,
+            )
+        };
         let mut own: libc::rusage = unsafe { std::mem::zeroed() };
         // SAFETY: `own` is the rusage getrusage fills.
         unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut own) };
@@ -633,15 +717,24 @@ mod mac_proc {
         Some(ProcessInfo {
             pid,
             parent: std::os::unix::process::parent_id(),
-            name: std::env::current_exe().ok().and_then(|p| Some(p.file_name()?.to_str()?.to_owned())).unwrap_or_else(|| "rustcord".into()),
-            threads: if filled == size { task.pti_threadnum.max(0) as u32 } else { 0 },
+            name: std::env::current_exe()
+                .ok()
+                .and_then(|p| Some(p.file_name()?.to_str()?.to_owned()))
+                .unwrap_or_else(|| "rustcord".into()),
+            threads: if filled == size {
+                task.pti_threadnum.max(0) as u32
+            } else {
+                0
+            },
             working_set: usage.ri_resident_size,
             // (Bytes on macOS, kilobytes on Linux.)
             peak_working_set: own.ru_maxrss.max(0) as u64,
             // The physical footprint: Activity Monitor's "Memory".
             private_working_set: Some(usage.ri_phys_footprint),
             committed: usage.ri_phys_footprint,
-            handles: std::fs::read_dir("/dev/fd").map(|d| d.count() as u32).unwrap_or(0),
+            handles: std::fs::read_dir("/dev/fd")
+                .map(|d| d.count() as u32)
+                .unwrap_or(0),
             cpu_seconds: seconds(own.ru_utime) + seconds(own.ru_stime),
         })
     }
@@ -674,23 +767,45 @@ mod linux_proc {
         let stat = std::fs::read_to_string(dir.join("stat")).ok()?;
         // The name sits in parentheses and may itself contain them: the
         // fields after it start past the last ')'.
-        let fields: Vec<&str> = stat.get(stat.rfind(')')? + 2..)?.split_whitespace().collect();
-        let field = |i: usize| fields.get(i).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+        let fields: Vec<&str> = stat
+            .get(stat.rfind(')')? + 2..)?
+            .split_whitespace()
+            .collect();
+        let field = |i: usize| {
+            fields
+                .get(i)
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(0)
+        };
         let status = std::fs::read_to_string(dir.join("status")).unwrap_or_default();
         let kb = |key: &str| {
-            status.lines().find_map(|l| l.strip_prefix(key)?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok()).map(|v| v * 1024)
+            status
+                .lines()
+                .find_map(|l| {
+                    l.strip_prefix(key)?
+                        .trim()
+                        .strip_suffix("kB")?
+                        .trim()
+                        .parse::<u64>()
+                        .ok()
+                })
+                .map(|v| v * 1024)
         };
         Some(ProcessInfo {
             pid,
             // (state, ppid, …: fields 3 and 4 of `stat`, counted from 1.)
             parent: field(1) as u32,
-            name: std::fs::read_to_string(dir.join("comm")).map(|s| s.trim().to_string()).unwrap_or_default(),
+            name: std::fs::read_to_string(dir.join("comm"))
+                .map(|s| s.trim().to_string())
+                .unwrap_or_default(),
             threads: field(17) as u32,
             working_set: kb("VmRSS:").unwrap_or(0),
             peak_working_set: kb("VmHWM:").unwrap_or(0),
             private_working_set: kb("RssAnon:"),
             committed: kb("VmData:").unwrap_or(0),
-            handles: std::fs::read_dir(dir.join("fd")).map(|d| d.count() as u32).unwrap_or(0),
+            handles: std::fs::read_dir(dir.join("fd"))
+                .map(|d| d.count() as u32)
+                .unwrap_or(0),
             cpu_seconds: (field(11) + field(12)) as f64 / TICKS,
         })
     }
@@ -699,9 +814,17 @@ mod linux_proc {
     /// pages), RustCord first.
     pub fn process_tree() -> Vec<ProcessInfo> {
         let me = std::process::id();
-        let Some(first) = read(me) else { return Vec::new() };
+        let Some(first) = read(me) else {
+            return Vec::new();
+        };
         let all: Vec<ProcessInfo> = std::fs::read_dir("/proc")
-            .map(|d| d.flatten().filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok()).filter(|&p| p != me).filter_map(read).collect())
+            .map(|d| {
+                d.flatten()
+                    .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+                    .filter(|&p| p != me)
+                    .filter_map(read)
+                    .collect()
+            })
             .unwrap_or_default();
         let mut tree = vec![first];
         let mut i = 0;
@@ -749,7 +872,13 @@ mod win_mem {
         fn Process32NextW(snapshot: isize, entry: *mut Entry) -> i32;
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
         fn CloseHandle(handle: isize) -> i32;
-        fn GetProcessTimes(process: isize, created: *mut u64, exited: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
+        fn GetProcessTimes(
+            process: isize,
+            created: *mut u64,
+            exited: *mut u64,
+            kernel: *mut u64,
+            user: *mut u64,
+        ) -> i32;
         fn GetProcessHandleCount(process: isize, count: *mut u32) -> i32;
         fn K32QueryWorkingSet(process: isize, info: *mut usize, cb: u32) -> i32;
     }
@@ -760,7 +889,14 @@ mod win_mem {
         // One word per page, after a count; room to spare as it can grow.
         let mut buf = vec![0usize; working_set / 4096 + 4096];
         // SAFETY: the buffer is `buf.len()` words and Windows is told so.
-        if unsafe { K32QueryWorkingSet(process, buf.as_mut_ptr(), (buf.len() * std::mem::size_of::<usize>()) as u32) } == 0 {
+        if unsafe {
+            K32QueryWorkingSet(
+                process,
+                buf.as_mut_ptr(),
+                (buf.len() * std::mem::size_of::<usize>()) as u32,
+            )
+        } == 0
+        {
             return None;
         }
         let n = buf[0].min(buf.len() - 1);
@@ -773,7 +909,12 @@ mod win_mem {
         let (mut created, mut exited, mut kernel, mut user) = (0u64, 0u64, 0u64, 0u64);
         // SAFETY: every out-pointer is a live local of the type the call fills.
         unsafe {
-            if K32GetProcessMemoryInfo(process, &mut c as *mut CountersEx as *mut Counters, c.base.cb) != 0 {
+            if K32GetProcessMemoryInfo(
+                process,
+                &mut c as *mut CountersEx as *mut Counters,
+                c.base.cb,
+            ) != 0
+            {
                 info.working_set = c.base.working_set as u64;
                 info.peak_working_set = c.base.peak_working_set as u64;
                 info.committed = c.private_usage as u64;
@@ -792,7 +933,13 @@ mod win_mem {
         let mut c = CountersEx::default();
         c.base.cb = std::mem::size_of::<CountersEx>() as u32;
         // SAFETY: `c` is a correctly sized PROCESS_MEMORY_COUNTERS_EX for this call.
-        let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c as *mut CountersEx as *mut Counters, c.base.cb) } != 0;
+        let ok = unsafe {
+            K32GetProcessMemoryInfo(
+                GetCurrentProcess(),
+                &mut c as *mut CountersEx as *mut Counters,
+                c.base.cb,
+            )
+        } != 0;
         ok.then_some((c.base.working_set as u64, c.private_usage as u64))
     }
 
@@ -810,7 +957,13 @@ mod win_mem {
             let mut more = Process32FirstW(snap, &mut e);
             while more != 0 {
                 let len = e.exe.iter().position(|c| *c == 0).unwrap_or(e.exe.len());
-                all.push(ProcessInfo { pid: e.pid, parent: e.parent, name: String::from_utf16_lossy(&e.exe[..len]), threads: e.threads, ..Default::default() });
+                all.push(ProcessInfo {
+                    pid: e.pid,
+                    parent: e.parent,
+                    name: String::from_utf16_lossy(&e.exe[..len]),
+                    threads: e.threads,
+                    ..Default::default()
+                });
                 more = Process32NextW(snap, &mut e);
             }
             CloseHandle(snap);
@@ -822,7 +975,11 @@ mod win_mem {
         while i < tree.len() {
             let parent = tree[i].pid;
             let known: Vec<u32> = tree.iter().map(|p| p.pid).collect();
-            tree.extend(all.iter().filter(|p| p.parent == parent && p.pid != 0 && !known.contains(&p.pid)).cloned());
+            tree.extend(
+                all.iter()
+                    .filter(|p| p.parent == parent && p.pid != 0 && !known.contains(&p.pid))
+                    .cloned(),
+            );
             i += 1;
         }
         for p in &mut tree {
@@ -889,7 +1046,9 @@ pub fn release_this_threads_memory() {
     }
     let _ = LAST.try_with(|last| {
         let now = Instant::now();
-        let since = |t: Option<Instant>, d: u64| t.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(d));
+        let since = |t: Option<Instant>, d: u64| {
+            t.is_none_or(|t| now.duration_since(t) >= Duration::from_secs(d))
+        };
         let (full, tidy, seen) = last.get();
         let round = RELEASE_ROUND.load(std::sync::atomic::Ordering::Relaxed);
         if since(full, 15) || round != seen {

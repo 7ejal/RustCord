@@ -39,7 +39,9 @@ pub const MAX_LOOKUP: usize = 50;
 /// registry of your own), else the address RustCord was built with. None =
 /// off. Only https, or http on this PC (`node server/dev.mjs`).
 pub fn url() -> Option<String> {
-    let url = std::env::var("RUSTCORD_REGISTRY_URL").ok().or_else(|| BUILT_IN_URL.map(String::from))?;
+    let url = std::env::var("RUSTCORD_REGISTRY_URL")
+        .ok()
+        .or_else(|| BUILT_IN_URL.map(String::from))?;
     let url = url.trim().trim_end_matches('/');
     allowed(url).then(|| url.to_string())
 }
@@ -48,7 +50,9 @@ pub fn url() -> Option<String> {
 /// exactly this PC, and never with a user name or password in it
 /// (`http://127.0.0.1:1@host.example` goes to host.example).
 fn allowed(url: &str) -> bool {
-    let Ok(u) = url::Url::parse(url) else { return false };
+    let Ok(u) = url::Url::parse(url) else {
+        return false;
+    };
     if !u.username().is_empty() || u.password().is_some() {
         return false;
     }
@@ -77,10 +81,19 @@ pub struct Answer {
 impl Answer {
     /// Read the service's reply for the users it was asked about.
     pub fn parse(v: &Value, asked: &[Id]) -> Option<Answer> {
-        let rows: HashMap<&str, (u64, u64)> =
-            v["users"].as_object()?.iter().filter_map(|(k, e)| Some((k.as_str(), (e.get(0)?.as_u64()?, e.get(1)?.as_u64()?)))).collect();
-        let users = asked.iter().map(|id| (*id, rows.get(key(*id).as_str()).copied())).collect();
-        Some(Answer { now: v["now"].as_u64()?, users })
+        let rows: HashMap<&str, (u64, u64)> = v["users"]
+            .as_object()?
+            .iter()
+            .filter_map(|(k, e)| Some((k.as_str(), (e.get(0)?.as_u64()?, e.get(1)?.as_u64()?))))
+            .collect();
+        let users = asked
+            .iter()
+            .map(|id| (*id, rows.get(key(*id).as_str()).copied()))
+            .collect();
+        Some(Answer {
+            now: v["now"].as_u64()?,
+            users,
+        })
     }
 }
 
@@ -107,8 +120,18 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-async fn post(client: &reqwest::Client, url: String, body: Value, asked: &[Id]) -> Result<Answer, String> {
-    let mut resp = client.post(url).json(&body).send().await.map_err(|e| e.to_string())?;
+async fn post(
+    client: &reqwest::Client,
+    url: String,
+    body: Value,
+    asked: &[Id],
+) -> Result<Answer, String> {
+    let mut resp = client
+        .post(url)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("the registry answered {}", resp.status()));
     }
@@ -128,9 +151,20 @@ async fn post(client: &reqwest::Client, url: String, body: Value, asked: &[Id]) 
 }
 
 /// Say hello (`share`) or ask to be hidden; the answer is about you.
-async fn hello(client: &reqwest::Client, base: &str, me: Id, share: bool) -> Result<Answer, String> {
+async fn hello(
+    client: &reqwest::Client,
+    base: &str,
+    me: Id,
+    share: bool,
+) -> Result<Answer, String> {
     let path = if share { "hello" } else { "bye" };
-    post(client, format!("{base}/v1/{path}"), json!({ "key": key(me) }), &[me]).await
+    post(
+        client,
+        format!("{base}/v1/{path}"),
+        json!({ "key": key(me) }),
+        &[me],
+    )
+    .await
 }
 
 /// Ask whether these users are on RustCord.
@@ -138,7 +172,13 @@ async fn lookup(client: &reqwest::Client, base: &str, users: &[Id]) -> Result<An
     let mut answer = Answer::default();
     for chunk in users.chunks(MAX_LOOKUP) {
         let keys: Vec<String> = chunk.iter().map(|u| key(*u)).collect();
-        let part = post(client, format!("{base}/v1/lookup"), json!({ "keys": keys }), chunk).await?;
+        let part = post(
+            client,
+            format!("{base}/v1/lookup"),
+            json!({ "keys": keys }),
+            chunk,
+        )
+        .await?;
         answer.now = part.now;
         answer.users.extend(part.users);
     }
@@ -176,7 +216,11 @@ pub async fn run(em: Emitter, me: Id, share: bool) {
             return;
         }
         // A failed hello is retried sooner, but never hammered.
-        let wait = if failures == 0 { HELLO_EVERY } else { Duration::from_secs(60).saturating_mul(failures.min(10)) };
+        let wait = if failures == 0 {
+            HELLO_EVERY
+        } else {
+            Duration::from_secs(60).saturating_mul(failures.min(10))
+        };
         tokio::time::sleep(wait).await;
     }
 }
@@ -206,12 +250,18 @@ mod tests {
         assert!(!k.contains("1000"));
         assert_eq!(k, key(Id(1000)));
         assert_ne!(k, key(Id(1001)));
-        assert!(k.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
+        assert!(k
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()));
     }
 
     #[test]
     fn only_https_or_http_on_this_pc() {
-        for ok in ["https://registry.example", "http://127.0.0.1:8787", "http://localhost:8787"] {
+        for ok in [
+            "https://registry.example",
+            "http://127.0.0.1:8787",
+            "http://localhost:8787",
+        ] {
             assert!(allowed(ok), "{ok}");
         }
         for bad in [
@@ -233,7 +283,10 @@ mod tests {
         let base = url().expect("set RUSTCORD_REGISTRY_URL");
         let client = client().unwrap();
         // Fresh IDs each run, so a registry that keeps its rows works too.
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64;
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
         let (a, b, nobody) = (Id(seed), Id(seed + 1), Id(seed + 2));
         let first = hello(&client, &base, a, true).await.unwrap();
         let joined = first.users[0].1.expect("hello answers about yourself").0;
@@ -246,10 +299,18 @@ mod tests {
         assert!(seen.users[1].1.is_some());
         assert_eq!(seen.users[2], (nobody, None));
         // The setting off: hidden for everyone.
-        assert_eq!(hello(&client, &base, a, false).await.unwrap().users[0].1, None);
+        assert_eq!(
+            hello(&client, &base, a, false).await.unwrap().users[0].1,
+            None
+        );
         assert_eq!(lookup(&client, &base, &[a]).await.unwrap().users[0].1, None);
         // And back on, with the same join date.
-        assert_eq!(hello(&client, &base, a, true).await.unwrap().users[0].1.map(|r| r.0), Some(joined));
+        assert_eq!(
+            hello(&client, &base, a, true).await.unwrap().users[0]
+                .1
+                .map(|r| r.0),
+            Some(joined)
+        );
     }
 
     #[test]
@@ -258,6 +319,9 @@ mod tests {
         let v = json!({ "now": 1_800_000_000u64, "users": { key(a): [1_700_000_000u64, 1_799_999_900u64], "junk": ["x"] } });
         let s = Answer::parse(&v, &[a, b]).unwrap();
         assert_eq!(s.now, 1_800_000_000);
-        assert_eq!(s.users, vec![(a, Some((1_700_000_000, 1_799_999_900))), (b, None)]);
+        assert_eq!(
+            s.users,
+            vec![(a, Some((1_700_000_000, 1_799_999_900))), (b, None)]
+        );
     }
 }

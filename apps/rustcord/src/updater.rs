@@ -35,7 +35,11 @@ pub enum Status {
     Checking,
     /// Nothing newer, as of then.
     UpToDate(chrono::DateTime<chrono::Local>),
-    Downloading { version: String, done: u64, total: u64 },
+    Downloading {
+        version: String,
+        done: u64,
+        total: u64,
+    },
     Installing(String),
     /// Installed: RustCord starts as this version from now on.
     Ready(String),
@@ -45,7 +49,10 @@ pub enum Status {
 impl Status {
     /// Checking, downloading or installing.
     pub fn busy(&self) -> bool {
-        matches!(self, Self::Checking | Self::Downloading { .. } | Self::Installing(_))
+        matches!(
+            self,
+            Self::Checking | Self::Downloading { .. } | Self::Installing(_)
+        )
     }
 }
 
@@ -69,7 +76,9 @@ impl Updater {
         // install, in %LOCALAPPDATA%\Programs\RustCord).
         let pretend = crate::diagnostics::dev_var("RUSTCORD_DEV_UPDATE_FROM").ok();
         let dir = if pretend.is_some() {
-            PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Programs").join("RustCord")
+            PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+                .join("Programs")
+                .join("RustCord")
         } else {
             let exe = std::env::current_exe().ok()?;
             if !exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case(EXE)) {
@@ -80,17 +89,32 @@ impl Updater {
         if !dir.join(UNINSTALLER).exists() {
             return None;
         }
-        let first = if pretend.is_some() { Duration::from_secs(5) } else { FIRST_CHECK };
+        let first = if pretend.is_some() {
+            Duration::from_secs(5)
+        } else {
+            FIRST_CHECK
+        };
         let version = pretend.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
         let status = Arc::new(Mutex::new(Status::Idle));
         let (check_now, wake) = std::sync::mpsc::channel();
         let (shared, ctx, folder) = (status.clone(), ctx.clone(), dir.clone());
-        std::thread::Builder::new().name("updater".into()).spawn(move || run(&shared, &wake, &ctx, &folder, version, first)).ok()?;
-        Some(Self { status, enabled: enabled(), check_now, dir })
+        std::thread::Builder::new()
+            .name("updater".into())
+            .spawn(move || run(&shared, &wake, &ctx, &folder, version, first))
+            .ok()?;
+        Some(Self {
+            status,
+            enabled: enabled(),
+            check_now,
+            dir,
+        })
     }
 
     pub fn status(&self) -> Status {
-        self.status.lock().map(|s| s.clone()).unwrap_or(Status::Idle)
+        self.status
+            .lock()
+            .map(|s| s.clone())
+            .unwrap_or(Status::Idle)
     }
 
     pub fn enabled(&self) -> bool {
@@ -101,7 +125,10 @@ impl Updater {
     pub fn set_enabled(&mut self, on: bool) {
         self.enabled = on;
         set_enabled(on);
-        log::info!("updater: automatic updates turned {}", if on { "on" } else { "off" });
+        log::info!(
+            "updater: automatic updates turned {}",
+            if on { "on" } else { "off" }
+        );
         if on && !self.status().busy() {
             let _ = self.check_now.send(());
         }
@@ -132,15 +159,33 @@ impl Updater {
 
 /// The background thread: `installed` is the running version, and the first
 /// check comes after `first`.
-fn run(status: &Mutex<Status>, wake: &Receiver<()>, ctx: &eframe::egui::Context, dir: &Path, mut installed: String, first: Duration) {
+fn run(
+    status: &Mutex<Status>,
+    wake: &Receiver<()>,
+    ctx: &eframe::egui::Context,
+    dir: &Path,
+    mut installed: String,
+    first: Duration,
+) {
     let set = |s: Status| {
         if let Ok(mut current) = status.lock() {
             *current = s;
         }
         ctx.request_repaint();
     };
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
-    let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(60)).user_agent("RustCord").build() else { return };
+    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        return;
+    };
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .user_agent("RustCord")
+        .build()
+    else {
+        return;
+    };
     // The program the last update moved aside (it was running then).
     let _ = std::fs::remove_file(dir.join("rustcord.old"));
     let mut next = Instant::now() + first;
@@ -156,7 +201,13 @@ fn run(status: &Mutex<Status>, wake: &Receiver<()>, ctx: &eframe::egui::Context,
                 continue;
             }
         }
-        let ready = status.lock().ok().and_then(|s| if let Status::Ready(v) = &*s { Some(v.clone()) } else { None });
+        let ready = status.lock().ok().and_then(|s| {
+            if let Status::Ready(v) = &*s {
+                Some(v.clone())
+            } else {
+                None
+            }
+        });
         set(Status::Checking);
         match runtime.block_on(update(&client, dir, &installed, &set)) {
             Ok(Some(version)) => {
@@ -165,7 +216,9 @@ fn run(status: &Mutex<Status>, wake: &Receiver<()>, ctx: &eframe::egui::Context,
                 set(Status::Ready(version));
             }
             // (An update that is ready stays ready.)
-            Ok(None) => set(ready.map_or_else(|| Status::UpToDate(chrono::Local::now()), Status::Ready)),
+            Ok(None) => {
+                set(ready.map_or_else(|| Status::UpToDate(chrono::Local::now()), Status::Ready))
+            }
             Err(e) => {
                 log::warn!("updater: {e}");
                 set(ready.map_or(Status::Failed(e), Status::Ready));
@@ -176,7 +229,12 @@ fn run(status: &Mutex<Status>, wake: &Receiver<()>, ctx: &eframe::egui::Context,
 
 /// Install the latest release if it is newer than `installed`: its version
 /// when it was.
-async fn update(client: &reqwest::Client, dir: &Path, installed: &str, set: &impl Fn(Status)) -> Result<Option<String>, String> {
+async fn update(
+    client: &reqwest::Client,
+    dir: &Path,
+    installed: &str,
+    set: &impl Fn(Status),
+) -> Result<Option<String>, String> {
     let offline = |e: reqwest::Error| format!("Couldn't reach GitHub ({e})");
     let release: serde_json::Value = client
         .get(LATEST)
@@ -188,52 +246,96 @@ async fn update(client: &reqwest::Client, dir: &Path, installed: &str, set: &imp
         .json()
         .await
         .map_err(offline)?;
-    let version = release["tag_name"].as_str().map(|t| t.trim_start_matches('v').to_string()).ok_or("GitHub's answer had no version in it")?;
+    let version = release["tag_name"]
+        .as_str()
+        .map(|t| t.trim_start_matches('v').to_string())
+        .ok_or("GitHub's answer had no version in it")?;
     if !newer(&version, installed) {
         return Ok(None);
     }
     let name = format!("RustCordSetup-{version}.exe");
     let asset = |file: &str| {
-        release["assets"].as_array().into_iter().flatten().find(|a| a["name"] == file).and_then(|a| Some((a["browser_download_url"].as_str()?.to_string(), a["size"].as_u64().unwrap_or(0))))
+        release["assets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|a| a["name"] == file)
+            .and_then(|a| {
+                Some((
+                    a["browser_download_url"].as_str()?.to_string(),
+                    a["size"].as_u64().unwrap_or(0),
+                ))
+            })
     };
-    let (Some((url, size)), Some((sum_url, _))) = (asset(&name), asset(&format!("{name}.sha256"))) else {
+    let (Some((url, size)), Some((sum_url, _))) = (asset(&name), asset(&format!("{name}.sha256")))
+    else {
         return Err(format!("RustCord {version} has no Windows installer yet"));
     };
     if !url.starts_with(DOWNLOADS) || !sum_url.starts_with(DOWNLOADS) {
-        return Err(format!("RustCord {version}'s installer isn't on RustCord's release page"));
+        return Err(format!(
+            "RustCord {version}'s installer isn't on RustCord's release page"
+        ));
     }
     let failed = |e: reqwest::Error| format!("Couldn't download RustCord {version} ({e})");
-    let sums = client.get(&sum_url).send().await.and_then(|r| r.error_for_status()).map_err(failed)?.text().await.map_err(failed)?;
-    let expected = sums.split_whitespace().next().filter(|h| h.len() == 64).ok_or(format!("RustCord {version}'s checksum file is unreadable"))?.to_ascii_lowercase();
+    let sums = client
+        .get(&sum_url)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(failed)?
+        .text()
+        .await
+        .map_err(failed)?;
+    let expected = sums
+        .split_whitespace()
+        .next()
+        .filter(|h| h.len() == 64)
+        .ok_or(format!("RustCord {version}'s checksum file is unreadable"))?
+        .to_ascii_lowercase();
 
     log::info!("updater: downloading RustCord {version}");
     let file = std::env::temp_dir().join(&name);
-    let mut response = client.get(&url).timeout(Duration::from_secs(30 * 60)).send().await.and_then(|r| r.error_for_status()).map_err(failed)?;
+    let mut response = client
+        .get(&url)
+        .timeout(Duration::from_secs(30 * 60))
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(failed)?;
     let total = response.content_length().unwrap_or(size);
     let downloaded = async {
         use sha2::Digest;
         use std::io::Write;
-        let mut out = std::fs::File::create(&file).map_err(|e| format!("Couldn't save the download ({e})"))?;
+        let mut out = std::fs::File::create(&file)
+            .map_err(|e| format!("Couldn't save the download ({e})"))?;
         let mut hash = sha2::Sha256::new();
         let mut done = 0u64;
         let mut shown = u64::MAX;
         while let Some(chunk) = response.chunk().await.map_err(failed)? {
-            out.write_all(&chunk).map_err(|e| format!("Couldn't save the download ({e})"))?;
+            out.write_all(&chunk)
+                .map_err(|e| format!("Couldn't save the download ({e})"))?;
             hash.update(&chunk);
             done += chunk.len() as u64;
             // (The page shows whole percents: no repaint for less.)
             let percent = done * 100 / total.max(1);
             if percent != shown {
                 shown = percent;
-                set(Status::Downloading { version: version.clone(), done, total });
+                set(Status::Downloading {
+                    version: version.clone(),
+                    done,
+                    total,
+                });
             }
         }
-        out.flush().map_err(|e| format!("Couldn't save the download ({e})"))?;
+        out.flush()
+            .map_err(|e| format!("Couldn't save the download ({e})"))?;
         let got: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
         if got == expected {
             Ok(())
         } else {
-            Err(format!("RustCord {version}'s download was damaged (its checksum doesn't match)"))
+            Err(format!(
+                "RustCord {version}'s download was damaged (its checksum doesn't match)"
+            ))
         }
     }
     .await;
@@ -257,14 +359,23 @@ async fn update(client: &reqwest::Client, dir: &Path, installed: &str, set: &imp
     let _ = std::fs::remove_file(&file);
     match result {
         Ok(s) if s.success() => Ok(Some(version)),
-        Ok(s) => Err(format!("RustCord {version}'s installer failed (exit code {})", s.code().unwrap_or(-1))),
-        Err(e) => Err(format!("Couldn't start RustCord {version}'s installer ({e})")),
+        Ok(s) => Err(format!(
+            "RustCord {version}'s installer failed (exit code {})",
+            s.code().unwrap_or(-1)
+        )),
+        Err(e) => Err(format!(
+            "Couldn't start RustCord {version}'s installer ({e})"
+        )),
     }
 }
 
 /// Is version `a` newer than `b`? ("0.10.0" is newer than "0.9.2".)
 fn newer(a: &str, b: &str) -> bool {
-    let parts = |v: &str| v.split('.').map(|p| p.trim().parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let parts = |v: &str| {
+        v.split('.')
+            .map(|p| p.trim().parse::<u64>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
     let (mut a, mut b) = (parts(a), parts(b));
     let len = a.len().max(b.len());
     a.resize(len, 0);
@@ -286,7 +397,17 @@ fn enabled() -> bool {
     let mut value = 1u32;
     let mut size = 4u32;
     // SAFETY: NUL-terminated names; a DWORD and its size in bytes.
-    let read = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&mut value as *mut u32).cast(), &mut size) };
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&mut value as *mut u32).cast(),
+            &mut size,
+        )
+    };
     read != 0 || value != 0
 }
 
@@ -296,7 +417,16 @@ fn set_enabled(on: bool) {
     let (key, name) = registry_names();
     let value = u32::from(on);
     // SAFETY: NUL-terminated names; a DWORD and its size in bytes.
-    let written = unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, key.as_ptr(), name.as_ptr(), REG_DWORD, (&value as *const u32).cast(), 4) };
+    let written = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            REG_DWORD,
+            (&value as *const u32).cast(),
+            4,
+        )
+    };
     if written != 0 {
         log::warn!("updater: couldn't save the setting (error {written})");
     }

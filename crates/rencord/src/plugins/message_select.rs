@@ -11,10 +11,19 @@ pub struct MessageSelect;
 pub const ID: &str = "MessageSelect";
 
 impl Plugin for MessageSelect {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
-    fn ui_policy(&self, cx: &crate::Cx, request: crate::services::UiRequest) -> Option<crate::services::UiContribution> {
-        matches!(request, crate::services::UiRequest::MessageSelection)
-            .then(|| crate::services::UiContribution::Selection { include_authors: cx.settings.bool("authors") })
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
+    fn ui_policy(
+        &self,
+        cx: &crate::Cx,
+        request: crate::services::UiRequest,
+    ) -> Option<crate::services::UiContribution> {
+        matches!(request, crate::services::UiRequest::MessageSelection).then(|| {
+            crate::services::UiContribution::Selection {
+                include_authors: cx.settings.bool("authors"),
+            }
+        })
     }
 
     fn meta(&self) -> PluginMeta {
@@ -39,13 +48,25 @@ impl Plugin for MessageSelect {
 }
 
 /// The clipboard text for the picked messages: (author, text) pairs, oldest first.
-pub fn format<'a>(settings: &PluginSettings, messages: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+pub fn format<'a>(
+    settings: &PluginSettings,
+    messages: impl Iterator<Item = (&'a str, &'a str)>,
+) -> String {
     format_selection(settings.bool("authors"), messages)
 }
 
-pub fn format_selection<'a>(authors: bool, messages: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+pub fn format_selection<'a>(
+    authors: bool,
+    messages: impl Iterator<Item = (&'a str, &'a str)>,
+) -> String {
     messages
-        .map(|(author, text)| if authors { format!("{author}: {text}") } else { text.to_string() })
+        .map(|(author, text)| {
+            if authors {
+                format!("{author}: {text}")
+            } else {
+                text.to_string()
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }

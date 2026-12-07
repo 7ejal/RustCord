@@ -425,7 +425,9 @@ pub trait StoreView {
     fn account_locale(&self) -> Option<&str> {
         None
     }
-    fn theme(&self)->Option<crate::views::ThemeView>{None}
+    fn theme(&self) -> Option<crate::views::ThemeView> {
+        None
+    }
     fn client_preferences(&self) -> Option<crate::views::ClientPreferencesView> {
         None
     }
@@ -476,30 +478,55 @@ pub struct EventContext<'a> {
     pub(crate) tasks: &'a RefCell<Vec<TaskRequest>>,
     pub(crate) timers: &'a RefCell<Vec<TimerRequest>>,
     pub(crate) annotations: &'a RefCell<Vec<crate::presentation::Request>>,
-    pub(crate) notice_requests:&'a RefCell<Vec<crate::notices::Request>>,
-    pub(crate) notice_allowed:bool,
+    pub(crate) notice_requests: &'a RefCell<Vec<crate::notices::Request>>,
+    pub(crate) notice_allowed: bool,
 }
 impl EventContext<'_> {
-    pub fn show_notice(&self,spec:crate::notices::NoticeSpec)->Result<(),&'static str>{
-        if !self.notice_allowed{return Err("Local notifications not granted");}
-        if !spec.valid(){return Err("Invalid notice");}
-        let mut q=self.notice_requests.borrow_mut();
-        if q.len()>=2{return Err("Too many notice requests");}
-        q.push(crate::notices::Request::Show(spec,None));Ok(())
+    pub fn show_notice(&self, spec: crate::notices::NoticeSpec) -> Result<(), &'static str> {
+        if !self.notice_allowed {
+            return Err("Local notifications not granted");
+        }
+        if !spec.valid() {
+            return Err("Invalid notice");
+        }
+        let mut q = self.notice_requests.borrow_mut();
+        if q.len() >= 2 {
+            return Err("Too many notice requests");
+        }
+        q.push(crate::notices::Request::Show(spec, None));
+        Ok(())
     }
-    pub fn show_notice_with_action(&self,spec:crate::notices::NoticeSpec,action:crate::notices::NoticeAction)->Result<(),&'static str>{
-        if !self.notice_allowed{return Err("Local notifications not granted");}
-        if !spec.valid()||!action.valid(){return Err("Invalid notice action");}
-        if !self.store.is_some_and(|store|action.target.visible(store)){return Err("Notice action target unavailable");}
-        let mut q=self.notice_requests.borrow_mut();
-        if q.len()>=2{return Err("Too many notice requests");}
-        q.push(crate::notices::Request::Show(spec,Some(action)));Ok(())
+    pub fn show_notice_with_action(
+        &self,
+        spec: crate::notices::NoticeSpec,
+        action: crate::notices::NoticeAction,
+    ) -> Result<(), &'static str> {
+        if !self.notice_allowed {
+            return Err("Local notifications not granted");
+        }
+        if !spec.valid() || !action.valid() {
+            return Err("Invalid notice action");
+        }
+        if !self.store.is_some_and(|store| action.target.visible(store)) {
+            return Err("Notice action target unavailable");
+        }
+        let mut q = self.notice_requests.borrow_mut();
+        if q.len() >= 2 {
+            return Err("Too many notice requests");
+        }
+        q.push(crate::notices::Request::Show(spec, Some(action)));
+        Ok(())
     }
-    pub fn dismiss_notice(&self,key:&str)->Result<(),&'static str>{
-        if !self.notice_allowed||key.len()>64{return Err("Invalid notice request");}
-        let mut q=self.notice_requests.borrow_mut();
-        if q.len()>=2{return Err("Too many notice requests");}
-        q.push(crate::notices::Request::Dismiss(key.to_owned()));Ok(())
+    pub fn dismiss_notice(&self, key: &str) -> Result<(), &'static str> {
+        if !self.notice_allowed || key.len() > 64 {
+            return Err("Invalid notice request");
+        }
+        let mut q = self.notice_requests.borrow_mut();
+        if q.len() >= 2 {
+            return Err("Too many notice requests");
+        }
+        q.push(crate::notices::Request::Dismiss(key.to_owned()));
+        Ok(())
     }
 
     /// Only this plugin's current-account namespace is visible.

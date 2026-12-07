@@ -10,25 +10,45 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use windows::core::{w, Interface, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, BOOL, HWND, LPARAM, S_FALSE, S_OK, WPARAM};
-use windows::Win32::Security::Credentials::{CredDeleteW, CredEnumerateW, CredFree, CREDENTIALW, CRED_ENUMERATE_FLAGS, CRED_TYPE_GENERIC};
-use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
-use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
-use windows::Win32::System::LibraryLoader::{GetModuleHandleW, SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32};
-use windows::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+use windows::Win32::Security::Credentials::{
+    CredDeleteW, CredEnumerateW, CredFree, CREDENTIALW, CRED_ENUMERATE_FLAGS, CRED_TYPE_GENERIC,
 };
-use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER,
+    COINIT_APARTMENTTHREADED,
+};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::LibraryLoader::{
+    GetModuleHandleW, SetDefaultDllDirectories, LOAD_LIBRARY_SEARCH_SYSTEM32,
+};
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW, RegSetValueExW, HKEY,
+    HKEY_CURRENT_USER, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+};
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::Controls::{
-    TaskDialogIndirect, TASKDIALOGCONFIG, TASKDIALOG_BUTTON, TASKDIALOG_NOTIFICATIONS, TDE_CONTENT, TDF_ALLOW_DIALOG_CANCELLATION, TDF_CALLBACK_TIMER, TDF_SHOW_PROGRESS_BAR, TDF_USE_HICON_MAIN,
-    TDF_VERIFICATION_FLAG_CHECKED, TDM_ENABLE_BUTTON, TDM_NAVIGATE_PAGE, TDM_SET_ELEMENT_TEXT, TDM_SET_PROGRESS_BAR_POS, TDM_SET_PROGRESS_BAR_RANGE, TDN_BUTTON_CLICKED, TDN_TIMER, TDN_VERIFICATION_CLICKED,
-    TD_ERROR_ICON, TD_INFORMATION_ICON, TD_WARNING_ICON,
+    TaskDialogIndirect, TASKDIALOGCONFIG, TASKDIALOG_BUTTON, TASKDIALOG_NOTIFICATIONS, TDE_CONTENT,
+    TDF_ALLOW_DIALOG_CANCELLATION, TDF_CALLBACK_TIMER, TDF_SHOW_PROGRESS_BAR, TDF_USE_HICON_MAIN,
+    TDF_VERIFICATION_FLAG_CHECKED, TDM_ENABLE_BUTTON, TDM_NAVIGATE_PAGE, TDM_SET_ELEMENT_TEXT,
+    TDM_SET_PROGRESS_BAR_POS, TDM_SET_PROGRESS_BAR_RANGE, TDN_BUTTON_CLICKED, TDN_TIMER,
+    TDN_VERIFICATION_CLICKED, TD_ERROR_ICON, TD_INFORMATION_ICON, TD_WARNING_ICON,
 };
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_RoamingAppData, FOLDERID_UserProgramFiles, FileOpenDialog, IFileOpenDialog, IShellItem, IShellLinkW, SHCreateItemFromParsingName, SHGetKnownFolderPath,
-    SHChangeNotify, ShellLink, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, KF_FLAG_CREATE, SIGDN_FILESYSPATH,
+    FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_RoamingAppData, FOLDERID_UserProgramFiles,
+    FileOpenDialog, IFileOpenDialog, IShellItem, IShellLinkW, SHChangeNotify,
+    SHCreateItemFromParsingName, SHGetKnownFolderPath, ShellLink, FOS_FORCEFILESYSTEM,
+    FOS_PICKFOLDERS, KF_FLAG_CREATE, SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SIGDN_FILESYSPATH,
 };
-use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, LoadIconW, RegisterWindowMessageW, SendMessageTimeoutW, SendMessageW, SMTO_ABORTIFHUNG};
+use windows::Win32::UI::WindowsAndMessaging::{
+    FindWindowExW, GetWindowThreadProcessId, LoadIconW, RegisterWindowMessageW,
+    SendMessageTimeoutW, SendMessageW, SMTO_ABORTIFHUNG,
+};
 
 pub const APP: &str = "RustCord";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -68,7 +88,15 @@ pub struct Options {
 
 impl Options {
     pub fn from_args() -> Self {
-        let mut o = Self { silent: false, dir: None, no_desktop: false, no_launch: false, auto_update: None, delete_data: false, remove: None };
+        let mut o = Self {
+            silent: false,
+            dir: None,
+            no_desktop: false,
+            no_launch: false,
+            auto_update: None,
+            delete_data: false,
+            remove: None,
+        };
         let mut args = std::env::args().skip(1);
         while let Some(a) = args.next() {
             match a.to_ascii_lowercase().as_str() {
@@ -93,7 +121,12 @@ fn absolute(p: &Path) -> PathBuf {
 
 /// The same folder? (Windows paths: case and a trailing `\` don't matter.)
 pub fn same_path(a: &Path, b: &Path) -> bool {
-    let norm = |p: &Path| absolute(p).to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+    let norm = |p: &Path| {
+        absolute(p)
+            .to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_lowercase()
+    };
     norm(a) == norm(b)
 }
 
@@ -142,13 +175,17 @@ pub fn create_shortcut(link: &Path, target: &Path) -> Result<(), String> {
     let wide = |p: &Path| HSTRING::from(p.as_os_str());
     // SAFETY: plain COM calls with valid, NUL-terminated strings.
     unsafe {
-        let sl: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).map_err(|e| e.to_string())?;
+        let sl: IShellLinkW =
+            CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).map_err(|e| e.to_string())?;
         sl.SetPath(&wide(target)).map_err(|e| e.to_string())?;
         if let Some(dir) = target.parent() {
-            sl.SetWorkingDirectory(&wide(dir)).map_err(|e| e.to_string())?;
+            sl.SetWorkingDirectory(&wide(dir))
+                .map_err(|e| e.to_string())?;
         }
-        sl.SetDescription(&HSTRING::from("RustCord: a native Discord client")).map_err(|e| e.to_string())?;
-        sl.SetIconLocation(&wide(target), 0).map_err(|e| e.to_string())?;
+        sl.SetDescription(&HSTRING::from("RustCord: a native Discord client"))
+            .map_err(|e| e.to_string())?;
+        sl.SetIconLocation(&wide(target), 0)
+            .map_err(|e| e.to_string())?;
         let file: IPersistFile = sl.cast().map_err(|e| e.to_string())?;
         file.Save(&wide(link), true).map_err(|e| e.to_string())
     }
@@ -164,7 +201,11 @@ pub fn refresh_icons() {
 
 fn set_value(key: HKEY, name: &str, kind: REG_VALUE_TYPE, data: &[u8]) -> Result<(), String> {
     // SAFETY: `key` is open for writing; the data slice outlives the call.
-    unsafe { RegSetValueExW(key, &HSTRING::from(name), 0, kind, Some(data)).ok().map_err(|e| e.to_string()) }
+    unsafe {
+        RegSetValueExW(key, &HSTRING::from(name), 0, kind, Some(data))
+            .ok()
+            .map_err(|e| e.to_string())
+    }
 }
 
 /// The entry in Settings → Apps → Installed apps (and Control Panel).
@@ -172,9 +213,19 @@ pub fn register_uninstaller(dir: &Path, size_kb: u32) -> Result<(), String> {
     let mut key = HKEY::default();
     // SAFETY: creates (or opens) a key under the user's own hive.
     unsafe {
-        RegCreateKeyExW(HKEY_CURRENT_USER, &HSTRING::from(UNINSTALL_KEY), 0, PCWSTR::null(), REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut key, None)
-            .ok()
-            .map_err(|e| e.to_string())?;
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(UNINSTALL_KEY),
+            0,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut key,
+            None,
+        )
+        .ok()
+        .map_err(|e| e.to_string())?;
     }
     let exe = dir.join(EXE);
     let uninstall = dir.join(UNINSTALLER);
@@ -185,15 +236,26 @@ pub fn register_uninstaller(dir: &Path, size_kb: u32) -> Result<(), String> {
         ("DisplayIcon", format!("{},0", exe.display())),
         ("InstallLocation", dir.display().to_string()),
         ("UninstallString", format!("\"{}\"", uninstall.display())),
-        ("QuietUninstallString", format!("\"{}\" /S", uninstall.display())),
+        (
+            "QuietUninstallString",
+            format!("\"{}\" /S", uninstall.display()),
+        ),
     ];
     let mut result = Ok(());
     for (name, value) in strings {
         // REG_SZ: UTF-16 with its terminating NUL.
-        let bytes: Vec<u8> = value.encode_utf16().chain(std::iter::once(0)).flat_map(u16::to_le_bytes).collect();
+        let bytes: Vec<u8> = value
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .flat_map(u16::to_le_bytes)
+            .collect();
         result = result.and(set_value(key, name, REG_SZ, &bytes));
     }
-    for (name, value) in [("NoModify", 1u32), ("NoRepair", 1), ("EstimatedSize", size_kb)] {
+    for (name, value) in [
+        ("NoModify", 1u32),
+        ("NoRepair", 1),
+        ("EstimatedSize", size_kb),
+    ] {
         result = result.and(set_value(key, name, REG_DWORD, &value.to_le_bytes()));
     }
     // SAFETY: the key opened above.
@@ -217,7 +279,15 @@ pub fn auto_update() -> bool {
     let mut bytes = 4u32;
     // SAFETY: a DWORD and its size in bytes.
     let read = unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(SETTINGS_KEY), &HSTRING::from(AUTO_UPDATE), RRF_RT_REG_DWORD, None, Some((&mut value as *mut u32).cast()), Some(&mut bytes))
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(SETTINGS_KEY),
+            &HSTRING::from(AUTO_UPDATE),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut value as *mut u32).cast()),
+            Some(&mut bytes),
+        )
     };
     read.is_err() || value != 0
 }
@@ -226,9 +296,19 @@ pub fn set_auto_update(on: bool) -> Result<(), String> {
     let mut key = HKEY::default();
     // SAFETY: creates (or opens) RustCord's own key under the user's hive.
     unsafe {
-        RegCreateKeyExW(HKEY_CURRENT_USER, &HSTRING::from(SETTINGS_KEY), 0, PCWSTR::null(), REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut key, None)
-            .ok()
-            .map_err(|e| e.to_string())?;
+        RegCreateKeyExW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(SETTINGS_KEY),
+            0,
+            PCWSTR::null(),
+            REG_OPTION_NON_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut key,
+            None,
+        )
+        .ok()
+        .map_err(|e| e.to_string())?;
     }
     let result = set_value(key, AUTO_UPDATE, REG_DWORD, &u32::from(on).to_le_bytes());
     // SAFETY: the key opened above.
@@ -244,7 +324,17 @@ fn registered(value: &str) -> Option<String> {
     let mut bytes = std::mem::size_of_val(&buf) as u32;
     // SAFETY: the buffer and its size in bytes are passed together.
     unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(UNINSTALL_KEY), &HSTRING::from(value), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut bytes)).ok().ok()?;
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(UNINSTALL_KEY),
+            &HSTRING::from(value),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+        .ok()
+        .ok()?;
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     let s = String::from_utf16_lossy(&buf[..len]);
@@ -260,12 +350,18 @@ pub fn registered_dir() -> Option<PathBuf> {
 /// The version installed in `dir`, when the Installed apps entry is about
 /// that folder.
 pub fn installed_version(dir: &Path) -> Option<String> {
-    registered_dir().filter(|d| same_path(d, dir)).and_then(|_| registered("DisplayVersion"))
+    registered_dir()
+        .filter(|d| same_path(d, dir))
+        .and_then(|_| registered("DisplayVersion"))
 }
 
 /// Is version `a` older than `b`? ("0.9.2" is older than "0.10".)
 pub fn older(a: &str, b: &str) -> bool {
-    let parts = |v: &str| v.split('.').map(|p| p.trim().parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let parts = |v: &str| {
+        v.split('.')
+            .map(|p| p.trim().parse::<u64>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
     let (mut a, mut b) = (parts(a), parts(b));
     let len = a.len().max(b.len());
     a.resize(len, 0);
@@ -282,16 +378,36 @@ pub fn running_from(dir: &Path) -> Vec<u32> {
     let mut pids = Vec::new();
     // SAFETY: the snapshot and process handles are closed; buffers carry their sizes.
     unsafe {
-        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return pids };
-        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return pids;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
         let mut more = Process32FirstW(snap, &mut entry).is_ok();
         while more {
-            let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szExeFile.len());
             if String::from_utf16_lossy(&entry.szExeFile[..len]).eq_ignore_ascii_case(EXE) {
-                if let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, entry.th32ProcessID) {
+                if let Ok(process) = OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION,
+                    false,
+                    entry.th32ProcessID,
+                ) {
                     let mut buf = [0u16; 1024];
                     let mut size = buf.len() as u32;
-                    if QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut size).is_ok() {
+                    if QueryFullProcessImageNameW(
+                        process,
+                        PROCESS_NAME_WIN32,
+                        PWSTR(buf.as_mut_ptr()),
+                        &mut size,
+                    )
+                    .is_ok()
+                    {
                         let image = PathBuf::from(String::from_utf16_lossy(&buf[..size as usize]));
                         if files.iter().any(|f| same_path(&image, f)) {
                             pids.push(entry.th32ProcessID);
@@ -324,7 +440,15 @@ fn ask_to_quit(pids: &[u32]) -> bool {
             GetWindowThreadProcessId(window, Some(&mut pid));
             if pids.contains(&pid) {
                 let mut answer = 0;
-                SendMessageTimeoutW(window, quit, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 1000, Some(&mut answer));
+                SendMessageTimeoutW(
+                    window,
+                    quit,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    Some(&mut answer),
+                );
                 quitting |= answer == 1;
             }
             after = window;
@@ -380,7 +504,11 @@ pub fn close_running(dir: &Path) -> bool {
 /// `RustCord` folders under %APPDATA% and %LOCALAPPDATA%, and its registry
 /// key) and the Discord login in Windows' Credential Manager.
 pub fn delete_user_data() {
-    let root = |var: &str| std::env::var_os(var).map(PathBuf::from).filter(|p| p.is_absolute());
+    let root = |var: &str| {
+        std::env::var_os(var)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
     let roaming = root("APPDATA");
     for dir in [&roaming, &root("LOCALAPPDATA")].into_iter().flatten() {
         let _ = std::fs::remove_dir_all(dir.join(APP));
@@ -411,7 +539,15 @@ fn saved_logins() -> Vec<String> {
     // SAFETY: Windows fills `count` and `list` (an array of `count` valid
     // credential pointers), which is read here and then freed with CredFree.
     unsafe {
-        if CredEnumerateW(&HSTRING::from(format!("{LOGIN_PREFIX}*")), CRED_ENUMERATE_FLAGS(0), &mut count, &mut list).is_err() || list.is_null() {
+        if CredEnumerateW(
+            &HSTRING::from(format!("{LOGIN_PREFIX}*")),
+            CRED_ENUMERATE_FLAGS(0),
+            &mut count,
+            &mut list,
+        )
+        .is_err()
+            || list.is_null()
+        {
             return out;
         }
         for i in 0..count as usize {
@@ -438,7 +574,13 @@ pub fn log_out_everywhere(dir: &Path) {
     if !exe.is_file() {
         return;
     }
-    let Ok(mut child) = std::process::Command::new(&exe).arg("--logout-all").creation_flags(CREATE_NO_WINDOW).spawn() else { return };
+    let Ok(mut child) = std::process::Command::new(&exe)
+        .arg("--logout-all")
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+    else {
+        return;
+    };
     for _ in 0..80 {
         if child.try_wait().ok().flatten().is_some() {
             return;
@@ -455,7 +597,11 @@ fn system_tool(name: &str) -> PathBuf {
     let mut buf = [0u16; 260];
     // SAFETY: the buffer is writable and its length is passed.
     let n = unsafe { GetSystemDirectoryW(Some(&mut buf)) } as usize;
-    let dir = if n > 0 && n < buf.len() { PathBuf::from(String::from_utf16_lossy(&buf[..n])) } else { PathBuf::from(r"C:\Windows\System32") };
+    let dir = if n > 0 && n < buf.len() {
+        PathBuf::from(String::from_utf16_lossy(&buf[..n]))
+    } else {
+        PathBuf::from(r"C:\Windows\System32")
+    };
     dir.join(name)
 }
 
@@ -464,8 +610,15 @@ fn system_tool(name: &str) -> PathBuf {
 pub fn delete_after_exit(path: &Path) {
     // (Passed as is: cmd doesn't read the backslash-escaped quotes Rust would add.)
     let ping = system_tool("PING.EXE");
-    let script = format!("/c \"\"{}\" -n 3 127.0.0.1 >nul & del /f /q \"{}\"\"", ping.display(), path.display());
-    let _ = std::process::Command::new(system_tool("cmd.exe")).raw_arg(script).creation_flags(CREATE_NO_WINDOW).spawn();
+    let script = format!(
+        "/c \"\"{}\" -n 3 127.0.0.1 >nul & del /f /q \"{}\"\"",
+        ping.display(),
+        path.display()
+    );
+    let _ = std::process::Command::new(system_tool("cmd.exe"))
+        .raw_arg(script)
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn();
 }
 
 // ---------------------------------------------------------------------------
@@ -499,7 +652,14 @@ pub struct Page {
 
 impl Page {
     pub fn new(icon: Icon, heading: impl Into<String>, text: impl Into<String>) -> Self {
-        Self { icon, heading: heading.into(), text: text.into(), buttons: Vec::new(), checkbox: None, progress: false }
+        Self {
+            icon,
+            heading: heading.into(),
+            text: text.into(),
+            buttons: Vec::new(),
+            checkbox: None,
+            progress: false,
+        }
     }
 
     pub fn button(mut self, id: i32, label: &str) -> Self {
@@ -534,8 +694,18 @@ fn build(page: &Page, data: isize) -> Box<Built> {
         strings.push(h);
         p
     };
-    let buttons: Vec<TASKDIALOG_BUTTON> = page.buttons.iter().map(|(id, label)| TASKDIALOG_BUTTON { nButtonID: *id, pszButtonText: keep(label) }).collect();
-    let mut config = TASKDIALOGCONFIG { cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32, ..Default::default() };
+    let buttons: Vec<TASKDIALOG_BUTTON> = page
+        .buttons
+        .iter()
+        .map(|(id, label)| TASKDIALOG_BUTTON {
+            nButtonID: *id,
+            pszButtonText: keep(label),
+        })
+        .collect();
+    let mut config = TASKDIALOGCONFIG {
+        cbSize: std::mem::size_of::<TASKDIALOGCONFIG>() as u32,
+        ..Default::default()
+    };
     let mut flags = TDF_CALLBACK_TIMER;
     if page.buttons.iter().any(|(id, _)| *id == CANCEL) {
         flags = flags | TDF_ALLOW_DIALOG_CANCELLATION;
@@ -544,7 +714,11 @@ fn build(page: &Page, data: isize) -> Box<Built> {
         flags = flags | TDF_SHOW_PROGRESS_BAR;
     }
     // SAFETY: this program's own module and its icon resource (number 1).
-    let app_icon = unsafe { GetModuleHandleW(None).ok().and_then(|module| LoadIconW(module, PCWSTR(1 as *const u16)).ok()) };
+    let app_icon = unsafe {
+        GetModuleHandleW(None)
+            .ok()
+            .and_then(|module| LoadIconW(module, PCWSTR(1 as *const u16)).ok())
+    };
     match (page.icon, app_icon) {
         (Icon::App, Some(icon)) => {
             flags = flags | TDF_USE_HICON_MAIN;
@@ -569,7 +743,11 @@ fn build(page: &Page, data: isize) -> Box<Built> {
     config.nDefaultButton = page.buttons.first().map_or(0, |(id, _)| *id);
     config.pfCallback = Some(callback);
     config.lpCallbackData = data;
-    Box::new(Built { config, _strings: strings, _buttons: buttons })
+    Box::new(Built {
+        config,
+        _strings: strings,
+        _buttons: buttons,
+    })
 }
 
 /// What a window does when something happens in it.
@@ -608,13 +786,21 @@ impl Ui<'_> {
 
     pub fn set_text(&self, text: &str) {
         let text = HSTRING::from(text);
-        self.send(TDM_SET_ELEMENT_TEXT.0, TDE_CONTENT.0 as usize, text.as_ptr() as isize);
+        self.send(
+            TDM_SET_ELEMENT_TEXT.0,
+            TDE_CONTENT.0 as usize,
+            text.as_ptr() as isize,
+        );
     }
 
     /// The progress bar, 0 to 1000.
     pub fn set_progress(&self, thousandths: u32) {
         self.send(TDM_SET_PROGRESS_BAR_RANGE.0, 0, 1000 << 16);
-        self.send(TDM_SET_PROGRESS_BAR_POS.0, thousandths.min(1000) as usize, 0);
+        self.send(
+            TDM_SET_PROGRESS_BAR_POS.0,
+            thousandths.min(1000) as usize,
+            0,
+        );
     }
 
     pub fn enable(&self, button: i32, enabled: bool) {
@@ -635,14 +821,24 @@ struct Context<'a> {
     busy: Cell<bool>,
 }
 
-unsafe extern "system" fn callback(hwnd: HWND, message: TASKDIALOG_NOTIFICATIONS, wparam: WPARAM, _lparam: LPARAM, data: isize) -> HRESULT {
+unsafe extern "system" fn callback(
+    hwnd: HWND,
+    message: TASKDIALOG_NOTIFICATIONS,
+    wparam: WPARAM,
+    _lparam: LPARAM,
+    data: isize,
+) -> HRESULT {
     // SAFETY: `data` is the Context `run` keeps alive for as long as the window exists.
     let context = unsafe { &*(data as *const Context) };
     let is_click = message == TDN_BUTTON_CLICKED;
     if context.busy.replace(true) {
         return if is_click { S_FALSE } else { S_OK };
     }
-    let ui = Ui { hwnd, pages: &context.pages, data };
+    let ui = Ui {
+        hwnd,
+        pages: &context.pages,
+        data,
+    };
     let mut handler = context.handler.borrow_mut();
     let mut close = true;
     if is_click {
@@ -665,11 +861,16 @@ unsafe extern "system" fn callback(hwnd: HWND, message: TASKDIALOG_NOTIFICATIONS
 /// button ([`CANCEL`] if it couldn't be shown) and whether the last page's
 /// checkbox was ticked.
 pub fn run(page: Page, handler: &mut dyn Handler) -> (i32, bool) {
-    let context = Context { handler: RefCell::new(handler), pages: RefCell::new(Vec::new()), busy: Cell::new(false) };
+    let context = Context {
+        handler: RefCell::new(handler),
+        pages: RefCell::new(Vec::new()),
+        busy: Cell::new(false),
+    };
     let first = build(&page, &context as *const Context as isize);
     let (mut button, mut ticked) = (CANCEL, BOOL(0));
     // SAFETY: the page and the context outlive the call, which returns when the window closes.
-    let shown = unsafe { TaskDialogIndirect(&first.config, Some(&mut button), None, Some(&mut ticked)) };
+    let shown =
+        unsafe { TaskDialogIndirect(&first.config, Some(&mut button), None, Some(&mut ticked)) };
     if shown.is_ok() {
         (button, ticked.as_bool())
     } else {
@@ -699,7 +900,12 @@ pub fn error(heading: &str, text: &str) {
 
 /// Retry / Cancel.
 pub fn retry(heading: &str, text: &str) -> bool {
-    show(Page::new(Icon::Warning, heading, text).button(1, "Retry").button(CANCEL, "Cancel")).0 == 1
+    show(
+        Page::new(Icon::Warning, heading, text)
+            .button(1, "Retry")
+            .button(CANCEL, "Cancel"),
+    )
+    .0 == 1
 }
 
 /// Let the user pick a folder, starting at `start` (or the nearest folder
@@ -707,16 +913,26 @@ pub fn retry(heading: &str, text: &str) -> bool {
 pub fn pick_folder(owner: HWND, start: &Path) -> Option<PathBuf> {
     // SAFETY: plain COM calls; the returned string is copied, then freed.
     unsafe {
-        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
-        dialog.SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+        dialog
+            .SetOptions(dialog.GetOptions().ok()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)
+            .ok()?;
         let _ = dialog.SetTitle(&HSTRING::from(format!("Where should {APP} be installed?")));
         if let Some(existing) = start.ancestors().find(|p| p.is_dir()) {
-            if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(existing.as_os_str()), None) {
+            if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(
+                &HSTRING::from(existing.as_os_str()),
+                None,
+            ) {
                 let _ = dialog.SetFolder(&item);
             }
         }
         dialog.Show(owner).ok()?;
-        let name = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let name = dialog
+            .GetResult()
+            .ok()?
+            .GetDisplayName(SIGDN_FILESYSPATH)
+            .ok()?;
         let path = name.to_string().ok();
         CoTaskMemFree(Some(name.0 as *const _));
         path.map(PathBuf::from)

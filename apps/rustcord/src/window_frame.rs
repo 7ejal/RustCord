@@ -62,7 +62,11 @@ type ReadBack = std::sync::mpsc::Receiver<Option<(i32, i32)>>;
 
 impl Check {
     pub fn new(after: Duration) -> Self {
-        Self { next_try: Instant::now() + after, tries: 0, showing: None }
+        Self {
+            next_try: Instant::now() + after,
+            tries: 0,
+            showing: None,
+        }
     }
 
     pub fn soon() -> Self {
@@ -91,9 +95,11 @@ impl Check {
         if reply.is_none() && *frames >= SHOW_FRAMES && since.elapsed() >= SHOW_FOR {
             let (tx, rx) = std::sync::mpsc::channel();
             // Unsent (no thread), the reply comes back as no marker found.
-            let _ = std::thread::Builder::new().name("window check".into()).spawn(move || {
-                let _ = tx.send(read_back(hwnd));
-            });
+            let _ = std::thread::Builder::new()
+                .name("window check".into())
+                .spawn(move || {
+                    let _ = tx.send(read_back(hwnd));
+                });
             *reply = Some(rx);
         }
         let found = match reply.as_ref().map(|r| r.try_recv()) {
@@ -148,7 +154,8 @@ fn find_marker(bgra: &[u8], width: usize) -> Option<(i32, i32)> {
         let (w, h) = (x1.checked_sub(x0)? + 1, y1.checked_sub(y0)? + 1);
         // Whole (its edges may blend into what's around), and alone.
         let size_ok = |got: usize, want: usize| got + 2 >= want && got <= want;
-        (size_ok(w, BLOCK[0]) && size_ok(h, BLOCK[1]) && n * 10 >= w * h * 9).then_some([x0, y0, w, h])
+        (size_ok(w, BLOCK[0]) && size_ok(h, BLOCK[1]) && n * 10 >= w * h * 9)
+            .then_some([x0, y0, w, h])
     };
     let [mx, my, mw, mh] = block(&magenta)?;
     let [gx, gy, ..] = block(&green)?;
@@ -196,7 +203,9 @@ mod win {
     use windows_sys::Win32::Graphics::Gdi::*;
     use windows_sys::Win32::Storage::Xps::PrintWindow;
     use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE, PW_RENDERFULLCONTENT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, GetWindowRect, GWL_EXSTYLE, GWL_STYLE, PW_RENDERFULLCONTENT,
+    };
 
     pub struct Geometry {
         /// Where the client area starts in the window.
@@ -216,17 +225,33 @@ mod win {
     pub fn geometry(hwnd: isize) -> Option<Geometry> {
         unsafe {
             let h = hwnd as HWND;
-            let mut window = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            let mut window = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
             let mut origin = POINT { x: 0, y: 0 };
             if GetWindowRect(h, &mut window) == 0 || ClientToScreen(h, &mut origin) == 0 {
                 return None;
             }
-            let mut frame = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-            let (style, ex_style) = (GetWindowLongW(h, GWL_STYLE) as u32, GetWindowLongW(h, GWL_EXSTYLE) as u32);
+            let mut frame = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            let (style, ex_style) = (
+                GetWindowLongW(h, GWL_STYLE) as u32,
+                GetWindowLongW(h, GWL_EXSTYLE) as u32,
+            );
             if AdjustWindowRectExForDpi(&mut frame, style, 0, ex_style, GetDpiForWindow(h)) == 0 {
                 return None;
             }
-            Some(Geometry { client: (origin.x - window.left, origin.y - window.top), framed: (-frame.left, -frame.top) })
+            Some(Geometry {
+                client: (origin.x - window.left, origin.y - window.top),
+                framed: (-frame.left, -frame.top),
+            })
         }
     }
 
@@ -247,13 +272,22 @@ mod win {
                 ..std::mem::zeroed()
             };
             let mut bits = std::ptr::null_mut();
-            let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+            let bitmap = CreateDIBSection(
+                dc,
+                &info,
+                DIB_RGB_COLORS,
+                &mut bits,
+                std::ptr::null_mut(),
+                0,
+            );
             let mut picture = None;
             if !bitmap.is_null() && !bits.is_null() {
                 let old = SelectObject(dc, bitmap);
                 if PrintWindow(hwnd as HWND, dc, PW_RENDERFULLCONTENT) != 0 {
                     GdiFlush();
-                    picture = Some(std::slice::from_raw_parts(bits as *const u8, width * height * 4).to_vec());
+                    picture = Some(
+                        std::slice::from_raw_parts(bits as *const u8, width * height * 4).to_vec(),
+                    );
                 }
                 SelectObject(dc, old);
                 DeleteObject(bitmap);

@@ -58,7 +58,10 @@ pub struct EmbedView {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// Spotify's player loads paused. The click that opened it was the "play"
@@ -84,7 +87,12 @@ fn blank() -> String {
 }
 
 fn physical(rect: egui::Rect, ppp: f32) -> [i32; 4] {
-    [(rect.left() * ppp).round() as i32, (rect.top() * ppp).round() as i32, (rect.width() * ppp).round() as i32, (rect.height() * ppp).round() as i32]
+    [
+        (rect.left() * ppp).round() as i32,
+        (rect.top() * ppp).round() as i32,
+        (rect.width() * ppp).round() as i32,
+        (rect.height() * ppp).round() as i32,
+    ]
 }
 
 /// The webview's bounds for a player box, and the part of it inside `clip`
@@ -92,7 +100,12 @@ fn physical(rect: egui::Rect, ppp: f32) -> [i32; 4] {
 fn geometry(rect: egui::Rect, clip: egui::Rect, ppp: f32) -> ([i32; 4], Option<[i32; 4]>) {
     let (b, v) = (physical(rect, ppp), rect.intersect(clip));
     let px = |p: f32, origin: i32, size: i32| ((p * ppp).round() as i32 - origin).clamp(0, size);
-    let region = [px(v.left(), b[0], b[2]), px(v.top(), b[1], b[3]), px(v.right(), b[0], b[2]), px(v.bottom(), b[1], b[3])];
+    let region = [
+        px(v.left(), b[0], b[2]),
+        px(v.top(), b[1], b[3]),
+        px(v.right(), b[0], b[2]),
+        px(v.bottom(), b[1], b[3]),
+    ];
     (b, (region != [0, 0, b[2], b[3]]).then_some(region))
 }
 
@@ -104,7 +117,12 @@ pub fn is_web(url: &str) -> bool {
 /// would also take `https://rustcord.localhost.example.com`.
 fn is_wrapper(url: &str) -> bool {
     url::Url::parse(url).is_ok_and(|u| match u.scheme() {
-        "https" => u.host_str() == Some(PARENT_HOST) && u.port().is_none() && u.username().is_empty() && u.password().is_none(),
+        "https" => {
+            u.host_str() == Some(PARENT_HOST)
+                && u.port().is_none()
+                && u.username().is_empty()
+                && u.password().is_none()
+        }
         "rustcord" => u.host_str() == Some("localhost"),
         _ => false,
     })
@@ -112,7 +130,12 @@ fn is_wrapper(url: &str) -> bool {
 
 impl EmbedView {
     /// A hidden webview showing `html`, at `b` (physical pixels).
-    fn create(parent: &impl HasWindowHandle, html: String, bg: egui::Color32, b: [i32; 4]) -> Result<Self, String> {
+    fn create(
+        parent: &impl HasWindowHandle,
+        html: String,
+        bg: egui::Color32,
+        b: [i32; 4],
+    ) -> Result<Self, String> {
         #[cfg(target_os = "linux")]
         crate::linux::web_pages_available()?;
         let (send, events) = sync_channel(8);
@@ -125,7 +148,11 @@ impl EmbedView {
         let mut context = Box::new(WebContext::new(dir));
         let builder = WebViewBuilder::new_with_web_context(&mut context)
             .with_custom_protocol("rustcord".into(), move |_, _| {
-                let body = served.lock().unwrap_or_else(|e| e.into_inner()).clone().into_bytes();
+                let body = served
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone()
+                    .into_bytes();
                 wry::http::Response::builder()
                     .header("Content-Type", "text/html; charset=utf-8")
                     .header("Cache-Control", "no-store")
@@ -159,14 +186,30 @@ impl EmbedView {
                     _ => {}
                 }
             })
-            .with_bounds(wry::Rect { position: PhysicalPosition::new(b[0], b[1]).into(), size: PhysicalSize::new(b[2].max(1) as u32, b[3].max(1) as u32).into() });
+            .with_bounds(wry::Rect {
+                position: PhysicalPosition::new(b[0], b[1]).into(),
+                size: PhysicalSize::new(b[2].max(1) as u32, b[3].max(1) as u32).into(),
+            });
         #[cfg(windows)]
         let builder = {
             use wry::WebViewBuilderExtWindows;
             builder.with_https_scheme(true)
         };
-        let view = builder.build_as_child(parent).map_err(|e| format!("Couldn't open the player: {e}"))?;
-        Ok(Self { view, _context: context, html, loads: 0, playing: None, idle_since: Instant::now(), events, fullscreen: false, visible: false, placed: None })
+        let view = builder
+            .build_as_child(parent)
+            .map_err(|e| format!("Couldn't open the player: {e}"))?;
+        Ok(Self {
+            view,
+            _context: context,
+            html,
+            loads: 0,
+            playing: None,
+            idle_since: Instant::now(),
+            events,
+            fullscreen: false,
+            visible: false,
+            placed: None,
+        })
     }
 
     /// A hidden webview on the blank page, made ahead of a likely click.
@@ -175,7 +218,15 @@ impl EmbedView {
     }
 
     /// Open a player for `src` (an https iframe URL), to be put over `rect`.
-    pub fn open(parent: &impl HasWindowHandle, key: Key, channel: Id, src: &str, bg: egui::Color32, rect: egui::Rect, ppp: f32) -> Result<Self, String> {
+    pub fn open(
+        parent: &impl HasWindowHandle,
+        key: Key,
+        channel: Id,
+        src: &str,
+        bg: egui::Color32,
+        rect: egui::Rect,
+        ppp: f32,
+    ) -> Result<Self, String> {
         if !src.starts_with("https://") {
             return Err("This player's address isn't secure (https).".into());
         }
@@ -185,11 +236,19 @@ impl EmbedView {
     }
 
     /// Play `src` in this (kept) webview instead of whatever it showed.
-    pub fn play(&mut self, key: Key, channel: Id, src: &str, bg: egui::Color32) -> Result<(), String> {
+    pub fn play(
+        &mut self,
+        key: Key,
+        channel: Id,
+        src: &str,
+        bg: egui::Color32,
+    ) -> Result<(), String> {
         if !src.starts_with("https://") {
             return Err("This player's address isn't secure (https).".into());
         }
-        let _ = self.view.set_background_color((bg.r(), bg.g(), bg.b(), 255));
+        let _ = self
+            .view
+            .set_background_color((bg.r(), bg.g(), bg.b(), 255));
         self.load(page(src, bg));
         self.playing = Some((key, channel));
         Ok(())
@@ -302,8 +361,11 @@ pub fn player_src(provider: Option<&str>, video_url: &str) -> Option<String> {
     }
     let host = u.host_str().unwrap_or("").to_ascii_lowercase();
     let set = |u: &mut url::Url, add: &[(&str, &str)], strip: &[&str]| {
-        let kept: Vec<(String, String)> =
-            u.query_pairs().filter(|(k, _)| !strip.contains(&k.as_ref()) && !add.iter().any(|(a, _)| a == k)).map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+        let kept: Vec<(String, String)> = u
+            .query_pairs()
+            .filter(|(k, _)| !strip.contains(&k.as_ref()) && !add.iter().any(|(a, _)| a == k))
+            .map(|(k, v)| (k.into_owned(), v.into_owned()))
+            .collect();
         let mut q = u.query_pairs_mut();
         q.clear();
         for (k, v) in &kept {
@@ -316,9 +378,17 @@ pub fn player_src(provider: Option<&str>, video_url: &str) -> Option<String> {
     if provider == Some("YouTube") || host == "www.youtube.com" {
         set(&mut u, &[("autoplay", "1"), ("auto_play", "1")], &[]);
     } else if provider == Some("Twitch") || host.ends_with("twitch.tv") {
-        set(&mut u, &[("parent", PARENT_HOST), ("autoplay", "true")], &["parent"]);
+        set(
+            &mut u,
+            &[("parent", PARENT_HOST), ("autoplay", "true")],
+            &["parent"],
+        );
     } else if provider == Some("TikTok") || host == "www.tiktok.com" {
-        set(&mut u, &[("utm_source", "discord.gg"), ("autoplay", "1")], &[]);
+        set(
+            &mut u,
+            &[("utm_source", "discord.gg"), ("autoplay", "1")],
+            &[],
+        );
     } else if host == "w.soundcloud.com" {
         set(&mut u, &[("auto_play", "true")], &[]);
     } else if host == "player.vimeo.com" {
@@ -330,7 +400,19 @@ pub fn player_src(provider: Option<&str>, video_url: &str) -> Option<String> {
 /// Spotify's embed for a link (`open.spotify.com/track/…`): (iframe URL,
 /// height), with Discord's heights per kind.
 pub fn spotify_embed(link: &str) -> Option<(String, f32)> {
-    let cleaned = link.split("/intl-").enumerate().map(|(i, p)| if i == 0 { p.to_string() } else { p.split_once('/').map(|(_, r)| format!("/{r}")).unwrap_or_default() }).collect::<String>();
+    let cleaned = link
+        .split("/intl-")
+        .enumerate()
+        .map(|(i, p)| {
+            if i == 0 {
+                p.to_string()
+            } else {
+                p.split_once('/')
+                    .map(|(_, r)| format!("/{r}"))
+                    .unwrap_or_default()
+            }
+        })
+        .collect::<String>();
     let u = url::Url::parse(&cleaned).ok()?;
     if u.host_str() != Some("open.spotify.com") {
         return None;
@@ -350,7 +432,10 @@ pub fn spotify_embed(link: &str) -> Option<(String, f32)> {
     if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return None;
     }
-    Some((format!("https://open.spotify.com/embed/{kind}/{id}?utm_source=discord&utm_medium=desktop"), height))
+    Some((
+        format!("https://open.spotify.com/embed/{kind}/{id}?utm_source=discord&utm_medium=desktop"),
+        height,
+    ))
 }
 
 /// Apple Music's embed for a link: (iframe URL, height), as Discord sizes
@@ -362,9 +447,17 @@ pub fn apple_music_embed(link: &str) -> Option<(String, f32)> {
     }
     let path = u.path().trim_start_matches('/');
     let parts: Vec<&str> = path.split('/').collect();
-    let has_region = parts.first().is_some_and(|p| (p.len() == 2 || p.len() == 5) && p.chars().all(|c| c.is_ascii_lowercase() || c == '-'));
-    let mut kind = parts.get(if has_region { 1 } else { 0 }).map(|s| s.to_ascii_lowercase()).unwrap_or_default();
-    let song = u.query_pairs().find(|(k, _)| k == "i").map(|(_, v)| v.into_owned());
+    let has_region = parts.first().is_some_and(|p| {
+        (p.len() == 2 || p.len() == 5) && p.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+    });
+    let mut kind = parts
+        .get(if has_region { 1 } else { 0 })
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let song = u
+        .query_pairs()
+        .find(|(k, _)| k == "i")
+        .map(|(_, v)| v.into_owned());
     if song.is_some() {
         kind = "song".into();
     }
@@ -374,7 +467,9 @@ pub fn apple_music_embed(link: &str) -> Option<(String, f32)> {
         _ => 450.0,
     };
     let mut out = url::Url::parse(&format!("https://embed.music.apple.com/{path}")).ok()?;
-    out.query_pairs_mut().append_pair("theme", "dark").append_pair("i", song.as_deref().unwrap_or(""));
+    out.query_pairs_mut()
+        .append_pair("theme", "dark")
+        .append_pair("i", song.as_deref().unwrap_or(""));
     Some((out.to_string(), height))
 }
 
@@ -385,20 +480,38 @@ mod tests {
     #[test]
     fn youtube_gets_autoplay() {
         let s = player_src(Some("YouTube"), "https://www.youtube.com/embed/dQw4w9WgXcQ").unwrap();
-        assert_eq!(s, "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&auto_play=1");
+        assert_eq!(
+            s,
+            "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&auto_play=1"
+        );
     }
 
     #[test]
     fn twitch_parent_is_replaced() {
-        let s = player_src(Some("Twitch"), "https://player.twitch.tv/?channel=x&parent=meta.tag").unwrap();
-        assert_eq!(s, "https://player.twitch.tv/?channel=x&parent=rustcord.localhost&autoplay=true");
+        let s = player_src(
+            Some("Twitch"),
+            "https://player.twitch.tv/?channel=x&parent=meta.tag",
+        )
+        .unwrap();
+        assert_eq!(
+            s,
+            "https://player.twitch.tv/?channel=x&parent=rustcord.localhost&autoplay=true"
+        );
     }
 
     #[test]
     fn only_the_wrapper_page_is_the_wrapper() {
-        assert!(is_wrapper("https://rustcord.localhost/?n=3") && is_wrapper("rustcord://localhost/"));
+        assert!(
+            is_wrapper("https://rustcord.localhost/?n=3") && is_wrapper("rustcord://localhost/")
+        );
         assert!(is_wrapper(&format!("{ORIGIN}/")));
-        for other in ["https://rustcord.localhost.example.com/", "https://rustcord.localhost@example.com/", "https://example.com/rustcord.localhost", "http://rustcord.localhost/", "rustcord://example.com/"] {
+        for other in [
+            "https://rustcord.localhost.example.com/",
+            "https://rustcord.localhost@example.com/",
+            "https://example.com/rustcord.localhost",
+            "http://rustcord.localhost/",
+            "rustcord://example.com/",
+        ] {
             assert!(!is_wrapper(other), "{other}");
         }
     }
@@ -411,17 +524,38 @@ mod tests {
     #[test]
     fn spotify_kinds() {
         assert_eq!(spotify_embed("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT?si=abc").unwrap(), ("https://open.spotify.com/embed/track/4cOdK2wGLETKBW3PvgPWqT?utm_source=discord&utm_medium=desktop".to_string(), 80.0));
-        assert_eq!(spotify_embed("https://open.spotify.com/intl-de/album/abc123").unwrap().1, 352.0);
-        assert_eq!(spotify_embed("https://open.spotify.com/user/x/playlist/abc123").unwrap().0, "https://open.spotify.com/embed/playlist/abc123?utm_source=discord&utm_medium=desktop");
+        assert_eq!(
+            spotify_embed("https://open.spotify.com/intl-de/album/abc123")
+                .unwrap()
+                .1,
+            352.0
+        );
+        assert_eq!(
+            spotify_embed("https://open.spotify.com/user/x/playlist/abc123")
+                .unwrap()
+                .0,
+            "https://open.spotify.com/embed/playlist/abc123?utm_source=discord&utm_medium=desktop"
+        );
         assert!(spotify_embed("https://example.com/track/abc").is_none());
     }
 
     #[test]
     fn apple_music_song() {
-        let (url, h) = apple_music_embed("https://music.apple.com/us/album/never-gonna/1558533900?i=1558534271").unwrap();
+        let (url, h) = apple_music_embed(
+            "https://music.apple.com/us/album/never-gonna/1558533900?i=1558534271",
+        )
+        .unwrap();
         assert_eq!(h, 175.0);
-        assert_eq!(url, "https://embed.music.apple.com/us/album/never-gonna/1558533900?theme=dark&i=1558534271");
-        assert_eq!(apple_music_embed("https://music.apple.com/us/album/never-gonna/1558533900").unwrap().1, 450.0);
+        assert_eq!(
+            url,
+            "https://embed.music.apple.com/us/album/never-gonna/1558533900?theme=dark&i=1558534271"
+        );
+        assert_eq!(
+            apple_music_embed("https://music.apple.com/us/album/never-gonna/1558533900")
+                .unwrap()
+                .1,
+            450.0
+        );
     }
 
     #[test]
@@ -431,15 +565,23 @@ mod tests {
         assert_eq!(geometry(rect, all, 1.0), ([100, 50, 400, 225], None));
         // Scrolled half under the top of the chat: same bounds, the top cut off.
         let clip = egui::Rect::from_min_max(egui::pos2(0.0, 150.0), egui::pos2(1000.0, 1000.0));
-        assert_eq!(geometry(rect, clip, 2.0), ([200, 100, 800, 450], Some([0, 200, 800, 450])));
+        assert_eq!(
+            geometry(rect, clip, 2.0),
+            ([200, 100, 800, 450], Some([0, 200, 800, 450]))
+        );
         assert!(EmbedView::in_view(rect, clip));
-        assert!(!EmbedView::in_view(rect, egui::Rect::from_min_max(egui::pos2(0.0, 300.0), egui::pos2(1000.0, 1000.0))));
+        assert!(!EmbedView::in_view(
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 300.0), egui::pos2(1000.0, 1000.0))
+        ));
     }
 
     #[test]
     fn pages() {
         let p = page("https://x.test/?a=1&b=\"2\"", egui::Color32::BLACK);
-        assert!(p.contains("src=\"https://x.test/?a=1&amp;b=&quot;2&quot;\"") && !p.contains("__place"));
+        assert!(
+            p.contains("src=\"https://x.test/?a=1&amp;b=&quot;2&quot;\"") && !p.contains("__place")
+        );
         assert!(p.contains("command:'play'") && !p.contains("{SPOTIFY_AUTOPLAY}"));
         assert!(blank().contains("preconnect") && !blank().contains("iframe"));
     }

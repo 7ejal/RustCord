@@ -277,7 +277,10 @@ fn scale_row(planes: &Planes<'_>, row: usize, height: usize, columns: &[usize], 
                 v,
                 u_stride,
                 v_stride,
-            } => (u[chroma_row * u_stride + x / 2], v[chroma_row * v_stride + x / 2]),
+            } => (
+                u[chroma_row * u_stride + x / 2],
+                v[chroma_row * v_stride + x / 2],
+            ),
         }
     };
     for (pixel, &sx) in line.as_chunks_mut::<4>().0.iter_mut().zip(columns) {
@@ -317,7 +320,12 @@ mod tests {
         let d = i32::from(u) - 128;
         let e = i32::from(v) - 128;
         let f = |value: i32| ((value + 128) >> 8).clamp(0, 255) as u8;
-        [f(c + 409 * e), f(c - 100 * d - 208 * e), f(c + 516 * d), 255]
+        [
+            f(c + 409 * e),
+            f(c - 100 * d - 208 * e),
+            f(c + 516 * d),
+            255,
+        ]
     }
 
     fn noise(length: usize, seed: u32) -> Vec<u8> {

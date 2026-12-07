@@ -132,9 +132,15 @@ mod tests {
         let mut speech = [0.1; 960];
         assert!(gate.apply(&mut speech, Some(-55)));
         let lead = gate.take_lead().expect("the frame before the gate opened");
-        assert!((lead[0] - 0.0005 / 240.0).abs() < 1e-9, "the ramp is on the lead-in");
+        assert!(
+            (lead[0] - 0.0005 / 240.0).abs() < 1e-9,
+            "the ramp is on the lead-in"
+        );
         assert_eq!(lead[959], 0.0005);
-        assert!(speech.iter().all(|s| *s == 0.1), "the opening frame at full level");
+        assert!(
+            speech.iter().all(|s| *s == 0.1),
+            "the opening frame at full level"
+        );
         assert!(gate.take_lead().is_none());
         // While open, nothing extra is sent.
         assert!(gate.apply(&mut [0.1; 960], Some(-55)) && gate.take_lead().is_none());

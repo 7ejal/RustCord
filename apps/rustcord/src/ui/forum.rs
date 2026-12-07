@@ -14,8 +14,8 @@ use crate::store::Store;
 use crate::style::{icon, icon_font, medium, overlay, Theme};
 use discord::model::{Channel, ForumTag, Id, Message};
 use eframe::egui::{
-    self, pos2, vec2, Align, Align2, CentralPanel, Color32, FontFamily, FontId, Frame, Key, Margin, Rect, Response, RichText, ScrollArea, Sense,
-    Stroke, TextEdit, Ui,
+    self, pos2, vec2, Align, Align2, CentralPanel, Color32, FontFamily, FontId, Frame, Key, Margin,
+    Rect, Response, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -101,10 +101,22 @@ fn tag_emoji(tag: &ForumTag) -> Option<String> {
 
 /// A picture from the post's first message, cut to the 72 px thumbnail.
 fn thumbnail(m: &Message) -> Option<String> {
-    let url = m.attachments.iter().find(|a| a.is_image()).map(|a| a.proxy_url.clone()).filter(|u| !u.is_empty()).or_else(|| {
-        m.embeds.iter().find_map(|e| e.thumbnail.as_ref().or(e.image.as_ref())).and_then(|i| i.proxy_url.clone())
-    })?;
-    Some(format!("{url}{}width=144&height=144", if url.contains('?') { '&' } else { '?' }))
+    let url = m
+        .attachments
+        .iter()
+        .find(|a| a.is_image())
+        .map(|a| a.proxy_url.clone())
+        .filter(|u| !u.is_empty())
+        .or_else(|| {
+            m.embeds
+                .iter()
+                .find_map(|e| e.thumbnail.as_ref().or(e.image.as_ref()))
+                .and_then(|i| i.proxy_url.clone())
+        })?;
+    Some(format!(
+        "{url}{}width=144&height=144",
+        if url.contains('?') { '&' } else { '?' }
+    ))
 }
 
 /// The reaction a post card shows: the forum's default one (with no count
@@ -115,42 +127,95 @@ fn leading_reaction(forum: &Channel, m: &Message) -> Option<(Option<String>, u32
         (None, Some(n)) if !n.is_empty() => Some(crate::emoji::twemoji_url(n)),
         _ => None,
     };
-    if let Some(d) = forum.default_reaction_emoji.as_ref().filter(|d| d.emoji_id.is_some() || d.emoji_name.as_deref().is_some_and(|n| !n.is_empty())) {
+    if let Some(d) = forum
+        .default_reaction_emoji
+        .as_ref()
+        .filter(|d| d.emoji_id.is_some() || d.emoji_name.as_deref().is_some_and(|n| !n.is_empty()))
+    {
         let used = m.reactions.iter().find(|r| match d.emoji_id {
             Some(id) => r.emoji.id == Some(id),
             None => r.emoji.id.is_none() && r.emoji.name == d.emoji_name,
         });
-        return Some((image(d.emoji_id, d.emoji_name.as_deref(), false), used.map_or(0, |r| r.count), used.is_some_and(|r| r.me)));
+        return Some((
+            image(d.emoji_id, d.emoji_name.as_deref(), false),
+            used.map_or(0, |r| r.count),
+            used.is_some_and(|r| r.me),
+        ));
     }
     // (`max_by_key` keeps the last of equals; the first is the older reaction.)
     let top = m.reactions.iter().rev().max_by_key(|r| r.count)?;
-    Some((image(top.emoji.id, top.emoji.name.as_deref(), top.emoji.animated), top.count, top.me))
+    Some((
+        image(top.emoji.id, top.emoji.name.as_deref(), top.emoji.animated),
+        top.count,
+        top.me,
+    ))
 }
 
 /// Discord's pill: a tag (24 px on a post, 32 px in the filter row) or the
 /// sort button. Returns its response.
-fn pill(ui: &mut Ui, t: &Theme, label: &str, emoji: Option<&str>, glyph: Option<&str>, selected: bool, small: bool, sense: Sense) -> Response {
-    let (h, pad, font) = if small { (24.0, 8.0, strong(12.0)) } else { (32.0, 12.0, medium(14.0)) };
+fn pill(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    emoji: Option<&str>,
+    glyph: Option<&str>,
+    selected: bool,
+    small: bool,
+    sense: Sense,
+) -> Response {
+    let (h, pad, font) = if small {
+        (24.0, 8.0, strong(12.0))
+    } else {
+        (32.0, 12.0, medium(14.0))
+    };
     let fg = t.header_primary;
     let text = ui.painter().layout_no_wrap(label.to_string(), font, fg);
-    let lead = if emoji.is_some() || glyph.is_some() { if small { 18.0 } else { 22.0 } } else { 0.0 };
+    let lead = if emoji.is_some() || glyph.is_some() {
+        if small {
+            18.0
+        } else {
+            22.0
+        }
+    } else {
+        0.0
+    };
     let (rect, resp) = ui.allocate_exact_size(vec2(pad * 2.0 + lead + text.size().x, h), sense);
     let hovered = resp.hovered() && sense != Sense::hover();
     let (fill, border) = if selected {
         let a = t.accent;
-        (crate::style::rgba(a.r(), a.g(), a.b(), if hovered { 82 } else { 38 }), a)
+        (
+            crate::style::rgba(a.r(), a.g(), a.b(), if hovered { 82 } else { 38 }),
+            a,
+        )
     } else {
         (overlay(if hovered { 0.20 } else { 0.12 }), t.border_subtle)
     };
-    ui.painter().rect(rect, h / 2.0, fill, Stroke::new(1.0_f32, border));
+    ui.painter()
+        .rect(rect, h / 2.0, fill, Stroke::new(1.0_f32, border));
     let size = if small { 14.0 } else { 16.0 };
-    let at = Rect::from_center_size(pos2(rect.left() + pad + size / 2.0, rect.center().y), vec2(size, size));
+    let at = Rect::from_center_size(
+        pos2(rect.left() + pad + size / 2.0, rect.center().y),
+        vec2(size, size),
+    );
     if let Some(url) = emoji {
         egui::Image::new(url.to_string()).paint_at(ui, at);
     } else if let Some(g) = glyph {
-        ui.painter().text(at.center(), Align2::CENTER_CENTER, g, icon_font(size - 2.0), fg);
+        ui.painter().text(
+            at.center(),
+            Align2::CENTER_CENTER,
+            g,
+            icon_font(size - 2.0),
+            fg,
+        );
     }
-    ui.painter().galley(pos2(rect.left() + pad + lead, rect.center().y - text.size().y / 2.0), text, fg);
+    ui.painter().galley(
+        pos2(
+            rect.left() + pad + lead,
+            rect.center().y - text.size().y / 2.0,
+        ),
+        text,
+        fg,
+    );
     if sense == Sense::hover() {
         resp
     } else {
@@ -185,20 +250,35 @@ fn post_card(ui: &mut Ui, t: &Theme, c: &Card) -> Response {
     }
     let hovered = resp.hovered();
     // (A translucent lift, so a client theme's gradient still shows through.)
-    let (fill, border) = if hovered { (overlay(0.08), t.interactive_muted) } else { (Color32::TRANSPARENT, t.border_subtle) };
-    ui.painter().rect(rect, 12.0, fill, Stroke::new(1.0_f32, border));
+    let (fill, border) = if hovered {
+        (overlay(0.08), t.interactive_muted)
+    } else {
+        (Color32::TRANSPARENT, t.border_subtle)
+    };
+    ui.painter()
+        .rect(rect, 12.0, fill, Stroke::new(1.0_f32, border));
 
     let left = rect.left() + 11.0;
     let right = rect.right() - 11.0 - if c.thumb.is_some() { 84.0 } else { 0.0 };
-    let clip = ui.painter_at(Rect::from_min_max(pos2(left, rect.top()), pos2(right, rect.bottom())));
-    let dim = if c.unread { t.header_primary } else { t.text_muted };
+    let clip = ui.painter_at(Rect::from_min_max(
+        pos2(left, rect.top()),
+        pos2(right, rect.bottom()),
+    ));
+    let dim = if c.unread {
+        t.header_primary
+    } else {
+        t.text_muted
+    };
     let mut y = rect.top() + 13.0;
 
     // Tags: at most three, then "+N".
     if has_tags {
         let mut x = left;
         let shown = c.tags.len().min(3);
-        let mut labels: Vec<(String, Option<String>)> = c.tags[..shown].iter().map(|tag| (tag.name.clone(), tag_emoji(tag))).collect();
+        let mut labels: Vec<(String, Option<String>)> = c.tags[..shown]
+            .iter()
+            .map(|tag| (tag.name.clone(), tag_emoji(tag)))
+            .collect();
         if c.tags.len() > shown {
             labels.push((format!("+{}", c.tags.len() - shown), None));
         }
@@ -206,11 +286,23 @@ fn post_card(ui: &mut Ui, t: &Theme, c: &Card) -> Response {
             let text = clip.layout_no_wrap(label, strong(12.0), t.header_primary);
             let lead = if emoji.is_some() { 18.0 } else { 0.0 };
             let r = Rect::from_min_size(pos2(x, y), vec2(16.0 + lead + text.size().x, 24.0));
-            clip.rect(r, 12.0, overlay(0.12), Stroke::new(1.0_f32, t.border_subtle));
+            clip.rect(
+                r,
+                12.0,
+                overlay(0.12),
+                Stroke::new(1.0_f32, t.border_subtle),
+            );
             if let Some(url) = emoji {
-                egui::Image::new(url).paint_at(ui, Rect::from_center_size(pos2(r.left() + 15.0, r.center().y), vec2(14.0, 14.0)));
+                egui::Image::new(url).paint_at(
+                    ui,
+                    Rect::from_center_size(pos2(r.left() + 15.0, r.center().y), vec2(14.0, 14.0)),
+                );
             }
-            clip.galley(pos2(r.left() + 8.0 + lead, r.center().y - text.size().y / 2.0), text, t.header_primary);
+            clip.galley(
+                pos2(r.left() + 8.0 + lead, r.center().y - text.size().y / 2.0),
+                text,
+                t.header_primary,
+            );
             x = r.right() + 8.0;
         }
         y += 32.0;
@@ -220,7 +312,12 @@ fn post_card(ui: &mut Ui, t: &Theme, c: &Card) -> Response {
     let mut x = left;
     for (on, glyph) in [(c.pinned, icon::PIN), (c.locked, icon::TEXT_LOCK)] {
         if on {
-            super::paint_icon(&clip, Rect::from_center_size(pos2(x + 9.0, y + 12.0), vec2(18.0, 18.0)), glyph, t.interactive_normal);
+            super::paint_icon(
+                &clip,
+                Rect::from_center_size(pos2(x + 9.0, y + 12.0), vec2(18.0, 18.0)),
+                glyph,
+                t.interactive_normal,
+            );
             x += 24.0;
         }
     }
@@ -233,16 +330,34 @@ fn post_card(ui: &mut Ui, t: &Theme, c: &Card) -> Response {
     match &c.preview {
         None => {}
         Some(Some((author, text))) => {
-            let label = if text.is_empty() { author.clone() } else { format!("{author}:") };
-            let r = super::paint_text_emoji(ui, &clip, pos2(left, y + 9.0), &label, strong(14.0), dim);
+            let label = if text.is_empty() {
+                author.clone()
+            } else {
+                format!("{author}:")
+            };
+            let r =
+                super::paint_text_emoji(ui, &clip, pos2(left, y + 9.0), &label, strong(14.0), dim);
             if !text.is_empty() {
                 let font = medium(14.0);
                 let text = super::elide_text_emoji(ui, text, &font, right - r.right() - 4.0);
-                super::paint_text_emoji(ui, &clip, pos2(r.right() + 4.0, y + 9.0), &text, font, dim);
+                super::paint_text_emoji(
+                    ui,
+                    &clip,
+                    pos2(r.right() + 4.0, y + 9.0),
+                    &text,
+                    font,
+                    dim,
+                );
             }
         }
         Some(None) => {
-            clip.text(pos2(left, y + 9.0), Align2::LEFT_CENTER, "Original message was deleted", FontId::proportional(14.0), t.text_muted);
+            clip.text(
+                pos2(left, y + 9.0),
+                Align2::LEFT_CENTER,
+                "Original message was deleted",
+                FontId::proportional(14.0),
+                t.text_muted,
+            );
         }
     }
     y += 26.0;
@@ -252,25 +367,75 @@ fn post_card(ui: &mut Ui, t: &Theme, c: &Card) -> Response {
     let mut x = left;
     if let Some((image, count, mine)) = &c.reaction {
         // (Nobody has used the forum's reaction yet: just the emoji.)
-        let text = clip.layout_no_wrap(if *count > 0 { count.to_string() } else { String::new() }, strong(14.0), t.interactive_normal);
-        let w = if *count > 0 { 6.0 + 20.0 + 6.0 + text.size().x + 8.0 } else { 32.0 };
+        let text = clip.layout_no_wrap(
+            if *count > 0 {
+                count.to_string()
+            } else {
+                String::new()
+            },
+            strong(14.0),
+            t.interactive_normal,
+        );
+        let w = if *count > 0 {
+            6.0 + 20.0 + 6.0 + text.size().x + 8.0
+        } else {
+            32.0
+        };
         let r = Rect::from_min_size(pos2(x, mid - 14.0), vec2(w, 28.0));
         let a = t.accent;
-        let (fill, border) = if *mine { (crate::style::rgba(a.r(), a.g(), a.b(), 38), a) } else { (overlay(0.12), Color32::TRANSPARENT) };
+        let (fill, border) = if *mine {
+            (crate::style::rgba(a.r(), a.g(), a.b(), 38), a)
+        } else {
+            (overlay(0.12), Color32::TRANSPARENT)
+        };
         clip.rect(r, 8.0, fill, Stroke::new(1.0_f32, border));
         if let Some(url) = image {
-            egui::Image::new(url.clone()).paint_at(ui, Rect::from_center_size(pos2(r.left() + 16.0, mid), vec2(20.0, 20.0)));
+            egui::Image::new(url.clone()).paint_at(
+                ui,
+                Rect::from_center_size(pos2(r.left() + 16.0, mid), vec2(20.0, 20.0)),
+            );
         }
-        clip.galley(pos2(r.left() + 33.0, mid - text.size().y / 2.0), text, t.interactive_normal);
+        clip.galley(
+            pos2(r.left() + 33.0, mid - text.size().y / 2.0),
+            text,
+            t.interactive_normal,
+        );
         x = r.right() + 12.0;
     }
-    clip.text(pos2(x + 7.0, mid + 1.0), Align2::CENTER_CENTER, icon::MESSAGE, icon_font(14.0), t.text_normal);
-    let r = clip.text(pos2(x + 18.0, mid), Align2::LEFT_CENTER, c.messages.to_string(), medium(14.0), t.text_normal);
-    let r = clip.text(pos2(r.right() + 8.0, mid), Align2::LEFT_CENTER, "•", FontId::proportional(16.0), t.interactive_muted);
-    clip.text(pos2(r.right() + 8.0, mid), Align2::LEFT_CENTER, &c.when, FontId::proportional(14.0), t.text_normal);
+    clip.text(
+        pos2(x + 7.0, mid + 1.0),
+        Align2::CENTER_CENTER,
+        icon::MESSAGE,
+        icon_font(14.0),
+        t.text_normal,
+    );
+    let r = clip.text(
+        pos2(x + 18.0, mid),
+        Align2::LEFT_CENTER,
+        c.messages.to_string(),
+        medium(14.0),
+        t.text_normal,
+    );
+    let r = clip.text(
+        pos2(r.right() + 8.0, mid),
+        Align2::LEFT_CENTER,
+        "•",
+        FontId::proportional(16.0),
+        t.interactive_muted,
+    );
+    clip.text(
+        pos2(r.right() + 8.0, mid),
+        Align2::LEFT_CENTER,
+        &c.when,
+        FontId::proportional(14.0),
+        t.text_normal,
+    );
 
     if let Some(url) = &c.thumb {
-        let r = Rect::from_min_size(pos2(rect.right() - 11.0 - 72.0, rect.top() + 13.0), vec2(72.0, 72.0));
+        let r = Rect::from_min_size(
+            pos2(rect.right() - 11.0 - 72.0, rect.top() + 13.0),
+            vec2(72.0, 72.0),
+        );
         ui.painter().rect_filled(r, 8.0, overlay(0.12));
         super::paint_cover(ui, r, url, egui::Rounding::same(8.0));
     }
@@ -291,7 +456,12 @@ impl RustCord {
         );
         if !f.tags.is_empty() {
             path += "&tag=";
-            path += &f.tags.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(",");
+            path += &f
+                .tags
+                .iter()
+                .map(|t| t.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
         }
         let tag = format!("forum:{ch}:{}", f.generation);
         self.api(&tag, reqwest::Method::GET, path, None);
@@ -344,9 +514,12 @@ impl RustCord {
         if self.forum.search.as_ref().is_none_or(|s| s.0 != needle) {
             self.forum.search = Some((needle.to_string(), None));
             self.forum.stale.extend(self.forum.search_tag.take());
-            self.forum.search_due = Some(std::time::Instant::now() + std::time::Duration::from_millis(300));
+            self.forum.search_due =
+                Some(std::time::Instant::now() + std::time::Duration::from_millis(300));
         }
-        let Some(due) = self.forum.search_due else { return };
+        let Some(due) = self.forum.search_due else {
+            return;
+        };
         let now = std::time::Instant::now();
         if now < due {
             self.ctx.request_repaint_after(due - now);
@@ -358,7 +531,13 @@ impl RustCord {
         let mut path = format!("/channels/{ch}/threads/search?name={name}&tag_setting=match_some");
         if !self.forum.tags.is_empty() {
             path += "&tag=";
-            path += &self.forum.tags.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(",");
+            path += &self
+                .forum
+                .tags
+                .iter()
+                .map(|t| t.to_string())
+                .collect::<Vec<_>>()
+                .join(",");
         }
         let tag = format!("forum:{ch}:{}", self.forum.generation);
         self.api(&tag, reqwest::Method::GET, path, None);
@@ -368,8 +547,16 @@ impl RustCord {
     /// Take the list request's answer (and drop answers nobody waits for).
     fn forum_poll(&mut self) {
         let stale = std::mem::take(&mut self.forum.stale);
-        self.forum.stale = stale.into_iter().filter(|t| self.api_take(t).is_none() && self.api_busy(t)).collect();
-        if let Some(result) = self.forum.search_tag.clone().and_then(|tag| self.api_take(&tag)) {
+        self.forum.stale = stale
+            .into_iter()
+            .filter(|t| self.api_take(t).is_none() && self.api_busy(t))
+            .collect();
+        if let Some(result) = self
+            .forum
+            .search_tag
+            .clone()
+            .and_then(|tag| self.api_take(&tag))
+        {
             self.forum.search_tag = None;
             let ids = match result {
                 Ok(v) => self.forum_keep(&v).0,
@@ -383,7 +570,12 @@ impl RustCord {
             }
         }
         // Active posts: all of them, a page after another (up to 200).
-        if let Some(result) = self.forum.active_tag.clone().and_then(|tag| self.api_take(&tag)) {
+        if let Some(result) = self
+            .forum
+            .active_tag
+            .clone()
+            .and_then(|tag| self.api_take(&tag))
+        {
             self.forum.active_tag = None;
             self.forum.active_loaded = true;
             match result {
@@ -404,8 +596,12 @@ impl RustCord {
                 Err(e) => log::warn!("forum: active posts: {e}"),
             }
         }
-        let Some(tag) = self.forum.tag.clone() else { return };
-        let Some(result) = self.api_take(&tag) else { return };
+        let Some(tag) = self.forum.tag.clone() else {
+            return;
+        };
+        let Some(result) = self.api_take(&tag) else {
+            return;
+        };
         self.forum.tag = None;
         self.forum.loaded = true;
         match result {
@@ -433,7 +629,7 @@ impl RustCord {
     pub(super) fn forum_ui(&mut self, ui: &mut Ui, channel: &Channel) {
         let t = self.theme.clone();
         let ch = channel.id;
-        self.render_plugin_surface(ui,rencord::surfaces::Surface::Forum{channel:ch});
+        self.render_plugin_surface(ui, rencord::surfaces::Surface::Forum { channel: ch });
         if self.forum.channel != Some(ch) {
             let mut stale = std::mem::take(&mut self.forum.stale);
             stale.extend(self.forum.tag.take());
@@ -450,7 +646,11 @@ impl RustCord {
         }
         self.forum_poll();
         // (With no form open, the box searches the posts by title.)
-        let needle = if self.forum.draft.is_none() { self.forum.query.trim().to_string() } else { String::new() };
+        let needle = if self.forum.draft.is_none() {
+            self.forum.query.trim().to_string()
+        } else {
+            String::new()
+        };
         self.forum_search(ch, &needle);
         match self.api_take("forum:create") {
             Some(Ok(v)) => {
@@ -470,10 +670,14 @@ impl RustCord {
         }
 
         let can_post = self.store.can_send(channel);
-        let can_moderate = self.store.channel_perms(channel).map_or(true, |p| p & MANAGE_THREADS != 0);
+        let can_moderate = self
+            .store
+            .channel_perms(channel)
+            .map_or(true, |p| p & MANAGE_THREADS != 0);
         let posting = self.api_busy("forum:create");
         let title_id = egui::Id::new("forum_title");
-        let (mut open, mut reload, mut more, mut submit, mut cancel) = (None, false, false, false, false);
+        let (mut open, mut reload, mut more, mut submit, mut cancel) =
+            (None, false, false, false, false);
         let mut toggle_tag = None;
         let mut sort_at = None;
 
@@ -703,7 +907,11 @@ impl RustCord {
         let was_open = self.forum.sort_menu.is_some();
         self.forum_sort_menu(ui.ctx(), &t, &mut reload);
         if let Some(at) = sort_at {
-            self.forum.sort_menu = if was_open { None } else { Some((at, ui.ctx().cumulative_pass_nr())) };
+            self.forum.sort_menu = if was_open {
+                None
+            } else {
+                Some((at, ui.ctx().cumulative_pass_nr()))
+            };
         }
         if let Some(id) = toggle_tag {
             let tags = &mut self.forum.tags;
@@ -728,7 +936,12 @@ impl RustCord {
                     "applied_tags": d.tags.iter().map(|i| i.to_string()).collect::<Vec<_>>(),
                     "message": { "content": d.message.trim() },
                 });
-                self.api("forum:create", reqwest::Method::POST, format!("/channels/{ch}/threads"), Some(body));
+                self.api(
+                    "forum:create",
+                    reqwest::Method::POST,
+                    format!("/channels/{ch}/threads"),
+                    Some(body),
+                );
             }
         }
         if reload {
@@ -747,39 +960,79 @@ impl RustCord {
 
     /// The sort pill's menu: Discord's "Sort by" choices.
     fn forum_sort_menu(&mut self, ctx: &egui::Context, t: &Theme, reload: &mut bool) {
-        let Some((at, opened)) = self.forum.sort_menu else { return };
+        let Some((at, opened)) = self.forum.sort_menu else {
+            return;
+        };
         let mut pick = None;
-        let area = egui::Area::new(egui::Id::new("forum_sort")).order(egui::Order::Foreground).fixed_pos(at).constrain(true).show(ctx, |ui| {
-            Frame::none()
-                .fill(t.bg_floating)
-                .rounding(8.0)
-                .stroke(Stroke::new(1.0_f32, t.border_subtle))
-                .shadow(egui::epaint::Shadow { offset: vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(140) })
-                .inner_margin(8.0)
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-                    ui.set_width(204.0);
-                    let (r, _) = ui.allocate_exact_size(vec2(204.0, 24.0), Sense::hover());
-                    ui.painter().text(pos2(r.left() + 8.0, r.center().y), Align2::LEFT_CENTER, "Sort by", strong(12.0), t.text_muted);
-                    for (label, by_creation) in [("Recently Active", false), ("Date Posted", true)] {
-                        let (r, resp) = ui.allocate_exact_size(vec2(204.0, 32.0), Sense::click());
-                        if resp.hovered() {
-                            ui.painter().rect_filled(r, 4.0, t.bg_hover);
+        let area = egui::Area::new(egui::Id::new("forum_sort"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(at)
+            .constrain(true)
+            .show(ctx, |ui| {
+                Frame::none()
+                    .fill(t.bg_floating)
+                    .rounding(8.0)
+                    .stroke(Stroke::new(1.0_f32, t.border_subtle))
+                    .shadow(egui::epaint::Shadow {
+                        offset: vec2(0.0, 8.0),
+                        blur: 24.0,
+                        spread: 0.0,
+                        color: Color32::from_black_alpha(140),
+                    })
+                    .inner_margin(8.0)
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+                        ui.set_width(204.0);
+                        let (r, _) = ui.allocate_exact_size(vec2(204.0, 24.0), Sense::hover());
+                        ui.painter().text(
+                            pos2(r.left() + 8.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            "Sort by",
+                            strong(12.0),
+                            t.text_muted,
+                        );
+                        for (label, by_creation) in
+                            [("Recently Active", false), ("Date Posted", true)]
+                        {
+                            let (r, resp) =
+                                ui.allocate_exact_size(vec2(204.0, 32.0), Sense::click());
+                            if resp.hovered() {
+                                ui.painter().rect_filled(r, 4.0, t.bg_hover);
+                            }
+                            ui.painter().text(
+                                pos2(r.left() + 8.0, r.center().y),
+                                Align2::LEFT_CENTER,
+                                label,
+                                medium(14.0),
+                                if resp.hovered() {
+                                    t.header_primary
+                                } else {
+                                    t.interactive_normal
+                                },
+                            );
+                            // Discord's radio mark on the right.
+                            let c = pos2(r.right() - 16.0, r.center().y);
+                            let on = self.forum.by_creation == by_creation;
+                            ui.painter().circle_stroke(
+                                c,
+                                8.0,
+                                Stroke::new(
+                                    2.0_f32,
+                                    if on { t.accent } else { t.interactive_normal },
+                                ),
+                            );
+                            if on {
+                                ui.painter().circle_filled(c, 4.0, t.accent);
+                            }
+                            if resp
+                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                .clicked()
+                            {
+                                pick = Some(by_creation);
+                            }
                         }
-                        ui.painter().text(pos2(r.left() + 8.0, r.center().y), Align2::LEFT_CENTER, label, medium(14.0), if resp.hovered() { t.header_primary } else { t.interactive_normal });
-                        // Discord's radio mark on the right.
-                        let c = pos2(r.right() - 16.0, r.center().y);
-                        let on = self.forum.by_creation == by_creation;
-                        ui.painter().circle_stroke(c, 8.0, Stroke::new(2.0_f32, if on { t.accent } else { t.interactive_normal }));
-                        if on {
-                            ui.painter().circle_filled(c, 4.0, t.accent);
-                        }
-                        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                            pick = Some(by_creation);
-                        }
-                    }
-                });
-        });
+                    });
+            });
         let outside = area.response.clicked_elsewhere() && ctx.cumulative_pass_nr() > opened + 1;
         if let Some(by_creation) = pick {
             if self.forum.by_creation != by_creation {

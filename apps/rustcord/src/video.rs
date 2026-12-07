@@ -57,11 +57,17 @@ fn decode_limits(key: &str) -> (usize, usize, usize) {
 /// thumbnail's.
 fn decode_limits_within(key: &str, normal: (usize, usize)) -> (usize, usize, usize) {
     let fragment = key.rsplit('#').next().unwrap_or("");
-    if let Some(w) = fragment.strip_prefix(EFFECT_TAG).and_then(|w| w.parse::<usize>().ok()) {
+    if let Some(w) = fragment
+        .strip_prefix(EFFECT_TAG)
+        .and_then(|w| w.parse::<usize>().ok())
+    {
         // As wide as the card; the height follows the picture's shape.
         return (w.clamp(1, EFFECT_MAX.0), EFFECT_MAX.1, MAX_FRAMES);
     }
-    let thumb = fragment.rsplit_once(THUMB_TAG).and_then(|(_, s)| s.split_once('x')).and_then(|(w, h)| Some((w.parse().ok()?, h.trim_end_matches('~').parse().ok()?)));
+    let thumb = fragment
+        .rsplit_once(THUMB_TAG)
+        .and_then(|(_, s)| s.split_once('x'))
+        .and_then(|(w, h)| Some((w.parse().ok()?, h.trim_end_matches('~').parse().ok()?)));
     match thumb {
         Some((w, h)) => (usize::min(w, MAX_W), usize::min(h, MAX_W), MAX_THUMB_FRAMES),
         None => (normal.0, normal.1, MAX_FRAMES),
@@ -71,7 +77,12 @@ fn decode_limits_within(key: &str, normal: (usize, usize)) -> (usize, usize, usi
 /// Whether `url`'s clip is decoded, decoding or released (asking for its
 /// frames then starts nothing new).
 pub fn known(url: &str) -> bool {
-    LOADER.get().is_some_and(|l| l.clips.lock().is_ok_and(|c| c.get(clip_key(url).as_ref()).is_some_and(|s| !matches!(s, State::Wanted(..)))))
+    LOADER.get().is_some_and(|l| {
+        l.clips.lock().is_ok_and(|c| {
+            c.get(clip_key(url).as_ref())
+                .is_some_and(|s| !matches!(s, State::Wanted(..)))
+        })
+    })
 }
 /// One shared animation clock: ~30 redraws a second at most.
 const TICK_MS: u64 = 33;
@@ -175,18 +186,37 @@ struct Stored {
 impl Frames {
     fn push(&mut self, frame: Packed) {
         let i = self.stored.len();
-        let last = self.last.get_mut().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let before = last.as_ref().filter(|(j, p)| *j + 1 == i && !i.is_multiple_of(WHOLE_EVERY) && (p.w, p.h, p.data.len()) == (frame.w, frame.h, frame.data.len()));
+        let last = self
+            .last
+            .get_mut()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let before = last.as_ref().filter(|(j, p)| {
+            *j + 1 == i
+                && !i.is_multiple_of(WHOLE_EVERY)
+                && (p.w, p.h, p.data.len()) == (frame.w, frame.h, frame.data.len())
+        });
         let (lz4, diff) = match before {
             Some((_, p)) => {
-                let d: Vec<u8> = frame.data.iter().zip(p.data.iter()).map(|(a, b)| a.wrapping_sub(*b)).collect();
+                let d: Vec<u8> = frame
+                    .data
+                    .iter()
+                    .zip(p.data.iter())
+                    .map(|(a, b)| a.wrapping_sub(*b))
+                    .collect();
                 (lz4_flex::block::compress(&d), true)
             }
             None => (lz4_flex::block::compress(&frame.data), false),
         };
         let at = self.bytes.len();
         self.bytes.extend(&lz4);
-        self.stored.push(Stored { w: frame.w, h: frame.h, at, lz4_len: lz4.len(), len: frame.data.len(), diff });
+        self.stored.push(Stored {
+            w: frame.w,
+            h: frame.h,
+            at,
+            lz4_len: lz4.len(),
+            len: frame.data.len(),
+            diff,
+        });
         *last = Some((i, frame));
     }
 
@@ -209,7 +239,10 @@ impl Frames {
     }
 
     fn byte_size(&self) -> usize {
-        let last = self.last.lock().map_or(0, |l| l.as_ref().map_or(0, |(_, p)| p.data.len()));
+        let last = self
+            .last
+            .lock()
+            .map_or(0, |l| l.as_ref().map_or(0, |(_, p)| p.data.len()));
         self.bytes.len() + last
     }
 
@@ -225,7 +258,11 @@ impl Frames {
                 }
                 p
             }
-            _ => Packed { w: s.w, h: s.h, data: bytes.into_boxed_slice() },
+            _ => Packed {
+                w: s.w,
+                h: s.h,
+                data: bytes.into_boxed_slice(),
+            },
         }
     }
 
@@ -233,7 +270,10 @@ impl Frames {
     /// it comes before, else from the whole one before it.
     fn with_frame<R>(&self, idx: usize, f: impl FnOnce(&Packed) -> R) -> R {
         let idx = idx.min(self.len().saturating_sub(1));
-        let mut last = self.last.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut last = self
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let whole = (0..=idx).rev().find(|&j| !self.stored[j].diff).unwrap_or(0);
         let (mut at, mut frame) = match last.take() {
             Some((j, p)) if (whole..=idx).contains(&j) => (j, p),
@@ -259,7 +299,11 @@ impl Frames {
         for i in 0..self.len() {
             let f = self.rebuild(i, frame.take());
             if i % n == 0 {
-                out.push(Packed { w: f.w, h: f.h, data: f.data.clone() });
+                out.push(Packed {
+                    w: f.w,
+                    h: f.h,
+                    data: f.data.clone(),
+                });
             }
             frame = Some(f);
         }
@@ -272,7 +316,11 @@ impl Frames {
     fn done(mut self) -> Frames {
         self.bytes.done();
         self.stored.shrink_to_fit();
-        Frames { stored: self.stored, bytes: self.bytes, last: Mutex::new(None) }
+        Frames {
+            stored: self.stored,
+            bytes: self.bytes,
+            last: Mutex::new(None),
+        }
     }
 }
 
@@ -385,8 +433,19 @@ impl Mapping {
         #[cfg(not(windows))]
         let at = unsafe {
             let flags = libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_NORESERVE;
-            let at = libc::mmap(std::ptr::null_mut(), room, libc::PROT_READ | libc::PROT_WRITE, flags, -1, 0);
-            if at == libc::MAP_FAILED { std::ptr::null_mut() } else { at }
+            let at = libc::mmap(
+                std::ptr::null_mut(),
+                room,
+                libc::PROT_READ | libc::PROT_WRITE,
+                flags,
+                -1,
+                0,
+            );
+            if at == libc::MAP_FAILED {
+                std::ptr::null_mut()
+            } else {
+                at
+            }
         };
         let at = std::ptr::NonNull::new(at.cast())?;
         Some(Mapping {
@@ -407,17 +466,33 @@ impl Mapping {
             let to = len.next_multiple_of(COMMIT_STEP).min(self.room);
             // SAFETY: pages within the mapping's own reserved room.
             let ok = unsafe {
-                use windows_sys::Win32::System::Memory::{VirtualAlloc, MEM_COMMIT, PAGE_READWRITE};
-                !VirtualAlloc(self.at.as_ptr().add(self.committed).cast(), to - self.committed, MEM_COMMIT, PAGE_READWRITE).is_null()
+                use windows_sys::Win32::System::Memory::{
+                    VirtualAlloc, MEM_COMMIT, PAGE_READWRITE,
+                };
+                !VirtualAlloc(
+                    self.at.as_ptr().add(self.committed).cast(),
+                    to - self.committed,
+                    MEM_COMMIT,
+                    PAGE_READWRITE,
+                )
+                .is_null()
             };
             if !ok {
-                std::alloc::handle_alloc_error(std::alloc::Layout::array::<u8>(to).unwrap_or(std::alloc::Layout::new::<u8>()));
+                std::alloc::handle_alloc_error(
+                    std::alloc::Layout::array::<u8>(to).unwrap_or(std::alloc::Layout::new::<u8>()),
+                );
             }
             self.committed = to;
         }
         // SAFETY: `len` is within the mapping, and its memory is promised (or,
         // off Windows, taken when written).
-        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.at.as_ptr().add(self.len), bytes.len()) };
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                bytes.as_ptr(),
+                self.at.as_ptr().add(self.len),
+                bytes.len(),
+            )
+        };
         self.len = len;
     }
 
@@ -478,7 +553,11 @@ impl Packed {
                 vs[cy * cw + cx] = (((128 * r - 107 * g - 21 * b) >> 8) + 128).clamp(0, 255) as u8;
             }
         }
-        Self { w, h, data: data.into_boxed_slice() }
+        Self {
+            w,
+            h,
+            data: data.into_boxed_slice(),
+        }
     }
 
     fn unpack(&self) -> ColorImage {
@@ -499,12 +578,17 @@ impl Packed {
                 let b = (l + ((454 * u) >> 8)).clamp(0, 255) as u8;
                 pixels.push(match alphas.get(y * w + x) {
                     // (Premultiplied: colour never above its alpha.)
-                    Some(&a) => egui::Color32::from_rgba_premultiplied(r.min(a), g.min(a), b.min(a), a),
+                    Some(&a) => {
+                        egui::Color32::from_rgba_premultiplied(r.min(a), g.min(a), b.min(a), a)
+                    }
                     None => egui::Color32::from_rgb(r, g, b),
                 });
             }
         }
-        ColorImage { size: [w, h], pixels }
+        ColorImage {
+            size: [w, h],
+            pixels,
+        }
     }
 }
 
@@ -534,7 +618,10 @@ impl Collected {
     /// decoder hands over at most `limit`, for a clip of at most `max_frames`.
     fn expecting(count: Option<usize>, limit: usize, max_frames: usize) -> Self {
         let keep_every = count.map_or(0, |n| n.min(limit).div_ceil(max_frames).max(1));
-        Self { keep_every, ..Self::default() }
+        Self {
+            keep_every,
+            ..Self::default()
+        }
     }
 
     /// Whether the next frame is one to keep (else [`Self::skip`] it: no
@@ -588,11 +675,20 @@ impl Collected {
             }
             i % keep_every == 0
         };
-        let frames: Vec<Arc<ColorImage>> = self.rgba.into_iter().enumerate().filter_map(|(i, (f, ms))| keep(i, ms).then_some(f)).collect();
+        let frames: Vec<Arc<ColorImage>> = self
+            .rgba
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, (f, ms))| keep(i, ms).then_some(f))
+            .collect();
         for (i, ms) in self.packed_ms.into_iter().enumerate() {
             keep(i, ms);
         }
-        Ok(Clip { frames, packed: self.packed.finish(keep_every), ends_ms })
+        Ok(Clip {
+            frames,
+            packed: self.packed.finish(keep_every),
+            ends_ms,
+        })
     }
 }
 
@@ -615,18 +711,36 @@ impl Clip {
     }
 
     fn byte_size(&self) -> usize {
-        self.frames.iter().map(|f| f.pixels.len() * 4).sum::<usize>() + self.packed.byte_size()
+        self.frames
+            .iter()
+            .map(|f| f.pixels.len() * 4)
+            .sum::<usize>()
+            + self.packed.byte_size()
     }
 
     /// This clip with only its first frame (packed, if its frames are: a
     /// third of the memory, or less).
     fn still(&self) -> Clip {
         if self.packed.is_empty() {
-            return Clip { frames: vec![self.image(0)], packed: Frames::default(), ends_ms: vec![0] };
+            return Clip {
+                frames: vec![self.image(0)],
+                packed: Frames::default(),
+                ends_ms: vec![0],
+            };
         }
         let mut packed = Frames::default();
-        self.packed.with_frame(0, |first| packed.push(Packed { w: first.w, h: first.h, data: first.data.clone() }));
-        Clip { frames: Vec::new(), packed: packed.finish(1), ends_ms: vec![0] }
+        self.packed.with_frame(0, |first| {
+            packed.push(Packed {
+                w: first.w,
+                h: first.h,
+                data: first.data.clone(),
+            })
+        });
+        Clip {
+            frames: Vec::new(),
+            packed: packed.finish(1),
+            ends_ms: vec![0],
+        }
     }
 }
 
@@ -651,58 +765,80 @@ pub struct VideoLoader {
 static LOADER: OnceLock<Arc<VideoLoader>> = OnceLock::new();
 
 pub fn install(ctx: &egui::Context) {
-    let loader = LOADER.get_or_init(|| Arc::new(VideoLoader::default())).clone();
+    let loader = LOADER
+        .get_or_init(|| Arc::new(VideoLoader::default()))
+        .clone();
     let _ = CTX.set(ctx.clone());
     // Two decode threads for all animations (not a thread per GIF).
     let (tx, rx) = std::sync::mpsc::channel::<(String, Arc<[u8]>)>();
     let rx = Arc::new(Mutex::new(rx));
     for i in 0..2 {
         let (rx, ctx) = (rx.clone(), ctx.clone());
-        let _ = std::thread::Builder::new().name(format!("rustcord-anim-{i}")).spawn(move || loop {
-            let job = rx.lock().ok().and_then(|r| r.recv().ok());
-            let Some((key, bytes)) = job else { return };
-            let file = key.clone();
-            let result = if bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
-                // Lottie (Discord's own stickers): JSON drawn frame by frame.
-                decode_lottie(&bytes, &key)
-            } else if bytes.starts_with(b"GIF8") {
-                decode_gif(&bytes, decode_limits(&key))
-            } else if bytes.starts_with(b"\x89PNG") {
-                // Avatar decorations and profile effects: animated PNG (APNG).
-                decode_apng(&bytes, decode_limits_within(&key, EFFECT_MAX))
-            } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-                decode_webp(&bytes, decode_limits_within(&key, EFFECT_MAX))
-            } else {
-                decode_mp4(&bytes, decode_limits(&key))
-            };
-            let state = match result {
-                Ok(clip) => {
-                    let size = clip.frames.first().map(|f| f.size).or_else(|| clip.packed.size()).unwrap_or_default();
-                    log::debug!("anim: {} decoded, {} frames at {}x{}, {} KB", crate::net_images::log_url(&key), clip.len(), size[0], size[1], clip.byte_size() / 1024);
-                    State::Ready(Arc::new(clip), Instant::now())
-                }
-                Err(e) => {
-                    log::debug!("animation decode failed for {}: {e}", crate::net_images::log_url(&key));
-                    State::Failed(e)
-                }
-            };
-            if let Some(l) = LOADER.get() {
-                if let Ok(mut c) = l.clips.lock() {
-                    // Only if not forgotten meanwhile.
-                    if matches!(c.get(&key), Some(State::Decoding | State::Released(_, true))) {
-                        c.insert(key, state);
+        let _ = std::thread::Builder::new()
+            .name(format!("rustcord-anim-{i}"))
+            .spawn(move || loop {
+                let job = rx.lock().ok().and_then(|r| r.recv().ok());
+                let Some((key, bytes)) = job else { return };
+                let file = key.clone();
+                let result = if bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
+                    // Lottie (Discord's own stickers): JSON drawn frame by frame.
+                    decode_lottie(&bytes, &key)
+                } else if bytes.starts_with(b"GIF8") {
+                    decode_gif(&bytes, decode_limits(&key))
+                } else if bytes.starts_with(b"\x89PNG") {
+                    // Avatar decorations and profile effects: animated PNG (APNG).
+                    decode_apng(&bytes, decode_limits_within(&key, EFFECT_MAX))
+                } else if bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+                    decode_webp(&bytes, decode_limits_within(&key, EFFECT_MAX))
+                } else {
+                    decode_mp4(&bytes, decode_limits(&key))
+                };
+                let state = match result {
+                    Ok(clip) => {
+                        let size = clip
+                            .frames
+                            .first()
+                            .map(|f| f.size)
+                            .or_else(|| clip.packed.size())
+                            .unwrap_or_default();
+                        log::debug!(
+                            "anim: {} decoded, {} frames at {}x{}, {} KB",
+                            crate::net_images::log_url(&key),
+                            clip.len(),
+                            size[0],
+                            size[1],
+                            clip.byte_size() / 1024
+                        );
+                        State::Ready(Arc::new(clip), Instant::now())
+                    }
+                    Err(e) => {
+                        log::debug!(
+                            "animation decode failed for {}: {e}",
+                            crate::net_images::log_url(&key)
+                        );
+                        State::Failed(e)
+                    }
+                };
+                if let Some(l) = LOADER.get() {
+                    if let Ok(mut c) = l.clips.lock() {
+                        // Only if not forgotten meanwhile.
+                        if matches!(
+                            c.get(&key),
+                            Some(State::Decoding | State::Released(_, true))
+                        ) {
+                            c.insert(key, state);
+                        }
                     }
                 }
-            }
-            // One more clip kept: others out of view may have to make room.
-            release_idle();
-            drop(bytes);
-            // The clip is decoded: its file isn't needed in memory any more.
-            crate::net_images::forget_file(clip_source(&file));
-            crate::diagnostics::tidy_this_thread();
-            crate::diagnostics::release_this_threads_memory();
-            ctx.request_repaint();
-        });
+                // One more clip kept: others out of view may have to make room.
+                release_idle();
+                drop(bytes);
+                // The clip is decoded: its file isn't needed in memory any more.
+                crate::net_images::forget_file(clip_source(&file));
+                crate::diagnostics::tidy_this_thread();
+                crate::diagnostics::release_this_threads_memory();
+                ctx.request_repaint();
+            });
     }
     let _ = JOBS.set(Mutex::new(tx));
     ctx.add_image_loader(loader);
@@ -756,8 +892,13 @@ fn clip_source(key: &str) -> &str {
 
 /// The clip could not be decoded (a codec Windows doesn't have, a broken file).
 pub fn failed(url: &str) -> bool {
-    let Some(loader) = LOADER.get() else { return false };
-    loader.clips.lock().is_ok_and(|c| matches!(c.get(clip_key(url).as_ref()), Some(State::Failed(_))))
+    let Some(loader) = LOADER.get() else {
+        return false;
+    };
+    loader
+        .clips
+        .lock()
+        .is_ok_and(|c| matches!(c.get(clip_key(url).as_ref()), Some(State::Failed(_))))
 }
 
 /// [`current_frame`] with the app's context (for code without one at hand).
@@ -785,7 +926,12 @@ pub fn frame_at(ctx: &egui::Context, url: &str, at_ms: u64, looped: bool) -> Opt
     frame_of(ctx, url, true, Some((at_ms, looped)))
 }
 
-fn frame_of(ctx: &egui::Context, url: &str, playing: bool, own_clock: Option<(u64, bool)>) -> Option<String> {
+fn frame_of(
+    ctx: &egui::Context,
+    url: &str,
+    playing: bool,
+    own_clock: Option<(u64, bool)>,
+) -> Option<String> {
     let loader = LOADER.get()?;
     let key = clip_key(url);
     let url = key.as_ref();
@@ -816,7 +962,10 @@ fn frame_of(ctx: &egui::Context, url: &str, playing: bool, own_clock: Option<(u6
             // asked: the card it is on was opened on purpose.
             None if own_clock.is_some() => Look::Start,
             None => {
-                clips.insert(url.to_string(), State::Wanted(Instant::now(), ctx.cumulative_pass_nr()));
+                clips.insert(
+                    url.to_string(),
+                    State::Wanted(Instant::now(), ctx.cumulative_pass_nr()),
+                );
                 Look::Wait(Some(SETTLE))
             }
             Some(State::Wanted(since, last)) => {
@@ -863,11 +1012,16 @@ fn frame_of(ctx: &egui::Context, url: &str, playing: bool, own_clock: Option<(u6
     let now = match own_clock {
         Some((at, true)) => at % total,
         // Played through: its last frame, and nothing more to wake for.
-        Some((at, false)) if at >= total => return Some(format!("{url}{FRAME_TAG}{}", clip.len() - 1)),
+        Some((at, false)) if at >= total => {
+            return Some(format!("{url}{FRAME_TAG}{}", clip.len() - 1))
+        }
         Some((at, false)) => at,
         None => t % total,
     };
-    let idx = clip.ends_ms.partition_point(|&end| end <= now).min(clip.len() - 1);
+    let idx = clip
+        .ends_ms
+        .partition_point(|&end| end <= now)
+        .min(clip.len() - 1);
     // The shared clock: the next redraw this clip needs, moved onto a global
     // 33 ms grid so every animation on screen asks for the *same* moment —
     // any number of them then costs ≤ 30 redraws a second.
@@ -879,7 +1033,9 @@ fn frame_of(ctx: &egui::Context, url: &str, playing: bool, own_clock: Option<(u6
     // egui wakes one predicted frame *before* any delay it's given (to not
     // overshoot); without adding it back, 33 ms became ~17 ms (60 fps).
     let early = ctx.input(|i| i.predicted_dt).max(0.0) as f64;
-    ctx.request_repaint_after(std::time::Duration::from_secs_f64((tick - t) as f64 / 1000.0 + early));
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+        (tick - t) as f64 / 1000.0 + early,
+    ));
     Some(format!("{url}{FRAME_TAG}{idx}"))
 }
 
@@ -925,13 +1081,17 @@ impl Drop for InFlight {
 /// decoded, and as its frames come).
 pub fn release_idle() {
     let Some(loader) = LOADER.get() else { return };
-    let Ok(mut clips) = loader.clips.lock() else { return };
+    let Ok(mut clips) = loader.clips.lock() else {
+        return;
+    };
     // (Clips only glimpsed in passing, never started.)
     clips.retain(|_, s| !matches!(s, State::Wanted(since, _) if since.elapsed() >= IDLE));
     let mut kept = IN_FLIGHT.load(std::sync::atomic::Ordering::Relaxed);
     let mut playing = Vec::new();
     for (key, state) in clips.iter_mut() {
-        let State::Ready(clip, played) = state else { continue };
+        let State::Ready(clip, played) = state else {
+            continue;
+        };
         if clip.len() <= 1 {
             continue;
         }
@@ -943,7 +1103,10 @@ pub fn release_idle() {
         playing.push((*played, key.clone()));
     }
     let latest = playing.iter().map(|(t, _)| *t).max();
-    let mut unseen: Vec<_> = playing.into_iter().filter(|(t, _)| latest.is_some_and(|l| l.duration_since(*t) >= UNSEEN)).collect();
+    let mut unseen: Vec<_> = playing
+        .into_iter()
+        .filter(|(t, _)| latest.is_some_and(|l| l.duration_since(*t) >= UNSEEN))
+        .collect();
     unseen.sort_unstable();
     for (_, key) in unseen {
         if kept <= KEEP_BYTES {
@@ -962,14 +1125,23 @@ impl VideoLoader {
     /// Decode a released clip again. Its file may have to come back from
     /// disk first: then this is simply tried again on the next frame.
     fn redecode(&self, ctx: &egui::Context, url: &str) {
-        let Ok(BytesPoll::Ready { bytes, .. }) = ctx.try_load_bytes(clip_source(url)) else { return };
-        let Ok(mut clips) = self.clips.lock() else { return };
-        let Some(State::Released(_, decoding)) = clips.get_mut(url) else { return };
+        let Ok(BytesPoll::Ready { bytes, .. }) = ctx.try_load_bytes(clip_source(url)) else {
+            return;
+        };
+        let Ok(mut clips) = self.clips.lock() else {
+            return;
+        };
+        let Some(State::Released(_, decoding)) = clips.get_mut(url) else {
+            return;
+        };
         if *decoding {
             return;
         }
         let bytes = crate::net_images::shared_bytes(bytes);
-        *decoding = JOBS.get().and_then(|j| j.lock().ok()).is_some_and(|tx| tx.send((url.to_string(), bytes)).is_ok());
+        *decoding = JOBS
+            .get()
+            .and_then(|j| j.lock().ok())
+            .is_some_and(|tx| tx.send((url.to_string(), bytes)).is_ok());
     }
 }
 
@@ -979,12 +1151,19 @@ impl ImageLoader for VideoLoader {
     }
 
     fn load(&self, ctx: &egui::Context, uri: &str, _: SizeHint) -> ImageLoadResult {
-        let Some((base, idx)) = split_frame_uri(uri) else { return Err(LoadError::NotSupported) };
+        let Some((base, idx)) = split_frame_uri(uri) else {
+            return Err(LoadError::NotSupported);
+        };
         {
-            let clips = self.clips.lock().map_err(|_| LoadError::Loading("poisoned".into()))?;
+            let clips = self
+                .clips
+                .lock()
+                .map_err(|_| LoadError::Loading("poisoned".into()))?;
             match clips.get(base) {
                 Some(State::Ready(c, _) | State::Released(c, _)) => {
-                    return Ok(ImagePoll::Ready { image: c.image(idx) });
+                    return Ok(ImagePoll::Ready {
+                        image: c.image(idx),
+                    });
                 }
                 Some(State::Decoding) => return Ok(ImagePoll::Pending { size: None }),
                 Some(State::Failed(e)) => return Err(LoadError::Loading(e.clone())),
@@ -999,7 +1178,11 @@ impl ImageLoader for VideoLoader {
                     c.insert(base.to_string(), State::Decoding);
                 }
                 log::debug!("anim: decoding {}", crate::net_images::log_url(base));
-                let sent = JOBS.get().and_then(|j| j.lock().ok()).map(|tx| tx.send((base.to_string(), bytes)).is_ok()).unwrap_or(false);
+                let sent = JOBS
+                    .get()
+                    .and_then(|j| j.lock().ok())
+                    .map(|tx| tx.send((base.to_string(), bytes)).is_ok())
+                    .unwrap_or(false);
                 if !sent {
                     return Err(LoadError::Loading("animation decoder not running".into()));
                 }
@@ -1040,7 +1223,10 @@ impl ImageLoader for VideoLoader {
 /// MP4 → frames scaled to fit `limits` (see [`decode_limits`]), with their
 /// timing (GIF clips).
 #[cfg(windows)]
-fn decode_mp4(bytes: &[u8], (max_w, max_h, max_frames): (usize, usize, usize)) -> Result<Clip, String> {
+fn decode_mp4(
+    bytes: &[u8],
+    (max_w, max_h, max_frames): (usize, usize, usize),
+) -> Result<Clip, String> {
     let limit = max_frames * 3;
     // When the file says how many frames it has, only those the clip keeps
     // are scaled and stored (see `Collected`); else all, chosen at the end.
@@ -1050,16 +1236,26 @@ fn decode_mp4(bytes: &[u8], (max_w, max_h, max_frames): (usize, usize, usize)) -
     let (mut frames, mut times) = (Frames::default(), Vec::new());
     let mut stamps: Vec<i64> = Vec::new();
     let mut in_flight = InFlight::default();
-    mp4_frames(bytes, &|frame| if wanted(seen.get()) { fit_within(frame, max_w, max_h) } else { ColorImage::default() }, &mut |ts, img| {
-        if wanted(seen.get()) {
-            frames.push(Packed::pack(&img));
-            in_flight.grew_to(frames.byte_size());
-            times.push(ts);
-        }
-        seen.set(seen.get() + 1);
-        stamps.push(ts);
-        stamps.len() < limit
-    })?;
+    mp4_frames(
+        bytes,
+        &|frame| {
+            if wanted(seen.get()) {
+                fit_within(frame, max_w, max_h)
+            } else {
+                ColorImage::default()
+            }
+        },
+        &mut |ts, img| {
+            if wanted(seen.get()) {
+                frames.push(Packed::pack(&img));
+                in_flight.grew_to(frames.byte_size());
+                times.push(ts);
+            }
+            seen.set(seen.get() + 1);
+            stamps.push(ts);
+            stamps.len() < limit
+        },
+    )?;
     clip_from_frames(frames, &times, &stamps, max_frames)
 }
 
@@ -1068,8 +1264,18 @@ fn decode_mp4(bytes: &[u8], (max_w, max_h, max_frames): (usize, usize, usize)) -
 /// image made by `scale` from the decoder's) to `on_frame` until it returns
 /// false.
 #[cfg(windows)]
-pub fn mp4_frames(bytes: &[u8], scale: &dyn Fn(&FrameRows) -> ColorImage, on_frame: &mut dyn FnMut(i64, ColorImage) -> bool) -> Result<(), String> {
-    mp4_frames_ctl(MediaSrc::Bytes(bytes), scale, &mut || None, &mut |_| {}, on_frame)
+pub fn mp4_frames(
+    bytes: &[u8],
+    scale: &dyn Fn(&FrameRows) -> ColorImage,
+    on_frame: &mut dyn FnMut(i64, ColorImage) -> bool,
+) -> Result<(), String> {
+    mp4_frames_ctl(
+        MediaSrc::Bytes(bytes),
+        scale,
+        &mut || None,
+        &mut |_| {},
+        on_frame,
+    )
 }
 
 /// Where a video comes from: bytes already in memory (short GIF clips), or
@@ -1089,17 +1295,31 @@ pub enum MediaSrc<'a> {
 /// audio track (in a clip with mic, game and system sound on separate tracks,
 /// often the mic). A file with several audio tracks is read for the right one.
 #[cfg(windows)]
-unsafe fn audio_stream_to_play(reader: &windows::Win32::Media::MediaFoundation::IMFSourceReader, src: MediaSrc) -> u32 {
+unsafe fn audio_stream_to_play(
+    reader: &windows::Win32::Media::MediaFoundation::IMFSourceReader,
+    src: MediaSrc,
+) -> u32 {
     use windows::Win32::Media::MediaFoundation::*;
     let first = MF_SOURCE_READER_FIRST_AUDIO_STREAM.0 as u32;
-    let is_audio = |i: u32| reader.GetNativeMediaType(i, 0).and_then(|t| t.GetGUID(&MF_MT_MAJOR_TYPE)).is_ok_and(|g| g == MFMediaType_Audio);
-    let streams = (0..64u32).take_while(|&i| reader.GetStreamSelection(i).is_ok()).count();
+    let is_audio = |i: u32| {
+        reader
+            .GetNativeMediaType(i, 0)
+            .and_then(|t| t.GetGUID(&MF_MT_MAJOR_TYPE))
+            .is_ok_and(|g| g == MFMediaType_Audio)
+    };
+    let streams = (0..64u32)
+        .take_while(|&i| reader.GetStreamSelection(i).is_ok())
+        .count();
     if (0..streams as u32).filter(|&i| is_audio(i)).count() < 2 {
         return first;
     }
     let target = match src {
-        MediaSrc::Bytes(b) => enabled_audio_track(&mut |at, len| Some(b.get(at as usize..)?.iter().take(len).copied().collect())),
-        MediaSrc::Url(u) if u.starts_with("https://") || u.starts_with("http://") => enabled_audio_track_at(u),
+        MediaSrc::Bytes(b) => enabled_audio_track(&mut |at, len| {
+            Some(b.get(at as usize..)?.iter().take(len).copied().collect())
+        }),
+        MediaSrc::Url(u) if u.starts_with("https://") || u.starts_with("http://") => {
+            enabled_audio_track_at(u)
+        }
         // A downloaded copy on disk.
         MediaSrc::Url(path) => std::fs::File::open(path).ok().and_then(|mut f| {
             use std::io::{Read, Seek};
@@ -1111,12 +1331,17 @@ unsafe fn audio_stream_to_play(reader: &windows::Win32::Media::MediaFoundation::
             })
         }),
     };
-    let Some((pos, traks, rate)) = target else { return first };
+    let Some((pos, traks, rate)) = target else {
+        return first;
+    };
     // Last first; only when the counts and the track's rate agree with that.
     let ix = (traks - 1 - pos) as u32;
     let same = traks == streams
         && is_audio(ix)
-        && reader.GetNativeMediaType(ix, 0).and_then(|t| t.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)).is_ok_and(|r| r == rate);
+        && reader
+            .GetNativeMediaType(ix, 0)
+            .and_then(|t| t.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND))
+            .is_ok_and(|r| r == rate);
     if same {
         ix
     } else {
@@ -1128,12 +1353,23 @@ unsafe fn audio_stream_to_play(reader: &windows::Win32::Media::MediaFoundation::
 /// (only its box headers and `moov`). A server that won't serve ranges gives up.
 #[cfg(windows)]
 fn enabled_audio_track_at(url: &str) -> Option<(usize, usize, u32)> {
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
-    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(10)).build().ok()?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .ok()?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .ok()?;
     enabled_audio_track(&mut |at, len| {
         rt.block_on(async {
             let range = format!("bytes={at}-{}", at + len.max(1) as u64 - 1);
-            let r = client.get(url).header(reqwest::header::RANGE, range).send().await.ok()?;
+            let r = client
+                .get(url)
+                .header(reqwest::header::RANGE, range)
+                .send()
+                .await
+                .ok()?;
             (r.status() == reqwest::StatusCode::PARTIAL_CONTENT).then_some(())?;
             r.bytes().await.ok().map(|b| b.to_vec())
         })
@@ -1145,7 +1381,9 @@ fn enabled_audio_track_at(url: &str) -> Option<(usize, usize, u32)> {
 /// number of tracks, its sample rate). Some only for a file with several
 /// audio tracks. `read(at, len)` gives up to `len` bytes of the file.
 #[cfg(windows)]
-fn enabled_audio_track(read: &mut dyn FnMut(u64, usize) -> Option<Vec<u8>>) -> Option<(usize, usize, u32)> {
+fn enabled_audio_track(
+    read: &mut dyn FnMut(u64, usize) -> Option<Vec<u8>>,
+) -> Option<(usize, usize, u32)> {
     // Find `moov` among the top-level boxes (it can come after `mdat`); real
     // files have a handful, so a file of thousands of tiny ones isn't walked.
     let mut at = 0u64;
@@ -1153,7 +1391,11 @@ fn enabled_audio_track(read: &mut dyn FnMut(u64, usize) -> Option<Vec<u8>>) -> O
     for _ in 0..64 {
         let h = read(at, 16)?;
         let size = u32::from_be_bytes(h.get(0..4)?.try_into().ok()?) as u64;
-        let (size, head) = if size == 1 { (u64::from_be_bytes(h.get(8..16)?.try_into().ok()?), 16) } else { (size, 8) };
+        let (size, head) = if size == 1 {
+            (u64::from_be_bytes(h.get(8..16)?.try_into().ok()?), 16)
+        } else {
+            (size, 8)
+        };
         if size < head {
             return None; // 0 ("to the end") or broken: no moov after it
         }
@@ -1168,26 +1410,49 @@ fn enabled_audio_track(read: &mut dyn FnMut(u64, usize) -> Option<Vec<u8>>) -> O
     }
     let moov = moov?;
     // Each audio track's (enabled, place among all tracks, sample rate).
-    let traks: Vec<&[u8]> = mp4_boxes(&moov).filter(|(t, _)| t == b"trak").map(|(_, b)| b).collect();
-    let child = |name: &[u8; 4], of: &[u8]| mp4_boxes(of).find(|(t, _)| t == name).map(|(_, b)| b.to_vec());
+    let traks: Vec<&[u8]> = mp4_boxes(&moov)
+        .filter(|(t, _)| t == b"trak")
+        .map(|(_, b)| b)
+        .collect();
+    let child = |name: &[u8; 4], of: &[u8]| {
+        mp4_boxes(of)
+            .find(|(t, _)| t == name)
+            .map(|(_, b)| b.to_vec())
+    };
     let mut audio = Vec::new();
     for (pos, trak) in traks.iter().enumerate() {
-        let Some(mdia) = child(b"mdia", trak) else { continue };
+        let Some(mdia) = child(b"mdia", trak) else {
+            continue;
+        };
         if !child(b"hdlr", &mdia).is_some_and(|h| h.get(8..12) == Some(&b"soun"[..])) {
             continue;
         }
         // mdhd: version, flags, two times (32 or 64 bits), then the timescale: the sample rate.
-        let Some(mdhd) = child(b"mdhd", &mdia) else { continue };
+        let Some(mdhd) = child(b"mdhd", &mdia) else {
+            continue;
+        };
         let at = if mdhd.first() == Some(&1) { 20 } else { 12 };
-        let Some(rate) = mdhd.get(at..at + 4).and_then(|b| b.try_into().ok()).map(u32::from_be_bytes) else { continue };
+        let Some(rate) = mdhd
+            .get(at..at + 4)
+            .and_then(|b| b.try_into().ok())
+            .map(u32::from_be_bytes)
+        else {
+            continue;
+        };
         // tkhd: version, then 24 bits of flags; bit 0 is "enabled".
-        let enabled = child(b"tkhd", trak).and_then(|t| t.get(3).copied()).is_some_and(|f| f & 1 != 0);
+        let enabled = child(b"tkhd", trak)
+            .and_then(|t| t.get(3).copied())
+            .is_some_and(|f| f & 1 != 0);
         audio.push((enabled, pos, rate));
     }
     if audio.len() < 2 {
         return None;
     }
-    audio.iter().find(|(enabled, ..)| *enabled).or(audio.first()).map(|&(_, pos, rate)| (pos, traks.len(), rate))
+    audio
+        .iter()
+        .find(|(enabled, ..)| *enabled)
+        .or(audio.first())
+        .map(|&(_, pos, rate)| (pos, traks.len(), rate))
 }
 
 /// The boxes directly inside `data`: (type, contents).
@@ -1198,7 +1463,13 @@ fn mp4_boxes(data: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8])> {
         let h = data.get(at..at.checked_add(8)?)?;
         let size = u32::from_be_bytes(h[0..4].try_into().ok()?) as usize;
         let (size, head) = match size {
-            1 => (usize::try_from(u64::from_be_bytes(data.get(at + 8..at + 16)?.try_into().ok()?)).ok()?, 16),
+            1 => (
+                usize::try_from(u64::from_be_bytes(
+                    data.get(at + 8..at + 16)?.try_into().ok()?,
+                ))
+                .ok()?,
+                16,
+            ),
             0 => (data.len() - at, 8),
             s => (s, 8),
         };
@@ -1211,7 +1482,11 @@ fn mp4_boxes(data: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8])> {
 
 /// A reader for `src`; bytes are read through `loan` (see [`Loan`]).
 #[cfg(windows)]
-unsafe fn open_reader(src: MediaSrc, loan: &Option<Loan>, attrs: Option<&windows::Win32::Media::MediaFoundation::IMFAttributes>) -> Result<windows::Win32::Media::MediaFoundation::IMFSourceReader, String> {
+unsafe fn open_reader(
+    src: MediaSrc,
+    loan: &Option<Loan>,
+    attrs: Option<&windows::Win32::Media::MediaFoundation::IMFAttributes>,
+) -> Result<windows::Win32::Media::MediaFoundation::IMFSourceReader, String> {
     use windows::Win32::Media::MediaFoundation::*;
     let e = |e: windows::core::Error| e.message().to_string();
     match (src, loan) {
@@ -1219,7 +1494,9 @@ unsafe fn open_reader(src: MediaSrc, loan: &Option<Loan>, attrs: Option<&windows
             let bs = MFCreateMFByteStreamOnStream(&loan.stream()).map_err(e)?;
             MFCreateSourceReaderFromByteStream(&bs, attrs).map_err(e)
         }
-        (MediaSrc::Url(url), _) => MFCreateSourceReaderFromURL(&windows::core::HSTRING::from(url), attrs).map_err(e),
+        (MediaSrc::Url(url), _) => {
+            MFCreateSourceReaderFromURL(&windows::core::HSTRING::from(url), attrs).map_err(e)
+        }
         (MediaSrc::Bytes(_), None) => Err("no stream for the video".into()),
     }
 }
@@ -1251,20 +1528,30 @@ impl Loan {
     /// The loan must be dropped (not forgotten) before the bytes go.
     unsafe fn of(src: MediaSrc) -> Option<Loan> {
         match src {
-            MediaSrc::Bytes(b) => Some(Loan(Arc::new(std::sync::RwLock::new(Some(Lent(b.as_ptr(), b.len())))))),
+            MediaSrc::Bytes(b) => Some(Loan(Arc::new(std::sync::RwLock::new(Some(Lent(
+                b.as_ptr(),
+                b.len(),
+            )))))),
             MediaSrc::Url(_) => None,
         }
     }
 
     fn stream(&self) -> windows::Win32::System::Com::IStream {
-        LentStream { lent: self.0.clone(), at: Default::default() }.into()
+        LentStream {
+            lent: self.0.clone(),
+            at: Default::default(),
+        }
+        .into()
     }
 }
 
 #[cfg(windows)]
 impl Drop for Loan {
     fn drop(&mut self) {
-        *self.0.write().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        *self
+            .0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 }
 
@@ -1280,7 +1567,10 @@ struct LentStream {
 impl LentStream {
     /// The lent bytes while the loan lasts (held for the lock's life).
     fn lent(&self) -> windows::core::Result<(std::sync::RwLockReadGuard<'_, Option<Lent>>, Lent)> {
-        let guard = self.lent.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = self
+            .lent
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let lent = (*guard).ok_or(windows::Win32::Foundation::STG_E_REVERTED)?;
         Ok((guard, lent))
     }
@@ -1288,7 +1578,12 @@ impl LentStream {
 
 #[cfg(windows)]
 impl windows::Win32::System::Com::ISequentialStream_Impl for LentStream_Impl {
-    fn Read(&self, pv: *mut std::ffi::c_void, cb: u32, pcbread: *mut u32) -> windows::core::HRESULT {
+    fn Read(
+        &self,
+        pv: *mut std::ffi::c_void,
+        cb: u32,
+        pcbread: *mut u32,
+    ) -> windows::core::HRESULT {
         use std::sync::atomic::Ordering::Relaxed;
         let (_guard, Lent(bytes, len)) = match self.lent() {
             Ok(l) => l,
@@ -1305,7 +1600,11 @@ impl windows::Win32::System::Com::ISequentialStream_Impl for LentStream_Impl {
             }
         }
         self.at.store((at + n) as u64, Relaxed);
-        if n == cb as usize { windows::Win32::Foundation::S_OK } else { windows::Win32::Foundation::S_FALSE }
+        if n == cb as usize {
+            windows::Win32::Foundation::S_OK
+        } else {
+            windows::Win32::Foundation::S_FALSE
+        }
     }
 
     fn Write(&self, _: *const std::ffi::c_void, _: u32, _: *mut u32) -> windows::core::HRESULT {
@@ -1315,9 +1614,14 @@ impl windows::Win32::System::Com::ISequentialStream_Impl for LentStream_Impl {
 
 #[cfg(windows)]
 impl windows::Win32::System::Com::IStream_Impl for LentStream_Impl {
-    fn Seek(&self, by: i64, from: windows::Win32::System::Com::STREAM_SEEK, to: *mut u64) -> windows::core::Result<()> {
-        use windows::Win32::System::Com::{STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET};
+    fn Seek(
+        &self,
+        by: i64,
+        from: windows::Win32::System::Com::STREAM_SEEK,
+        to: *mut u64,
+    ) -> windows::core::Result<()> {
         use std::sync::atomic::Ordering::Relaxed;
+        use windows::Win32::System::Com::{STREAM_SEEK_CUR, STREAM_SEEK_END, STREAM_SEEK_SET};
         let (_guard, Lent(_, len)) = self.lent()?;
         let from = match from {
             STREAM_SEEK_SET => 0,
@@ -1325,7 +1629,10 @@ impl windows::Win32::System::Com::IStream_Impl for LentStream_Impl {
             STREAM_SEEK_END => len as i64,
             _ => return Err(windows::Win32::Foundation::STG_E_INVALIDFUNCTION.into()),
         };
-        let at = from.checked_add(by).filter(|&at| at >= 0).ok_or(windows::Win32::Foundation::STG_E_INVALIDFUNCTION)?;
+        let at = from
+            .checked_add(by)
+            .filter(|&at| at >= 0)
+            .ok_or(windows::Win32::Foundation::STG_E_INVALIDFUNCTION)?;
         self.at.store(at as u64, Relaxed);
         if !to.is_null() {
             // SAFETY: the caller's place for the new position.
@@ -1338,7 +1645,13 @@ impl windows::Win32::System::Com::IStream_Impl for LentStream_Impl {
         Err(windows::Win32::Foundation::STG_E_ACCESSDENIED.into())
     }
 
-    fn CopyTo(&self, _: Option<&windows::Win32::System::Com::IStream>, _: u64, _: *mut u64, _: *mut u64) -> windows::core::Result<()> {
+    fn CopyTo(
+        &self,
+        _: Option<&windows::Win32::System::Com::IStream>,
+        _: u64,
+        _: *mut u64,
+        _: *mut u64,
+    ) -> windows::core::Result<()> {
         Err(windows::Win32::Foundation::E_NOTIMPL.into())
     }
 
@@ -1350,7 +1663,12 @@ impl windows::Win32::System::Com::IStream_Impl for LentStream_Impl {
         Ok(())
     }
 
-    fn LockRegion(&self, _: u64, _: u64, _: &windows::Win32::System::Com::LOCKTYPE) -> windows::core::Result<()> {
+    fn LockRegion(
+        &self,
+        _: u64,
+        _: u64,
+        _: &windows::Win32::System::Com::LOCKTYPE,
+    ) -> windows::core::Result<()> {
         Err(windows::Win32::Foundation::STG_E_INVALIDFUNCTION.into())
     }
 
@@ -1358,12 +1676,20 @@ impl windows::Win32::System::Com::IStream_Impl for LentStream_Impl {
         Err(windows::Win32::Foundation::STG_E_INVALIDFUNCTION.into())
     }
 
-    fn Stat(&self, stat: *mut windows::Win32::System::Com::STATSTG, _: &windows::Win32::System::Com::STATFLAG) -> windows::core::Result<()> {
+    fn Stat(
+        &self,
+        stat: *mut windows::Win32::System::Com::STATSTG,
+        _: &windows::Win32::System::Com::STATFLAG,
+    ) -> windows::core::Result<()> {
         let (_guard, Lent(_, len)) = self.lent()?;
         if stat.is_null() {
             return Err(windows::Win32::Foundation::E_POINTER.into());
         }
-        let s = windows::Win32::System::Com::STATSTG { r#type: windows::Win32::System::Com::STGTY_STREAM.0 as u32, cbSize: len as u64, ..Default::default() };
+        let s = windows::Win32::System::Com::STATSTG {
+            r#type: windows::Win32::System::Com::STGTY_STREAM.0 as u32,
+            cbSize: len as u64,
+            ..Default::default()
+        };
         // SAFETY: the caller's place for the description (no name: null).
         unsafe { *stat = s };
         Ok(())
@@ -1371,7 +1697,11 @@ impl windows::Win32::System::Com::IStream_Impl for LentStream_Impl {
 
     fn Clone(&self) -> windows::core::Result<windows::Win32::System::Com::IStream> {
         let at = self.at.load(std::sync::atomic::Ordering::Relaxed);
-        Ok(LentStream { lent: self.lent.clone(), at: at.into() }.into())
+        Ok(LentStream {
+            lent: self.lent.clone(),
+            at: at.into(),
+        }
+        .into())
     }
 }
 
@@ -1383,23 +1713,35 @@ impl windows::Win32::System::Com::IStream_Impl for LentStream_Impl {
 /// once the reader has its decoder (after `SetCurrentMediaType`), before the
 /// first frame.
 #[cfg(windows)]
-unsafe fn limit_decoder_threads(reader: &windows::Win32::Media::MediaFoundation::IMFSourceReader, stream: u32, (w, h): (usize, usize)) {
+unsafe fn limit_decoder_threads(
+    reader: &windows::Win32::Media::MediaFoundation::IMFSourceReader,
+    stream: u32,
+    (w, h): (usize, usize),
+) {
     use windows::core::Interface;
     use windows::Win32::Media::MediaFoundation::*;
     if w * h > 1280 * 720 {
         return;
     }
-    let Ok(ex) = reader.cast::<IMFSourceReaderEx>() else { return };
+    let Ok(ex) = reader.cast::<IMFSourceReaderEx>() else {
+        return;
+    };
     for i in 0..4 {
         let mut category = windows::core::GUID::zeroed();
         let mut transform: Option<IMFTransform> = None;
-        if ex.GetTransformForStream(stream, i, Some(&mut category), &mut transform).is_err() {
+        if ex
+            .GetTransformForStream(stream, i, Some(&mut category), &mut transform)
+            .is_err()
+        {
             return;
         }
         if category == MFT_CATEGORY_VIDEO_DECODER {
             if let Some(api) = transform.and_then(|t| t.cast::<ICodecAPI>().ok()) {
                 // (A signed number: the decoder refuses an unsigned one.)
-                let _ = api.SetValue(&CODECAPI_AVDecNumWorkerThreads, &windows::core::VARIANT::from(1i32));
+                let _ = api.SetValue(
+                    &CODECAPI_AVDecNumWorkerThreads,
+                    &windows::core::VARIANT::from(1i32),
+                );
             }
             return;
         }
@@ -1444,7 +1786,15 @@ impl YuvToRgb {
             (_, _, true) => [359, 88, 183, 454],
         };
         let (y, black) = if full_range { (256, 0) } else { (298, 16) };
-        Self { y, black, rv, gu, gv, bu, exact: matrix <= 2 && !full_range }
+        Self {
+            y,
+            black,
+            rv,
+            gu,
+            gv,
+            bu,
+            exact: matrix <= 2 && !full_range,
+        }
     }
 
     /// A row as RGBA: `luma` its brightness (one a pixel), `chroma` its
@@ -1453,10 +1803,21 @@ impl YuvToRgb {
     fn row(&self, luma: &[u8], chroma: &[u8], odd: usize, out: &mut [u8]) {
         for (x, (&l, px)) in luma.iter().zip(out.as_chunks_mut::<4>().0).enumerate() {
             let pair = (x + odd) / 2 * 2;
-            let (Some(&u), Some(&v)) = (chroma.get(pair), chroma.get(pair + 1)) else { return };
-            let (c, d, e) = (self.y * (l as i32 - self.black), u as i32 - 128, v as i32 - 128);
+            let (Some(&u), Some(&v)) = (chroma.get(pair), chroma.get(pair + 1)) else {
+                return;
+            };
+            let (c, d, e) = (
+                self.y * (l as i32 - self.black),
+                u as i32 - 128,
+                v as i32 - 128,
+            );
             let px8 = |v: i32| ((v + 128) >> 8).clamp(0, 255) as u8;
-            *px = [px8(c + self.rv * e), px8(c - self.gu * d - self.gv * e), px8(c + self.bu * d), 255];
+            *px = [
+                px8(c + self.rv * e),
+                px8(c - self.gu * d - self.gv * e),
+                px8(c + self.bu * d),
+                255,
+            ];
         }
     }
 }
@@ -1468,12 +1829,22 @@ impl YuvToRgb {
 /// A clip starts at a key frame, which is also the first frame shown, so the
 /// picture is the same.
 #[cfg(windows)]
-pub fn mp4_first_frame(bytes: &[u8], scale: &dyn Fn(&FrameRows) -> ColorImage) -> Result<Option<ColorImage>, String> {
+pub fn mp4_first_frame(
+    bytes: &[u8],
+    scale: &dyn Fn(&FrameRows) -> ColorImage,
+) -> Result<Option<ColorImage>, String> {
     let mut first = None;
-    read_frames(MediaSrc::Bytes(bytes), true, scale, &mut || None, &mut |_| {}, &mut |_, img| {
-        first = Some(img);
-        false
-    })?;
+    read_frames(
+        MediaSrc::Bytes(bytes),
+        true,
+        scale,
+        &mut || None,
+        &mut |_| {},
+        &mut |_, img| {
+            first = Some(img);
+            false
+        },
+    )?;
     Ok(first)
 }
 
@@ -1517,7 +1888,9 @@ fn read_frames(
             let attrs = attrs.ok_or("no attributes")?;
             // Let the reader convert whatever the decoder outputs to RGB32
             // (when that is what is asked for, below).
-            attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1).map_err(e)?;
+            attrs
+                .SetUINT32(&MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, 1)
+                .map_err(e)?;
             if low_latency {
                 attrs.SetUINT32(&MF_LOW_LATENCY, 1).map_err(e)?;
             }
@@ -1527,13 +1900,26 @@ fn read_frames(
             let _ = reader.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false);
             let _ = reader.SetStreamSelection(stream_ix, true);
             let want = MFCreateMediaType().map_err(e)?;
-            want.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(e)?;
-            let ask = |subtype: &windows::core::GUID| want.SetGUID(&MF_MT_SUBTYPE, subtype).and_then(|_| reader.SetCurrentMediaType(stream_ix, None, &want));
+            want.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)
+                .map_err(e)?;
+            let ask = |subtype: &windows::core::GUID| {
+                want.SetGUID(&MF_MT_SUBTYPE, subtype)
+                    .and_then(|_| reader.SetCurrentMediaType(stream_ix, None, &want))
+            };
             // Frame layout: (width, height, stride, visible x, y, w, h, and
             // for NV12 its colours). The decoder may change it after the
             // first frame (it learns the real, padded size), so it's re-read
             // whenever the reader says so.
-            type Layout = (usize, usize, i32, usize, usize, usize, usize, Option<YuvToRgb>);
+            type Layout = (
+                usize,
+                usize,
+                i32,
+                usize,
+                usize,
+                usize,
+                usize,
+                Option<YuvToRgb>,
+            );
             let format = |reader: &IMFSourceReader, nv12: bool| -> Result<Layout, String> {
                 let got = reader.GetCurrentMediaType(stream_ix).map_err(e)?;
                 let size = got.GetUINT64(&MF_MT_FRAME_SIZE).map_err(e)?;
@@ -1542,29 +1928,37 @@ fn read_frames(
                     return Err("video has no size".into());
                 }
                 // Negative stride: rows are stored bottom-up.
-                let stride = got.GetUINT32(&MF_MT_DEFAULT_STRIDE).map(|s| s as i32).unwrap_or((w * if nv12 { 1 } else { 4 }) as i32);
+                let stride = got
+                    .GetUINT32(&MF_MT_DEFAULT_STRIDE)
+                    .map(|s| s as i32)
+                    .unwrap_or((w * if nv12 { 1 } else { 4 }) as i32);
                 let yuv = nv12.then(|| {
                     let matrix = got.GetUINT32(&MF_MT_YUV_MATRIX).unwrap_or(0);
-                    let full = got.GetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE).is_ok_and(|r| r == MFNominalRange_0_255.0 as u32);
+                    let full = got
+                        .GetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE)
+                        .is_ok_and(|r| r == MFNominalRange_0_255.0 as u32);
                     YuvToRgb::new(matrix, full, [w, h])
                 });
                 // Decoders pad frames (e.g. to multiples of 16); the visible part
                 // is the "minimum display aperture": {x, y, width, height}.
                 let mut blob = [0u8; 16];
-                let (ax, ay, aw, ah) = match got.GetBlob(&MF_MT_MINIMUM_DISPLAY_APERTURE, &mut blob, None) {
-                    Ok(()) => {
-                        let ox = i16::from_le_bytes([blob[2], blob[3]]).max(0) as usize;
-                        let oy = i16::from_le_bytes([blob[6], blob[7]]).max(0) as usize;
-                        let cw = i32::from_le_bytes([blob[8], blob[9], blob[10], blob[11]]).max(0) as usize;
-                        let ch = i32::from_le_bytes([blob[12], blob[13], blob[14], blob[15]]).max(0) as usize;
-                        if cw > 0 && ch > 0 && ox + cw <= w && oy + ch <= h {
-                            (ox, oy, cw, ch)
-                        } else {
-                            (0, 0, w, h)
+                let (ax, ay, aw, ah) =
+                    match got.GetBlob(&MF_MT_MINIMUM_DISPLAY_APERTURE, &mut blob, None) {
+                        Ok(()) => {
+                            let ox = i16::from_le_bytes([blob[2], blob[3]]).max(0) as usize;
+                            let oy = i16::from_le_bytes([blob[6], blob[7]]).max(0) as usize;
+                            let cw = i32::from_le_bytes([blob[8], blob[9], blob[10], blob[11]])
+                                .max(0) as usize;
+                            let ch = i32::from_le_bytes([blob[12], blob[13], blob[14], blob[15]])
+                                .max(0) as usize;
+                            if cw > 0 && ch > 0 && ox + cw <= w && oy + ch <= h {
+                                (ox, oy, cw, ch)
+                            } else {
+                                (0, 0, w, h)
+                            }
                         }
-                    }
-                    Err(_) => (0, 0, w, h),
-                };
+                        Err(_) => (0, 0, w, h),
+                    };
                 Ok((w, h, stride, ax, ay, aw, ah, yuv))
             };
             // The decoder's own pictures (NV12), turned into RGB a row at a time
@@ -1582,7 +1976,9 @@ fn read_frames(
             let nv12 = layout.7.is_some();
             let (mut w, mut h, mut stride, mut ax, mut ay, mut aw, mut ah, mut yuv) = layout;
             limit_decoder_threads(&reader, stream_ix, (w, h));
-            if let Ok(pv) = reader.GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &MF_PD_DURATION) {
+            if let Ok(pv) = reader
+                .GetPresentationAttribute(MF_SOURCE_READER_MEDIASOURCE.0 as u32, &MF_PD_DURATION)
+            {
                 if let Ok(d) = u64::try_from(&pv) {
                     on_duration(d as i64);
                 }
@@ -1591,12 +1987,23 @@ fn read_frames(
             loop {
                 if let Some(pos) = seek() {
                     let at = windows::core::PROPVARIANT::from(pos.max(0));
-                    reader.SetCurrentPosition(&windows::core::GUID::zeroed(), &at).map_err(e)?;
+                    reader
+                        .SetCurrentPosition(&windows::core::GUID::zeroed(), &at)
+                        .map_err(e)?;
                 }
                 let mut flags = 0u32;
                 let mut ts = 0i64;
                 let mut sample: Option<IMFSample> = None;
-                reader.ReadSample(stream_ix, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).map_err(e)?;
+                reader
+                    .ReadSample(
+                        stream_ix,
+                        0,
+                        None,
+                        Some(&mut flags),
+                        Some(&mut ts),
+                        Some(&mut sample),
+                    )
+                    .map_err(e)?;
                 if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
                     break;
                 }
@@ -1612,7 +2019,12 @@ fn read_frames(
                 };
                 // BGRX → RustCord's RGBA, a row at a time as `scale` reads it.
                 let put_row = |src: &[u8], out: &mut [u8]| {
-                    for (s, d) in src.as_chunks::<4>().0.iter().zip(out.as_chunks_mut::<4>().0) {
+                    for (s, d) in src
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .zip(out.as_chunks_mut::<4>().0)
+                    {
                         *d = [s[2], s[1], s[0], 255];
                     }
                 };
@@ -1624,15 +2036,25 @@ fn read_frames(
                     b2.Lock2D(&mut scan0, &mut pitch).map_err(e)?;
                     // Row `y` from the top, `len` bytes: `pitch` bytes on from
                     // the one above (negative: stored bottom-up).
-                    let line = |y: usize, len: usize| std::slice::from_raw_parts(scan0.offset(y as isize * pitch as isize), len);
+                    let line = |y: usize, len: usize| {
+                        std::slice::from_raw_parts(scan0.offset(y as isize * pitch as isize), len)
+                    };
                     let row = |y: usize, out: &mut [u8]| match &yuv {
                         // NV12: the brightness rows, then a row of colour
                         // pairs for every two.
-                        Some(m) => m.row(&line(ay + y, w)[ax..ax + aw], &line(h + (ay + y) / 2, w)[ax & !1..], ax & 1, out),
+                        Some(m) => m.row(
+                            &line(ay + y, w)[ax..ax + aw],
+                            &line(h + (ay + y) / 2, w)[ax & !1..],
+                            ax & 1,
+                            out,
+                        ),
                         None => put_row(&line(ay + y, w * 4)[ax * 4..(ax + aw) * 4], out),
                     };
                     // (Locked until `scale` is done.)
-                    let img = scale(&FrameRows { size: [aw, ah], row: &row });
+                    let img = scale(&FrameRows {
+                        size: [aw, ah],
+                        row: &row,
+                    });
                     let _ = b2.Unlock2D();
                     img
                 } else {
@@ -1649,7 +2071,11 @@ fn read_frames(
                     } else {
                         (len as usize / h).max(w * 4)
                     };
-                    let line = |y: usize, len: usize| data.get(y * pitch..).map(|r| &r[..len.min(r.len())]).unwrap_or_default();
+                    let line = |y: usize, len: usize| {
+                        data.get(y * pitch..)
+                            .map(|r| &r[..len.min(r.len())])
+                            .unwrap_or_default()
+                    };
                     let row = |y: usize, out: &mut [u8]| {
                         let sy = ay + y;
                         match &yuv {
@@ -1659,10 +2085,18 @@ fn read_frames(
                                     m.row(&luma[ax..ax + aw], &chroma[ax & !1..], ax & 1, out);
                                 }
                             }
-                            None => put_row(line(if stride < 0 { h - 1 - sy } else { sy }, (ax + aw) * 4).get(ax * 4..).unwrap_or_default(), out),
+                            None => put_row(
+                                line(if stride < 0 { h - 1 - sy } else { sy }, (ax + aw) * 4)
+                                    .get(ax * 4..)
+                                    .unwrap_or_default(),
+                                out,
+                            ),
                         }
                     };
-                    let img = scale(&FrameRows { size: [aw, ah], row: &row });
+                    let img = scale(&FrameRows {
+                        size: [aw, ah],
+                        row: &row,
+                    });
                     let _ = buf.Unlock();
                     img
                 };
@@ -1709,16 +2143,22 @@ pub fn mp4_audio_stream(
                 return Ok(false);
             }
             let want = MFCreateMediaType().map_err(e)?;
-            want.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio).map_err(e)?;
-            want.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_PCM).map_err(e)?;
-            want.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16).map_err(e)?;
+            want.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Audio)
+                .map_err(e)?;
+            want.SetGUID(&MF_MT_SUBTYPE, &MFAudioFormat_PCM)
+                .map_err(e)?;
+            want.SetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE, 16)
+                .map_err(e)?;
             if reader.SetCurrentMediaType(ix, None, &want).is_err() {
                 return Ok(false);
             }
             let got = reader.GetCurrentMediaType(ix).map_err(e)?;
             let channels = got.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS).map_err(e)?;
             let rate = got.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).map_err(e)?;
-            if got.GetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE).unwrap_or(16) != 16 || channels == 0 || rate == 0 {
+            if got.GetUINT32(&MF_MT_AUDIO_BITS_PER_SAMPLE).unwrap_or(16) != 16
+                || channels == 0
+                || rate == 0
+            {
                 return Err("unexpected audio format".into());
             }
             on_format(channels as u16, rate);
@@ -1726,7 +2166,9 @@ pub fn mp4_audio_stream(
             loop {
                 if let Some(pos) = seek() {
                     let at = windows::core::PROPVARIANT::from(pos.max(0));
-                    reader.SetCurrentPosition(&windows::core::GUID::zeroed(), &at).map_err(e)?;
+                    reader
+                        .SetCurrentPosition(&windows::core::GUID::zeroed(), &at)
+                        .map_err(e)?;
                     ended = false;
                 }
                 if ended {
@@ -1740,7 +2182,16 @@ pub fn mp4_audio_stream(
                 let mut flags = 0u32;
                 let mut ts = 0i64;
                 let mut sample: Option<IMFSample> = None;
-                reader.ReadSample(ix, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).map_err(e)?;
+                reader
+                    .ReadSample(
+                        ix,
+                        0,
+                        None,
+                        Some(&mut flags),
+                        Some(&mut ts),
+                        Some(&mut sample),
+                    )
+                    .map_err(e)?;
                 if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
                     ended = true;
                     continue;
@@ -1751,7 +2202,10 @@ pub fn mp4_audio_stream(
                 let mut len = 0u32;
                 buf.Lock(&mut ptr, None, Some(&mut len)).map_err(e)?;
                 let data = std::slice::from_raw_parts(ptr, len as usize);
-                let pcm: Vec<f32> = data.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect();
+                let pcm: Vec<f32> = data
+                    .chunks_exact(2)
+                    .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+                    .collect();
                 let _ = buf.Unlock();
                 if !on_chunk(ts, pcm) {
                     return Ok(true);
@@ -1768,7 +2222,12 @@ pub fn mp4_audio_stream(
 /// their timestamps (100 ns units), `stamps` every decoded frame's. Each kept
 /// frame shows until the next kept one; at most `max_frames` are kept.
 #[cfg(windows)]
-fn clip_from_frames(frames: Frames, times: &[i64], stamps: &[i64], max_frames: usize) -> Result<Clip, String> {
+fn clip_from_frames(
+    frames: Frames,
+    times: &[i64],
+    stamps: &[i64],
+    max_frames: usize,
+) -> Result<Clip, String> {
     let (Some(&start), Some(&last)) = (times.first(), stamps.last()) else {
         return Err("no frames decoded".into());
     };
@@ -1778,7 +2237,14 @@ fn clip_from_frames(frames: Frames, times: &[i64], stamps: &[i64], max_frames: u
         _ => 1_000_000,
     };
     let end_ts = last + last_gap.max(100_000);
-    let mut ends_ms: Vec<u64> = times.iter().step_by(keep_every).skip(1).copied().chain([end_ts]).map(|ts| ((ts - start).max(0) / 10_000) as u64).collect();
+    let mut ends_ms: Vec<u64> = times
+        .iter()
+        .step_by(keep_every)
+        .skip(1)
+        .copied()
+        .chain([end_ts])
+        .map(|ts| ((ts - start).max(0) / 10_000) as u64)
+        .collect();
     // Strictly increasing ends (some clips repeat timestamps).
     let mut prev = 0;
     for end in ends_ms.iter_mut() {
@@ -1787,8 +2253,18 @@ fn clip_from_frames(frames: Frames, times: &[i64], stamps: &[i64], max_frames: u
     }
     let out = frames.finish(keep_every);
     let [w, h] = out.size().unwrap_or_default();
-    log::debug!("gifv: {} frames decoded, {} kept at {w}x{h} ({} KB), {} ms long", stamps.len(), out.len(), out.byte_size() / 1024, ends_ms.last().copied().unwrap_or(0));
-    Ok(Clip { frames: Vec::new(), packed: out, ends_ms })
+    log::debug!(
+        "gifv: {} frames decoded, {} kept at {w}x{h} ({} KB), {} ms long",
+        stamps.len(),
+        out.len(),
+        out.byte_size() / 1024,
+        ends_ms.last().copied().unwrap_or(0)
+    );
+    Ok(Clip {
+        frames: Vec::new(),
+        packed: out,
+        ends_ms,
+    })
 }
 
 /// How many pictures an MP4's video track has (its sample table's count),
@@ -1802,7 +2278,10 @@ fn mp4_frame_count(bytes: &[u8]) -> Option<usize> {
             let kind = data.get(4..8)?;
             let (head, size) = match size {
                 0 => (8, data.len()),
-                1 => (16, usize::try_from(u64::from_be_bytes(data.get(8..16)?.try_into().ok()?)).ok()?),
+                1 => (
+                    16,
+                    usize::try_from(u64::from_be_bytes(data.get(8..16)?.try_into().ok()?)).ok()?,
+                ),
                 n => (8, n),
             };
             let body = data.get(head..size)?;
@@ -1817,21 +2296,23 @@ fn mp4_frame_count(bytes: &[u8]) -> Option<usize> {
         Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize)
     }
     let moov = child(bytes, b"moov")?;
-    boxes(moov).filter(|(k, _)| *k == b"trak").find_map(|(_, trak)| {
-        let mdia = child(trak, b"mdia")?;
-        // hdlr: version + flags, pre_defined, then the handler type.
-        if child(mdia, b"hdlr")?.get(8..12)? != b"vide" {
-            return None;
-        }
-        let stbl = child(child(mdia, b"minf")?, b"stbl")?;
-        // stsz: version + flags, sample size, sample count; stz2 (compact):
-        // version + flags, reserved + field size, sample count.
-        let count = match child(stbl, b"stsz") {
-            Some(stsz) => be32(stsz, 8)?,
-            None => be32(child(stbl, b"stz2")?, 8)?,
-        };
-        (count > 0).then_some(count)
-    })
+    boxes(moov)
+        .filter(|(k, _)| *k == b"trak")
+        .find_map(|(_, trak)| {
+            let mdia = child(trak, b"mdia")?;
+            // hdlr: version + flags, pre_defined, then the handler type.
+            if child(mdia, b"hdlr")?.get(8..12)? != b"vide" {
+                return None;
+            }
+            let stbl = child(child(mdia, b"minf")?, b"stbl")?;
+            // stsz: version + flags, sample size, sample count; stz2 (compact):
+            // version + flags, reserved + field size, sample count.
+            let count = match child(stbl, b"stsz") {
+                Some(stsz) => be32(stsz, 8)?,
+                None => be32(child(stbl, b"stz2")?, 8)?,
+            };
+            (count > 0).then_some(count)
+        })
 }
 
 #[cfg(not(windows))]
@@ -1841,15 +2322,23 @@ fn decode_mp4(_bytes: &[u8], _limits: (usize, usize, usize)) -> Result<Clip, Str
 
 /// GIF file → frames scaled to fit `limits` (see [`decode_limits`]), with
 /// their timing.
-fn decode_gif(bytes: &[u8], (max_w, max_h, max_frames): (usize, usize, usize)) -> Result<Clip, String> {
+fn decode_gif(
+    bytes: &[u8],
+    (max_w, max_h, max_frames): (usize, usize, usize),
+) -> Result<Clip, String> {
     use image::AnimationDecoder;
-    let decoder = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let decoder = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(bytes))
+        .map_err(|e| e.to_string())?;
     let mut out = Collected::expecting(gif_frame_count(bytes), max_frames * 3, max_frames);
     for f in decoder.into_frames().take(max_frames * 3) {
         let f = f.map_err(|e| e.to_string())?;
         let (num, den) = f.delay().numer_denom_ms();
         // Browsers (and Discord) treat tiny GIF delays as 100 ms.
-        let ms = if den == 0 { 100 } else { (num / den.max(1)) as u64 };
+        let ms = if den == 0 {
+            100
+        } else {
+            (num / den.max(1)) as u64
+        };
         let ms = if ms <= 10 { 100 } else { ms };
         if !out.wants_next() {
             out.skip(ms);
@@ -1864,12 +2353,20 @@ fn decode_gif(bytes: &[u8], (max_w, max_h, max_frames): (usize, usize, usize)) -
 
 /// Frames from an `AnimationDecoder` (APNG, animated WebP), at full size up to
 /// the limits (decorations and profile effects are small already), with timing.
-fn decode_frames(frames: image::Frames<'_>, count: Option<usize>, (max_w, max_h, max_frames): (usize, usize, usize)) -> Result<Clip, String> {
+fn decode_frames(
+    frames: image::Frames<'_>,
+    count: Option<usize>,
+    (max_w, max_h, max_frames): (usize, usize, usize),
+) -> Result<Clip, String> {
     let mut out = Collected::expecting(count, max_frames * 3, max_frames);
     for f in frames.take(max_frames * 3) {
         let f = f.map_err(|e| e.to_string())?;
         let (num, den) = f.delay().numer_denom_ms();
-        let ms = if den == 0 { 40 } else { (num / den.max(1)) as u64 };
+        let ms = if den == 0 {
+            40
+        } else {
+            (num / den.max(1)) as u64
+        };
         let ms = ms.max(16);
         if !out.wants_next() {
             out.skip(ms);
@@ -1898,38 +2395,70 @@ fn decode_lottie(bytes: &[u8], key: &str) -> Result<Clip, String> {
     };
     let size: u32 = size.parse().unwrap_or(160).clamp(16, 512);
     let anim = crate::lottie::Animation::parse(bytes)?;
-    let to_image = |px: tiny_skia::Pixmap| ColorImage::from_rgba_premultiplied([px.width() as usize, px.height() as usize], px.data());
+    let to_image = |px: tiny_skia::Pixmap| {
+        ColorImage::from_rgba_premultiplied([px.width() as usize, px.height() as usize], px.data())
+    };
     if still {
-        let px = anim.render(anim.ip, size).ok_or("could not draw the sticker")?;
-        return Ok(Clip { frames: vec![Arc::new(to_image(px))], packed: Frames::default(), ends_ms: vec![0] });
+        let px = anim
+            .render(anim.ip, size)
+            .ok_or("could not draw the sticker")?;
+        return Ok(Clip {
+            frames: vec![Arc::new(to_image(px))],
+            packed: Frames::default(),
+            ends_ms: vec![0],
+        });
     }
     // 60 fps files are drawn at 30: every second frame.
     let step = (anim.fr / 30.0).max(1.0);
     let count = (((anim.op - anim.ip) / step).ceil() as usize).clamp(1, MAX_FRAMES);
     let (mut frames, mut ends_ms) = (Vec::with_capacity(count), Vec::with_capacity(count));
     for k in 0..count {
-        let px = anim.render(anim.ip + k as f64 * step, size).ok_or("could not draw the sticker")?;
+        let px = anim
+            .render(anim.ip + k as f64 * step, size)
+            .ok_or("could not draw the sticker")?;
         frames.push(Arc::new(to_image(px)));
         ends_ms.push((((k + 1) as f64 * step / anim.fr) * 1000.0).round() as u64);
     }
-    Ok(Clip { frames, packed: Frames::default(), ends_ms })
+    Ok(Clip {
+        frames,
+        packed: Frames::default(),
+        ends_ms,
+    })
 }
 
 /// Animated PNG. A plain PNG comes out as a one-frame clip.
 fn decode_apng(bytes: &[u8], limits: (usize, usize, usize)) -> Result<Clip, String> {
     use image::AnimationDecoder;
-    let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(bytes))
+        .map_err(|e| e.to_string())?;
     if !decoder.is_apng().map_err(|e| e.to_string())? {
-        let img = crate::net_images::decode_limited(bytes).map_err(|e| e.to_string())?.into_rgba8();
+        let img = crate::net_images::decode_limited(bytes)
+            .map_err(|e| e.to_string())?
+            .into_rgba8();
         let (w, h) = (img.width() as usize, img.height() as usize);
-        return Ok(Clip { frames: vec![Arc::new(scale_within(w, h, img.into_raw(), limits.0, limits.1))], packed: Frames::default(), ends_ms: vec![1000] });
+        return Ok(Clip {
+            frames: vec![Arc::new(scale_within(
+                w,
+                h,
+                img.into_raw(),
+                limits.0,
+                limits.1,
+            ))],
+            packed: Frames::default(),
+            ends_ms: vec![1000],
+        });
     }
-    decode_frames(decoder.apng().map_err(|e| e.to_string())?.into_frames(), apng_frame_count(bytes), limits)
+    decode_frames(
+        decoder.apng().map_err(|e| e.to_string())?.into_frames(),
+        apng_frame_count(bytes),
+        limits,
+    )
 }
 
 fn decode_webp(bytes: &[u8], limits: (usize, usize, usize)) -> Result<Clip, String> {
     use image::AnimationDecoder;
-    let decoder = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let decoder = image::codecs::webp::WebPDecoder::new(std::io::Cursor::new(bytes))
+        .map_err(|e| e.to_string())?;
     decode_frames(decoder.into_frames(), webp_frame_count(bytes), limits)
 }
 
@@ -1948,7 +2477,13 @@ fn gif_frame_count(b: &[u8]) -> Option<usize> {
             i += n;
         }
     };
-    let colour_table = |flags: u8| if flags & 0x80 != 0 { 3 << ((flags & 7) + 1) } else { 0 };
+    let colour_table = |flags: u8| {
+        if flags & 0x80 != 0 {
+            3 << ((flags & 7) + 1)
+        } else {
+            0
+        }
+    };
     // Header (6) and logical screen descriptor (7), then the global colour table.
     let mut i = 13 + colour_table(*b.get(10)?);
     let mut frames = 0;
@@ -1994,7 +2529,8 @@ fn apng_frame_count(b: &[u8]) -> Option<usize> {
         match &head[4..8] {
             b"acTL" => {
                 let n = b.get(i + 8..i + 12)?;
-                return Some(u32::from_be_bytes([n[0], n[1], n[2], n[3]]) as usize).filter(|n| *n > 0);
+                return Some(u32::from_be_bytes([n[0], n[1], n[2], n[3]]) as usize)
+                    .filter(|n| *n > 0);
             }
             // The animation control comes before the picture data.
             b"IDAT" | b"IEND" => return None,
@@ -2059,9 +2595,15 @@ impl FrameRows<'_> {
         let ratio = (max as f64 / w as f64).min(max as f64 / h as f64);
         let [nw, nh] = [w, h].map(|n| ((n as f64 * ratio).round() as u32).max(1));
         let rows = h.div_ceil(nh as usize) + 2;
-        let view = RowView { frame: self, lines: std::cell::RefCell::new(vec![(usize::MAX, vec![0; w * 4]); rows]) };
+        let view = RowView {
+            frame: self,
+            lines: std::cell::RefCell::new(vec![(usize::MAX, vec![0; w * 4]); rows]),
+        };
         let small = image::imageops::thumbnail(&view, nw, nh);
-        Some(crate::net_images::rgba_into_image([nw as usize, nh as usize], small.into_raw()))
+        Some(crate::net_images::rgba_into_image(
+            [nw as usize, nh as usize],
+            small.into_raw(),
+        ))
     }
 }
 
@@ -2097,13 +2639,20 @@ impl image::GenericImageView for RowView<'_, '_> {
 /// its shape), or None when it fits already.
 fn shrunk_size([w, h]: [usize; 2], max_w: usize, max_h: usize) -> Option<[usize; 2]> {
     let scale = (max_w as f32 / w as f32).min(max_h as f32 / h as f32);
-    (scale < 1.0).then(|| [((w as f32 * scale) as usize).max(1), ((h as f32 * scale) as usize).max(1)])
+    (scale < 1.0).then(|| {
+        [
+            ((w as f32 * scale) as usize).max(1),
+            ((h as f32 * scale) as usize).max(1),
+        ]
+    })
 }
 
 /// [`shrink_rows`] of a picture already in memory, RGBA.
 fn shrink_rgba(rgba: &[u8], from: [usize; 2], to: [usize; 2]) -> Vec<u8> {
     let w = from[0];
-    shrink_rows(from, to, &|y, out| out.copy_from_slice(&rgba[y * w * 4..][..w * 4]))
+    shrink_rows(from, to, &|y, out| {
+        out.copy_from_slice(&rgba[y * w * 4..][..w * 4])
+    })
 }
 
 /// A picture of `from` pixels, read a row at a time (as in [`FrameRows`]),
@@ -2121,7 +2670,9 @@ fn shrink_rows(from: [usize; 2], to: [usize; 2], row: &dyn Fn(usize, &mut [u8]))
     // takes its place: neighbouring output rows share most of theirs, and
     // each is read (turned into RGBA) once.
     let at_once = rows.iter().map(|(_, wts)| wts.len()).max().unwrap_or(1);
-    let mut lines: Vec<(usize, Vec<u8>)> = (0..at_once).map(|_| (usize::MAX, vec![0u8; w * 4])).collect();
+    let mut lines: Vec<(usize, Vec<u8>)> = (0..at_once)
+        .map(|_| (usize::MAX, vec![0u8; w * 4]))
+        .collect();
     let mut sums = vec![0f32; w * 4];
     let mut out = Vec::with_capacity(nw * nh * 4);
     for (top, weights) in rows {
@@ -2163,7 +2714,9 @@ fn triangle_taps(from: usize, to: usize) -> Vec<(usize, Vec<f32>)> {
             let centre = (o as f32 + 0.5) * ratio;
             let first = ((centre - stretch).floor() as i64).clamp(0, from as i64 - 1);
             let end = ((centre + stretch).ceil() as i64).clamp(first + 1, from as i64);
-            let mut weights: Vec<f32> = (first..end).map(|i| (1.0 - ((i as f32 - (centre - 0.5)) / stretch).abs()).max(0.0)).collect();
+            let mut weights: Vec<f32> = (first..end)
+                .map(|i| (1.0 - ((i as f32 - (centre - 0.5)) / stretch).abs()).max(0.0))
+                .collect();
             let sum = weights.iter().fold(0.0, |s, w| s + w);
             weights.iter_mut().for_each(|w| *w /= sum);
             (first as usize, weights)
@@ -2181,25 +2734,61 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn the_enabled_audio_track_is_the_one_played() {
-        use windows::Win32::Media::MediaFoundation::{MFStartup, MFSTARTUP_NOSOCKET, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_VERSION};
+        use windows::Win32::Media::MediaFoundation::{
+            MFStartup, MFSTARTUP_NOSOCKET, MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_VERSION,
+        };
         let rate_played = |bytes: &[u8]| unsafe {
-            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+            let _ = windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_MULTITHREADED,
+            );
             MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET).unwrap();
             let src = MediaSrc::Bytes(bytes);
             let reader = open_reader(src, &Loan::of(src), None).unwrap();
             let ix = audio_stream_to_play(&reader, src);
-            reader.GetNativeMediaType(ix, 0).unwrap().GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND).unwrap()
+            reader
+                .GetNativeMediaType(ix, 0)
+                .unwrap()
+                .GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND)
+                .unwrap()
         };
-        assert_eq!(rate_played(include_bytes!("../testdata/two-audio-tracks-first-enabled.mp4")), 22050);
-        assert_eq!(rate_played(include_bytes!("../testdata/two-audio-tracks-second-enabled.mp4")), 44100);
-        assert_eq!(rate_played(include_bytes!("../testdata/video-and-four-audio-tracks-third-enabled.mp4")), 48000);
+        assert_eq!(
+            rate_played(include_bytes!(
+                "../testdata/two-audio-tracks-first-enabled.mp4"
+            )),
+            22050
+        );
+        assert_eq!(
+            rate_played(include_bytes!(
+                "../testdata/two-audio-tracks-second-enabled.mp4"
+            )),
+            44100
+        );
+        assert_eq!(
+            rate_played(include_bytes!(
+                "../testdata/video-and-four-audio-tracks-third-enabled.mp4"
+            )),
+            48000
+        );
     }
 
     #[test]
     fn see_through_frames_keep_their_alpha() {
         let (w, h) = (6usize, 4usize);
-        let pixels: Vec<egui::Color32> = (0..w * h).map(|i| if i % 3 == 0 { egui::Color32::TRANSPARENT } else { egui::Color32::from_rgb(200, 40, 40) }).collect();
-        let back = Packed::pack(&ColorImage { size: [w, h], pixels: pixels.clone() }).unpack();
+        let pixels: Vec<egui::Color32> = (0..w * h)
+            .map(|i| {
+                if i % 3 == 0 {
+                    egui::Color32::TRANSPARENT
+                } else {
+                    egui::Color32::from_rgb(200, 40, 40)
+                }
+            })
+            .collect();
+        let back = Packed::pack(&ColorImage {
+            size: [w, h],
+            pixels: pixels.clone(),
+        })
+        .unpack();
         for (a, b) in pixels.iter().zip(&back.pixels) {
             assert_eq!(a.a(), b.a());
             // (Premultiplied: a clear pixel has no colour left.)
@@ -2219,14 +2808,23 @@ mod tests {
         use image::{codecs::gif::GifEncoder, Delay, Frame, Rgba, RgbaImage};
         let mut gif = Vec::new();
         GifEncoder::new(&mut gif)
-            .encode_frames((0..10u8).map(|i| Frame::from_parts(RgbaImage::from_pixel(4, 4, Rgba([i * 20, 0, 0, 255])), 0, 0, Delay::from_numer_denom_ms(100, 1))))
+            .encode_frames((0..10u8).map(|i| {
+                Frame::from_parts(
+                    RgbaImage::from_pixel(4, 4, Rgba([i * 20, 0, 0, 255])),
+                    0,
+                    0,
+                    Delay::from_numer_denom_ms(100, 1),
+                )
+            }))
             .unwrap();
         assert_eq!(gif_frame_count(&gif), Some(10));
         // At most 4 frames: every third (0, 3, 6, 9), each showing for as long
         // as the frames it stands for, as when all ten were kept and thinned.
         let clip = decode_gif(&gif, (400, 300, 4)).unwrap();
         assert_eq!(clip.ends_ms, vec![300, 600, 900, 1000]);
-        let reds: Vec<i32> = (0..clip.len()).map(|i| clip.image(i).pixels[0].r() as i32).collect();
+        let reds: Vec<i32> = (0..clip.len())
+            .map(|i| clip.image(i).pixels[0].r() as i32)
+            .collect();
         assert_eq!(reds.len(), 4);
         for (red, want) in reds.iter().zip([0, 60, 120, 180]) {
             assert!((red - want).abs() <= 2, "{reds:?}");
@@ -2234,11 +2832,19 @@ mod tests {
         // A file whose frame count can't be read is thinned at the end, the same.
         let mut c = Collected::expecting(None, 30, 4);
         for i in 0..10u8 {
-            c.push(ColorImage::new([4, 4], egui::Color32::from_rgb(i * 20, 0, 0)), 100);
+            c.push(
+                ColorImage::new([4, 4], egui::Color32::from_rgb(i * 20, 0, 0)),
+                100,
+            );
         }
         let thinned = c.into_clip(4).unwrap();
         assert_eq!(thinned.ends_ms, clip.ends_ms);
-        assert_eq!((0..4).map(|i| thinned.image(i).pixels[0].r()).collect::<Vec<_>>(), vec![0, 60, 120, 180]);
+        assert_eq!(
+            (0..4)
+                .map(|i| thinned.image(i).pixels[0].r())
+                .collect::<Vec<_>>(),
+            vec![0, 60, 120, 180]
+        );
         // Cut short or not a GIF: no count.
         assert_eq!(gif_frame_count(&gif[..gif.len() / 2]), None);
         assert_eq!(gif_frame_count(b"GIF89a"), None);
@@ -2253,17 +2859,55 @@ mod tests {
             }
             c
         };
-        let body = [b"WEBP".to_vec(), chunk(b"VP8X", &[0; 10]), chunk(b"ANIM", &[0; 6]), chunk(b"ANMF", &[0; 17]), chunk(b"ANMF", &[0; 16]), chunk(b"ANMF", &[0; 3])].concat();
-        let webp = [b"RIFF".to_vec(), (body.len() as u32).to_le_bytes().to_vec(), body].concat();
+        let body = [
+            b"WEBP".to_vec(),
+            chunk(b"VP8X", &[0; 10]),
+            chunk(b"ANIM", &[0; 6]),
+            chunk(b"ANMF", &[0; 17]),
+            chunk(b"ANMF", &[0; 16]),
+            chunk(b"ANMF", &[0; 3]),
+        ]
+        .concat();
+        let webp = [
+            b"RIFF".to_vec(),
+            (body.len() as u32).to_le_bytes().to_vec(),
+            body,
+        ]
+        .concat();
         assert_eq!(webp_frame_count(&webp), Some(3));
-        let still = [b"RIFF".to_vec(), 14u32.to_le_bytes().to_vec(), b"WEBP".to_vec(), chunk(b"VP8 ", &[0; 2])].concat();
+        let still = [
+            b"RIFF".to_vec(),
+            14u32.to_le_bytes().to_vec(),
+            b"WEBP".to_vec(),
+            chunk(b"VP8 ", &[0; 2]),
+        ]
+        .concat();
         assert_eq!(webp_frame_count(&still), Some(1));
 
-        let png_chunk = |kind: &[u8], data: &[u8]| [&(data.len() as u32).to_be_bytes()[..], kind, data, &[0u8; 4][..]].concat();
+        let png_chunk = |kind: &[u8], data: &[u8]| {
+            [
+                &(data.len() as u32).to_be_bytes()[..],
+                kind,
+                data,
+                &[0u8; 4][..],
+            ]
+            .concat()
+        };
         let sig = b"\x89PNG\r\n\x1a\n".to_vec();
-        let apng = [sig.clone(), png_chunk(b"IHDR", &[0; 13]), png_chunk(b"acTL", &[0, 0, 0, 42, 0, 0, 0, 0]), png_chunk(b"IDAT", &[0; 5])].concat();
+        let apng = [
+            sig.clone(),
+            png_chunk(b"IHDR", &[0; 13]),
+            png_chunk(b"acTL", &[0, 0, 0, 42, 0, 0, 0, 0]),
+            png_chunk(b"IDAT", &[0; 5]),
+        ]
+        .concat();
         assert_eq!(apng_frame_count(&apng), Some(42));
-        let png = [sig, png_chunk(b"IHDR", &[0; 13]), png_chunk(b"IDAT", &[0; 5])].concat();
+        let png = [
+            sig,
+            png_chunk(b"IHDR", &[0; 13]),
+            png_chunk(b"IDAT", &[0; 5]),
+        ]
+        .concat();
         assert_eq!(apng_frame_count(&png), None);
     }
 
@@ -2275,19 +2919,57 @@ mod tests {
             [&(body.len() as u32 + 8).to_be_bytes()[..], kind, &body].concat()
         };
         let hdlr = |kind: &[u8]| mp4_box(b"hdlr", &[&[0; 8], kind, &[0; 13]]);
-        let stbl = mp4_box(b"stbl", &[&mp4_box(b"stsd", &[&[0; 8]]), &mp4_box(b"stsz", &[&[0; 8], &10u32.to_be_bytes(), &[0; 40]])]);
-        let video = mp4_box(b"trak", &[&mp4_box(b"tkhd", &[&[0; 84]]), &mp4_box(b"mdia", &[&mp4_box(b"mdhd", &[&[0; 24]]), &hdlr(b"vide"), &mp4_box(b"minf", &[&stbl])])]);
-        let sound = mp4_box(b"trak", &[&mp4_box(b"mdia", &[&hdlr(b"soun"), &mp4_box(b"minf", &[&stbl])])]);
+        let stbl = mp4_box(
+            b"stbl",
+            &[
+                &mp4_box(b"stsd", &[&[0; 8]]),
+                &mp4_box(b"stsz", &[&[0; 8], &10u32.to_be_bytes(), &[0; 40]]),
+            ],
+        );
+        let video = mp4_box(
+            b"trak",
+            &[
+                &mp4_box(b"tkhd", &[&[0; 84]]),
+                &mp4_box(
+                    b"mdia",
+                    &[
+                        &mp4_box(b"mdhd", &[&[0; 24]]),
+                        &hdlr(b"vide"),
+                        &mp4_box(b"minf", &[&stbl]),
+                    ],
+                ),
+            ],
+        );
+        let sound = mp4_box(
+            b"trak",
+            &[&mp4_box(
+                b"mdia",
+                &[&hdlr(b"soun"), &mp4_box(b"minf", &[&stbl])],
+            )],
+        );
         let moov = mp4_box(b"moov", &[&mp4_box(b"mvhd", &[&[0; 100]]), &sound, &video]);
-        let mp4 = [mp4_box(b"ftyp", &[b"isom", &[0; 4]]), moov.clone(), mp4_box(b"mdat", &[&[0; 64]])].concat();
+        let mp4 = [
+            mp4_box(b"ftyp", &[b"isom", &[0; 4]]),
+            moov.clone(),
+            mp4_box(b"mdat", &[&[0; 64]]),
+        ]
+        .concat();
         assert_eq!(mp4_frame_count(&mp4), Some(10));
-        assert_eq!(mp4_frame_count(&mp4[..mp4.len() - moov.len() / 2 - 72]), None);
+        assert_eq!(
+            mp4_frame_count(&mp4[..mp4.len() - moov.len() / 2 - 72]),
+            None
+        );
         assert_eq!(mp4_frame_count(b"not a video"), None);
 
         // Ten frames 100 ms apart, at most four kept: storing only every
         // third (as `decode_mp4` does when the file gives the count) makes
         // the same clip as storing all ten and thinning at the end.
-        let frame = |i: usize| Packed::pack(&ColorImage::new([4, 4], egui::Color32::from_rgb(i as u8 * 20, 0, 0)));
+        let frame = |i: usize| {
+            Packed::pack(&ColorImage::new(
+                [4, 4],
+                egui::Color32::from_rgb(i as u8 * 20, 0, 0),
+            ))
+        };
         let clip = |kept: &[usize]| {
             let mut frames = Frames::default();
             for &i in kept {
@@ -2301,7 +2983,11 @@ mod tests {
         let stored = clip(&[0, 3, 6, 9]);
         assert_eq!(all.ends_ms, vec![300, 600, 900, 1000]);
         assert_eq!(stored.ends_ms, all.ends_ms);
-        let bytes = |c: &Clip| (0..c.len()).map(|i| c.packed.with_frame(i, |p| p.data.to_vec())).collect::<Vec<_>>();
+        let bytes = |c: &Clip| {
+            (0..c.len())
+                .map(|i| c.packed.with_frame(i, |p| p.data.to_vec()))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(bytes(&stored), bytes(&all));
         assert_eq!(bytes(&all), [0, 3, 6, 9].map(|i| frame(i).data.to_vec()));
     }
@@ -2310,8 +2996,16 @@ mod tests {
     fn packed_frames_round_trip_closely() {
         // A smooth gradient (odd size, to cover the edge samples).
         let (w, h) = (9usize, 7usize);
-        let pixels: Vec<egui::Color32> = (0..w * h).map(|i| (i % w, i / w)).map(|(x, y)| egui::Color32::from_rgb((x * 6) as u8, 200 - (y * 6) as u8, 40 + (x + y) as u8)).collect();
-        let img = ColorImage { size: [w, h], pixels };
+        let pixels: Vec<egui::Color32> = (0..w * h)
+            .map(|i| (i % w, i / w))
+            .map(|(x, y)| {
+                egui::Color32::from_rgb((x * 6) as u8, 200 - (y * 6) as u8, 40 + (x + y) as u8)
+            })
+            .collect();
+        let img = ColorImage {
+            size: [w, h],
+            pixels,
+        };
         let packed = Packed::pack(&img);
         assert_eq!(packed.data.len(), w * h + 2 * 5 * 4);
         let back = packed.unpack();
@@ -2322,9 +3016,15 @@ mod tests {
             }
         }
         // Grey stays grey.
-        let grey = ColorImage { size: [2, 2], pixels: vec![egui::Color32::from_gray(128); 4] };
+        let grey = ColorImage {
+            size: [2, 2],
+            pixels: vec![egui::Color32::from_gray(128); 4],
+        };
         let back = Packed::pack(&grey).unpack();
-        assert!(back.pixels.iter().all(|p| (p.r() as i32 - 128).abs() <= 2 && p.r() == p.g() && p.g() == p.b()));
+        assert!(back
+            .pixels
+            .iter()
+            .all(|p| (p.r() as i32 - 128).abs() <= 2 && p.r() == p.g() && p.g() == p.b()));
     }
 
     /// egui 0.29's own test for "this is a GIF, I'll play it" (`is_gif_uri`).
@@ -2354,8 +3054,14 @@ mod tests {
             assert_eq!(clip_source(&key), url.split('#').next().unwrap(), "{url}");
         }
         // Nothing is touched that didn't need it.
-        assert!(matches!(clip_key("https://a/x.gif?size=96"), std::borrow::Cow::Borrowed(_)));
-        assert!(matches!(clip_key("https://a/x.mp4#anim"), std::borrow::Cow::Borrowed(_)));
+        assert!(matches!(
+            clip_key("https://a/x.gif?size=96"),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        assert!(matches!(
+            clip_key("https://a/x.mp4#anim"),
+            std::borrow::Cow::Borrowed(_)
+        ));
     }
 
     #[test]
@@ -2365,11 +3071,23 @@ mod tests {
         let key = effect_key(url, 300.0);
         assert_eq!(key, format!("{url}#{EFFECT_TAG}320"));
         assert_eq!(effect_key(url, 290.0), key);
-        assert_eq!(decode_limits_within(&key, EFFECT_MAX), (320, EFFECT_MAX.1, MAX_FRAMES));
-        assert_eq!(decode_limits_within(&effect_key(url, 4000.0), EFFECT_MAX).0, EFFECT_MAX.0);
-        assert_eq!(decode_limits_within(&effect_key(url, 0.0), EFFECT_MAX).0, 64);
+        assert_eq!(
+            decode_limits_within(&key, EFFECT_MAX),
+            (320, EFFECT_MAX.1, MAX_FRAMES)
+        );
+        assert_eq!(
+            decode_limits_within(&effect_key(url, 4000.0), EFFECT_MAX).0,
+            EFFECT_MAX.0
+        );
+        assert_eq!(
+            decode_limits_within(&effect_key(url, 0.0), EFFECT_MAX).0,
+            64
+        );
         // A layer without the tag (avatar decorations) keeps the usual limits.
-        assert_eq!(decode_limits_within(url, EFFECT_MAX), (EFFECT_MAX.0, EFFECT_MAX.1, MAX_FRAMES));
+        assert_eq!(
+            decode_limits_within(url, EFFECT_MAX),
+            (EFFECT_MAX.0, EFFECT_MAX.1, MAX_FRAMES)
+        );
         // The file is still the layer's own address, and frames find their clip.
         assert_eq!(clip_key(&key), key);
         assert_eq!(clip_source(&key), url);
@@ -2385,8 +3103,20 @@ mod tests {
         let n = WHOLE_EVERY * 2 + 5;
         let frame = |i: usize| {
             let a = if i == 20 { 128 } else { 255 };
-            let pixels = (0..64).map(|p| egui::Color32::from_rgba_premultiplied(((p + i) % 50) as u8, (i * 3) as u8, 7, a)).collect();
-            Packed::pack(&ColorImage { size: [8, 8], pixels })
+            let pixels = (0..64)
+                .map(|p| {
+                    egui::Color32::from_rgba_premultiplied(
+                        ((p + i) % 50) as u8,
+                        (i * 3) as u8,
+                        7,
+                        a,
+                    )
+                })
+                .collect();
+            Packed::pack(&ColorImage {
+                size: [8, 8],
+                pixels,
+            })
         };
         let mut frames = Frames::default();
         for i in 0..n {
@@ -2395,12 +3125,20 @@ mod tests {
         let whole: Vec<usize> = (0..n).filter(|&i| !frames.stored[i].diff).collect();
         assert_eq!(whole, [0, 20, 21, WHOLE_EVERY, WHOLE_EVERY * 2]);
         for i in [0, 1, 2, 40, 39, 20, 21, n - 1, 5, n + 3] {
-            assert_eq!(frames.with_frame(i, |p| p.data.to_vec()), frame(i.min(n - 1)).data.to_vec(), "frame {i}");
+            assert_eq!(
+                frames.with_frame(i, |p| p.data.to_vec()),
+                frame(i.min(n - 1)).data.to_vec(),
+                "frame {i}"
+            );
         }
         let thinned = frames.finish(3);
         assert_eq!(thinned.len(), n.div_ceil(3));
         for (k, i) in (0..n).step_by(3).enumerate() {
-            assert_eq!(thinned.with_frame(k, |p| p.data.to_vec()), frame(i).data.to_vec(), "kept frame {k}");
+            assert_eq!(
+                thinned.with_frame(k, |p| p.data.to_vec()),
+                frame(i).data.to_vec(),
+                "kept frame {k}"
+            );
         }
         // Kept all in one block, the same frames come back.
         let mut frames = Frames::default();
@@ -2411,33 +3149,84 @@ mod tests {
         let one = frames.finish(1);
         assert_eq!(one.bytes.len(), size);
         for i in [3, 0, n - 1, 33, 32, 20] {
-            assert_eq!(one.with_frame(i, |p| p.data.to_vec()), frame(i).data.to_vec(), "frame {i} from the block");
+            assert_eq!(
+                one.with_frame(i, |p| p.data.to_vec()),
+                frame(i).data.to_vec(),
+                "frame {i} from the block"
+            );
         }
     }
 
     #[test]
     fn shrinking_gives_the_pixels_image_gives() {
-        for (from, to) in [([640, 640], [288, 288]), ([498, 280], [288, 161]), ([401, 7], [400, 6]), ([33, 900], [10, 288]), ([5, 5], [1, 1])] {
+        for (from, to) in [
+            ([640, 640], [288, 288]),
+            ([498, 280], [288, 161]),
+            ([401, 7], [400, 6]),
+            ([33, 900], [10, 288]),
+            ([5, 5], [1, 1]),
+        ] {
             // Noisy colour and alpha, so every weight shows.
-            let px: Vec<u8> = (0..from[0] * from[1] * 4).map(|i| (i * 7919 % 251) as u8 ^ (i / 13) as u8).collect();
-            let img = image::RgbaImage::from_raw(from[0] as u32, from[1] as u32, px.clone()).unwrap();
-            let theirs = image::imageops::resize(&img, to[0] as u32, to[1] as u32, image::imageops::FilterType::Triangle).into_raw();
-            assert!(super::shrink_rgba(&px, from, to) == theirs, "{from:?} → {to:?}");
+            let px: Vec<u8> = (0..from[0] * from[1] * 4)
+                .map(|i| (i * 7919 % 251) as u8 ^ (i / 13) as u8)
+                .collect();
+            let img =
+                image::RgbaImage::from_raw(from[0] as u32, from[1] as u32, px.clone()).unwrap();
+            let theirs = image::imageops::resize(
+                &img,
+                to[0] as u32,
+                to[1] as u32,
+                image::imageops::FilterType::Triangle,
+            )
+            .into_raw();
+            assert!(
+                super::shrink_rgba(&px, from, to) == theirs,
+                "{from:?} → {to:?}"
+            );
         }
     }
 
     #[test]
     fn thumbnails_from_rows_are_image_s_own() {
-        for (from, max) in [([640, 640], 256), ([498, 280], 256), ([300, 900], 256), ([257, 3], 256)] {
-            let px: Vec<u8> = (0..from[0] * from[1] * 4).map(|i| (i * 7919 % 251) as u8 ^ (i / 13) as u8).collect();
-            let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_raw(from[0] as u32, from[1] as u32, px.clone()).unwrap());
+        for (from, max) in [
+            ([640, 640], 256),
+            ([498, 280], 256),
+            ([300, 900], 256),
+            ([257, 3], 256),
+        ] {
+            let px: Vec<u8> = (0..from[0] * from[1] * 4)
+                .map(|i| (i * 7919 % 251) as u8 ^ (i / 13) as u8)
+                .collect();
+            let img = image::DynamicImage::ImageRgba8(
+                image::RgbaImage::from_raw(from[0] as u32, from[1] as u32, px.clone()).unwrap(),
+            );
             let theirs = img.thumbnail(max, max).into_rgba8();
-            let row = |y: usize, out: &mut [u8]| out.copy_from_slice(&px[y * from[0] * 4..][..from[0] * 4]);
-            let ours = FrameRows { size: from, row: &row }.thumbnail(max).unwrap();
-            assert_eq!(ours.size, [theirs.width() as usize, theirs.height() as usize], "{from:?}");
-            assert!(ours.pixels == crate::net_images::rgba_into_image(ours.size, theirs.into_raw()).pixels, "{from:?}");
+            let row = |y: usize, out: &mut [u8]| {
+                out.copy_from_slice(&px[y * from[0] * 4..][..from[0] * 4])
+            };
+            let ours = FrameRows {
+                size: from,
+                row: &row,
+            }
+            .thumbnail(max)
+            .unwrap();
+            assert_eq!(
+                ours.size,
+                [theirs.width() as usize, theirs.height() as usize],
+                "{from:?}"
+            );
+            assert!(
+                ours.pixels
+                    == crate::net_images::rgba_into_image(ours.size, theirs.into_raw()).pixels,
+                "{from:?}"
+            );
         }
-        assert!(FrameRows { size: [256, 10], row: &|_, _| {} }.thumbnail(256).is_none());
+        assert!(FrameRows {
+            size: [256, 10],
+            row: &|_, _| {}
+        }
+        .thumbnail(256)
+        .is_none());
     }
 
     #[test]

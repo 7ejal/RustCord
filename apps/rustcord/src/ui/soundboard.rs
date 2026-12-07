@@ -8,7 +8,10 @@ use super::SizedOffScreen;
 use crate::app::RustCord;
 use crate::style::{icon, icon_font, overlay, Theme};
 use discord::model::Id;
-use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Frame, Margin, Order, Rect, ScrollArea, Sense, Stroke, TextEdit, Ui};
+use eframe::egui::{
+    self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Frame, Margin, Order, Rect, ScrollArea,
+    Sense, Stroke, TextEdit, Ui,
+};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -38,7 +41,10 @@ impl Sound {
             name: v["name"].as_str().unwrap_or("Sound").to_string(),
             volume: v["volume"].as_f64().unwrap_or(1.0) as f32,
             emoji_id: Id::from_value(&v["emoji_id"]),
-            emoji_name: v["emoji_name"].as_str().filter(|s| !s.is_empty()).map(String::from),
+            emoji_name: v["emoji_name"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(String::from),
             guild: guild.or_else(|| Id::from_value(&v["guild_id"])),
             available: v["available"].as_bool().unwrap_or(true),
         })
@@ -88,7 +94,9 @@ impl RustCord {
         if !self.soundboard.requested {
             self.soundboard.requested = true;
             let ids: Vec<String> = self.store.guilds.keys().map(|g| g.to_string()).collect();
-            self.backend.send(crate::backend::Command::GatewaySend(serde_json::json!({ "op": 31, "d": { "guild_ids": ids } })));
+            self.backend.send(crate::backend::Command::GatewaySend(
+                serde_json::json!({ "op": 31, "d": { "guild_ids": ids } }),
+            ));
         }
     }
 
@@ -96,13 +104,24 @@ impl RustCord {
     pub fn soundboard_dispatch(&mut self, name: &str, d: &Value) {
         match name {
             "SOUNDBOARD_SOUNDS" | "GUILD_SOUNDBOARD_SOUNDS_UPDATE" => {
-                let Some(g) = Id::from_value(&d["guild_id"]) else { return };
-                let list = d["soundboard_sounds"].as_array().into_iter().flatten().filter_map(|s| Sound::parse(s, Some(g))).collect();
+                let Some(g) = Id::from_value(&d["guild_id"]) else {
+                    return;
+                };
+                let list = d["soundboard_sounds"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|s| Sound::parse(s, Some(g)))
+                    .collect();
                 self.soundboard.guild_sounds.insert(g, list);
             }
             "GUILD_SOUNDBOARD_SOUND_CREATE" | "GUILD_SOUNDBOARD_SOUND_UPDATE" => {
-                let Some(g) = Id::from_value(&d["guild_id"]) else { return };
-                let Some(sound) = Sound::parse(d, Some(g)) else { return };
+                let Some(g) = Id::from_value(&d["guild_id"]) else {
+                    return;
+                };
+                let Some(sound) = Sound::parse(d, Some(g)) else {
+                    return;
+                };
                 let list = self.soundboard.guild_sounds.entry(g).or_default();
                 match list.iter_mut().find(|s| s.id == sound.id) {
                     Some(s) => *s = sound,
@@ -110,15 +129,24 @@ impl RustCord {
                 }
             }
             "GUILD_SOUNDBOARD_SOUND_DELETE" => {
-                let (Some(g), Some(id)) = (Id::from_value(&d["guild_id"]), Id::from_value(&d["sound_id"])) else { return };
+                let (Some(g), Some(id)) = (
+                    Id::from_value(&d["guild_id"]),
+                    Id::from_value(&d["sound_id"]),
+                ) else {
+                    return;
+                };
                 if let Some(list) = self.soundboard.guild_sounds.get_mut(&g) {
                     list.retain(|s| s.id != id);
                 }
             }
             // Someone (maybe you) played a sound in a call.
             "VOICE_CHANNEL_EFFECT_SEND" => {
-                let Some(sound) = Id::from_value(&d["sound_id"]) else { return };
-                let Some(channel) = Id::from_value(&d["channel_id"]) else { return };
+                let Some(sound) = Id::from_value(&d["sound_id"]) else {
+                    return;
+                };
+                let Some(channel) = Id::from_value(&d["channel_id"]) else {
+                    return;
+                };
                 if self.voice.as_ref().map(|v| v.channel) != Some(channel) || self.self_deaf {
                     return;
                 }
@@ -127,7 +155,11 @@ impl RustCord {
                     return;
                 }
                 let ours = user.is_some() && user == self.store.me_id();
-                if ours && self.soundboard.last_sent.is_some_and(|(id, at)| id == sound && at.elapsed() < Duration::from_secs(4)) {
+                if ours
+                    && self.soundboard.last_sent.is_some_and(|(id, at)| {
+                        id == sound && at.elapsed() < Duration::from_secs(4)
+                    })
+                {
                     return;
                 }
                 let volume = d["sound_volume"].as_f64().unwrap_or(1.0) as f32;
@@ -139,7 +171,9 @@ impl RustCord {
 
     /// Play a sound locally at Discord's volume × the soundboard and output volumes.
     pub fn play_sound(&mut self, id: Id, volume: f32) {
-        let gain = volume.clamp(0.0, 1.0) * self.voice_ui.prefs.soundboard_volume / 100.0 * self.voice_ui.prefs.output_volume / 100.0;
+        let gain = volume.clamp(0.0, 1.0) * self.voice_ui.prefs.soundboard_volume / 100.0
+            * self.voice_ui.prefs.output_volume
+            / 100.0;
         let url = Sound::url(id);
         match self.audio.cache.get(&url).cloned() {
             Some(bytes) => self.audio.play_effect(bytes, gain),
@@ -152,11 +186,16 @@ impl RustCord {
 
     /// A download finished: true if it was a sound waiting to play.
     pub fn soundboard_bytes(&mut self, url: &str, bytes: Option<std::sync::Arc<[u8]>>) -> bool {
-        let Some(gain) = self.soundboard.pending.remove(url) else { return false };
+        let Some(gain) = self.soundboard.pending.remove(url) else {
+            return false;
+        };
         if let Some(b) = bytes {
             self.audio.play_effect(b, gain);
         } else {
-            log::warn!("soundboard: couldn't download {}", crate::net_images::log_url(url));
+            log::warn!(
+                "soundboard: couldn't download {}",
+                crate::net_images::log_url(url)
+            );
         }
         true
     }
@@ -176,9 +215,19 @@ impl RustCord {
             body["source_guild_id"] = Value::String(g.to_string());
         }
         let channel = v.channel;
-        self.api("soundboard-send", reqwest::Method::POST, format!("/channels/{channel}/send-soundboard-sound"), Some(body));
+        self.api(
+            "soundboard-send",
+            reqwest::Method::POST,
+            format!("/channels/{channel}/send-soundboard-sound"),
+            Some(body),
+        );
         self.soundboard.last_sent = Some((sound.id, Instant::now()));
-        *self.voice_ui.prefs.sound_uses.entry(sound.id.0).or_default() += 1;
+        *self
+            .voice_ui
+            .prefs
+            .sound_uses
+            .entry(sound.id.0)
+            .or_default() += 1;
         self.voice_ui.changed();
         self.play_sound(sound.id, sound.volume);
     }
@@ -189,32 +238,57 @@ impl RustCord {
         if let Some(Err(e)) = self.api_take("soundboard-send") {
             self.toast(format!("Couldn't play the sound: {e}"), true);
         }
-        let Some((anchor, opened)) = self.soundboard.open else { return };
+        let Some((anchor, opened)) = self.soundboard.open else {
+            return;
+        };
         if self.voice.is_none() {
             self.soundboard.open = None;
             return;
         }
         let t = self.theme.clone();
         let defaults: Vec<Sound> = match self.api_result("soundboard-defaults") {
-            Some(Ok(Value::Array(list))) => list.iter().filter_map(|s| Sound::parse(s, None)).collect(),
+            Some(Ok(Value::Array(list))) => {
+                list.iter().filter_map(|s| Sound::parse(s, None)).collect()
+            }
             _ => Vec::new(),
         };
         let call_guild = self.voice.as_ref().and_then(|v| v.guild);
-        let nitro = self.store.me.as_ref().and_then(|m| m.premium_type).is_some_and(|p| p > 0);
+        let nitro = self
+            .store
+            .me
+            .as_ref()
+            .and_then(|m| m.premium_type)
+            .is_some_and(|p| p > 0);
         // Sections: the call's server first, then the rest by name.
         let mut guilds: Vec<(Id, String, Option<String>)> = self
             .soundboard
             .guild_sounds
             .iter()
             .filter(|(_, s)| !s.is_empty())
-            .filter_map(|(g, _)| self.store.guilds.get(g).map(|gs| (*g, gs.guild.name.clone(), gs.guild.icon_url(64))))
+            .filter_map(|(g, _)| {
+                self.store
+                    .guilds
+                    .get(g)
+                    .map(|gs| (*g, gs.guild.name.clone(), gs.guild.icon_url(64)))
+            })
             .collect();
-        guilds.sort_by(|a, b| (Some(a.0) != call_guild).cmp(&(Some(b.0) != call_guild)).then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase())));
+        guilds.sort_by(|a, b| {
+            (Some(a.0) != call_guild)
+                .cmp(&(Some(b.0) != call_guild))
+                .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+        });
         let query = self.soundboard.search.trim().to_lowercase();
         let matches = |s: &Sound| query.is_empty() || s.name.to_lowercase().contains(&query);
-        let usable = |s: &Sound| s.available && (s.guild.is_none() || s.guild == call_guild || nitro);
+        let usable =
+            |s: &Sound| s.available && (s.guild.is_none() || s.guild == call_guild || nitro);
         let mut all: HashMap<Id, Sound> = HashMap::new();
-        for s in self.soundboard.guild_sounds.values().flatten().chain(defaults.iter()) {
+        for s in self
+            .soundboard
+            .guild_sounds
+            .values()
+            .flatten()
+            .chain(defaults.iter())
+        {
             all.insert(s.id, s.clone());
         }
         let mut frequent: Vec<(u32, Sound)> = self
@@ -222,7 +296,11 @@ impl RustCord {
             .prefs
             .sound_uses
             .iter()
-            .filter_map(|(id, n)| all.get(&Id(*id)).filter(|s| usable(s)).map(|s| (*n, s.clone())))
+            .filter_map(|(id, n)| {
+                all.get(&Id(*id))
+                    .filter(|s| usable(s))
+                    .map(|s| (*n, s.clone()))
+            })
             .collect();
         frequent.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
         frequent.truncate(6);
@@ -237,7 +315,9 @@ impl RustCord {
         let screen = ctx.screen_rect();
         // min/max, not clamp: a window narrower than the picker (or minimized)
         // makes the range empty, and f32::clamp panics on that.
-        let x = (anchor.center().x - PICKER_W / 2.0).min(screen.right() - PICKER_W - 8.0).max(screen.left() + 8.0);
+        let x = (anchor.center().x - PICKER_W / 2.0)
+            .min(screen.right() - PICKER_W - 8.0)
+            .max(screen.left() + 8.0);
         let pos = pos2(x, anchor.top() - 8.0);
         let area = egui::Area::new(egui::Id::new("soundboard_picker")).order(Order::Foreground).pivot(Align2::LEFT_BOTTOM).fixed_pos(pos).constrain(true).sized_off_screen(ctx).show(ctx, |ui| {
             Frame::none()
@@ -387,7 +467,13 @@ impl RustCord {
         }
         let rect = area.response.rect;
         let frame = ctx.cumulative_pass_nr();
-        let outside = frame > opened && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p) && !anchor.contains(p)));
+        let outside = frame > opened
+            && ctx.input(|i| {
+                i.pointer.any_pressed()
+                    && i.pointer
+                        .interact_pos()
+                        .is_some_and(|p| !rect.contains(p) && !anchor.contains(p))
+            });
         if outside || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.soundboard.open = None;
         }

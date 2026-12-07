@@ -206,8 +206,7 @@ impl Decoder {
         keyframe: bool,
         deliver: &mut dyn FnMut(&Planes<'_>) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
-        if access_unit.is_empty() || access_unit.len() > crate::video_receive::MAX_FRAME_BYTES
-        {
+        if access_unit.is_empty() || access_unit.len() > crate::video_receive::MAX_FRAME_BYTES {
             return Err(FAILED);
         }
         // SAFETY: The sample owns a copy of the access unit; COM calls stay on this thread.
@@ -751,7 +750,10 @@ mod tests {
                     return;
                 }
             };
-            eprintln!("DXVA requested {hardware}: set up {}", decoder.accelerated());
+            eprintln!(
+                "DXVA requested {hardware}: set up {}",
+                decoder.accelerated()
+            );
             for (width, height) in [(320, 180), (640, 360)] {
                 let mut encoder =
                     Encoder::with_api_config(OpenH264API::from_source(), EncoderConfig::new())

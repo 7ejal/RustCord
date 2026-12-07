@@ -58,16 +58,40 @@ mod seal {
     #[cfg(windows)]
     fn protect(data: &[u8], seal: bool) -> Option<Vec<u8>> {
         use windows_sys::Win32::Foundation::LocalFree;
-        use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
-        let input = CRYPT_INTEGER_BLOB { cbData: u32::try_from(data.len()).ok()?, pbData: data.as_ptr() as *mut u8 };
-        let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+        use windows_sys::Win32::Security::Cryptography::{
+            CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+        };
+        let input = CRYPT_INTEGER_BLOB {
+            cbData: u32::try_from(data.len()).ok()?,
+            pbData: data.as_ptr() as *mut u8,
+        };
+        let mut output = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: std::ptr::null_mut(),
+        };
         // SAFETY: `input` describes `data` (only read); Windows allocates
         // `output`, which is copied out and freed with LocalFree as documented.
         unsafe {
             let ok = if seal {
-                CryptProtectData(&input, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+                CryptProtectData(
+                    &input,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
             } else {
-                CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), CRYPTPROTECT_UI_FORBIDDEN, &mut output)
+                CryptUnprotectData(
+                    &input,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    CRYPTPROTECT_UI_FORBIDDEN,
+                    &mut output,
+                )
             };
             if ok == 0 || output.pbData.is_null() {
                 return None;
@@ -165,7 +189,9 @@ fn dir(account: Id) -> Option<PathBuf> {
 
 /// Move a single-login version's snapshot and messages under its account.
 pub fn adopt_legacy(account: Id) {
-    let (Some(root), Some(new)) = (cache_root(), account_root(account)) else { return };
+    let (Some(root), Some(new)) = (cache_root(), account_root(account)) else {
+        return;
+    };
     if std::fs::create_dir_all(&new).is_err() {
         return;
     }
@@ -208,19 +234,28 @@ pub fn save_messages(account: Id, channel: Id, list: &[Message]) {
     if keep.is_empty() {
         return;
     }
-    let _ = std::thread::Builder::new().name("rustcord-cache".into()).spawn(move || {
-        let Some(d) = dir(account) else { return };
-        let Some(sealed) = serde_json::to_vec(&keep).ok().and_then(|json| seal::seal(&json)) else { return };
-        write_atomically(&d.join(format!("{channel}.bin")), &sealed);
-        prune(&d);
-    });
+    let _ = std::thread::Builder::new()
+        .name("rustcord-cache".into())
+        .spawn(move || {
+            let Some(d) = dir(account) else { return };
+            let Some(sealed) = serde_json::to_vec(&keep)
+                .ok()
+                .and_then(|json| seal::seal(&json))
+            else {
+                return;
+            };
+            write_atomically(&d.join(format!("{channel}.bin")), &sealed);
+            prune(&d);
+        });
 }
 
 /// Keep only the most recently written channels.
 fn prune(d: &std::path::Path) {
     let Ok(rd) = std::fs::read_dir(d) else { return };
-    let mut files: Vec<(std::time::SystemTime, PathBuf)> =
-        rd.flatten().filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path()))).collect();
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = rd
+        .flatten()
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
     if files.len() <= MAX_CHANNELS {
         return;
     }
@@ -243,7 +278,13 @@ fn ready_path(account: Id) -> Option<PathBuf> {
 /// the next launch, and the live gateway brings them anyway.
 pub fn save_ready(account: Id, mut d: Value) {
     if let Value::Object(m) = &mut d {
-        for k in ["merged_presences", "presences", "sessions", "session_id", "resume_gateway_url"] {
+        for k in [
+            "merged_presences",
+            "presences",
+            "sessions",
+            "session_id",
+            "resume_gateway_url",
+        ] {
             m.remove(k);
         }
         if let Some(Value::Object(u)) = m.get_mut("user") {
@@ -261,23 +302,30 @@ pub fn save_ready(account: Id, mut d: Value) {
             }
         }
     }
-    let _ = std::thread::Builder::new().name("rustcord-cache".into()).spawn(move || {
-        let Some(path) = ready_path(account) else { return };
-        // Written straight into the compressor: the account as JSON text
-        // (~8 MB on a big account) is never held in memory whole.
-        let mut enc = flate2::write::ZlibEncoder::new(Vec::with_capacity(2 * 1024 * 1024), flate2::Compression::fast());
-        let mut out = std::io::BufWriter::with_capacity(64 * 1024, &mut enc);
-        if serde_json::to_writer(&mut out, &d).is_err() || out.flush().is_err() {
-            return;
-        }
-        drop((out, d));
-        // (Built by the network thread, which only now can let it go.)
-        crate::diagnostics::release_everywhere();
-        if let Some(bytes) = enc.finish().ok().and_then(|z| seal::seal(&z)) {
-            write_atomically(&path, &bytes);
-            log::info!("cache: account snapshot saved ({} KB)", bytes.len() / 1024);
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("rustcord-cache".into())
+        .spawn(move || {
+            let Some(path) = ready_path(account) else {
+                return;
+            };
+            // Written straight into the compressor: the account as JSON text
+            // (~8 MB on a big account) is never held in memory whole.
+            let mut enc = flate2::write::ZlibEncoder::new(
+                Vec::with_capacity(2 * 1024 * 1024),
+                flate2::Compression::fast(),
+            );
+            let mut out = std::io::BufWriter::with_capacity(64 * 1024, &mut enc);
+            if serde_json::to_writer(&mut out, &d).is_err() || out.flush().is_err() {
+                return;
+            }
+            drop((out, d));
+            // (Built by the network thread, which only now can let it go.)
+            crate::diagnostics::release_everywhere();
+            if let Some(bytes) = enc.finish().ok().and_then(|z| seal::seal(&z)) {
+                write_atomically(&path, &bytes);
+                log::info!("cache: account snapshot saved ({} KB)", bytes.len() / 1024);
+            }
+        });
 }
 
 /// The account as of the last READY, read from disk (see [`show_ready`]).
@@ -290,7 +338,9 @@ pub struct Snapshot {
 impl std::ops::Deref for Snapshot {
     type Target = Value;
     fn deref(&self) -> &Value {
-        self.value.as_ref().expect("a snapshot holds its value until dropped")
+        self.value
+            .as_ref()
+            .expect("a snapshot holds its value until dropped")
     }
 }
 
@@ -309,15 +359,25 @@ impl Drop for Snapshot {
 /// again (for a pool thread, maybe not for a long while), keeping start-up's
 /// one-off ~25 MB of account JSON in RAM.
 pub fn show_ready(account: Id, show: impl FnOnce(Snapshot) + Send + 'static) {
-    let _ = std::thread::Builder::new().name("rustcord-snapshot".into()).spawn(move || {
-        let start = std::time::Instant::now();
-        let Some(value) = load_ready(account) else { return };
-        log::info!("cache: account snapshot read in {} ms", start.elapsed().as_millis());
-        let (home, back) = std::sync::mpsc::channel();
-        show(Snapshot { value: Some(value), home });
-        drop(back.recv());
-        crate::diagnostics::release_this_threads_memory();
-    });
+    let _ = std::thread::Builder::new()
+        .name("rustcord-snapshot".into())
+        .spawn(move || {
+            let start = std::time::Instant::now();
+            let Some(value) = load_ready(account) else {
+                return;
+            };
+            log::info!(
+                "cache: account snapshot read in {} ms",
+                start.elapsed().as_millis()
+            );
+            let (home, back) = std::sync::mpsc::channel();
+            show(Snapshot {
+                value: Some(value),
+                home,
+            });
+            drop(back.recv());
+            crate::diagnostics::release_this_threads_memory();
+        });
 }
 
 /// The account as of the last READY, if a snapshot exists.
@@ -327,7 +387,9 @@ fn load_ready(account: Id) -> Option<Value> {
     // guess too small doubles the buffer, copying it. Room left over is never
     // touched, so it takes no RAM.)
     let mut json = String::with_capacity(bytes.len() * 8);
-    flate2::read::ZlibDecoder::new(&bytes[..]).read_to_string(&mut json).ok()?;
+    flate2::read::ZlibDecoder::new(&bytes[..])
+        .read_to_string(&mut json)
+        .ok()?;
     let v = discord::gateway::parse_ready(&json).ok()?;
     (v["user"]["id"].as_str() == Some(account.to_string().as_str())).then_some(v)
 }
@@ -344,21 +406,23 @@ pub fn forget_account(account: Id) {
 /// players' sign-ins.
 pub fn clear_shared() {
     // (Thousands of small files: off the UI thread.)
-    let _ = std::thread::Builder::new().name("rustcord-cache".into()).spawn(|| {
-        crate::net_images::clear_disk();
-        crate::video_player::clear_temp();
-        // The provider players' profile: their cookies, so a Spotify or YouTube
-        // sign-in. Its browser lets go of the files a moment after the player
-        // closes, hence the retries.
-        if let Some(players) = cache_root().map(|r| r.join("embed-player")) {
-            for _ in 0..12 {
-                if remove_tree(&players) {
-                    break;
+    let _ = std::thread::Builder::new()
+        .name("rustcord-cache".into())
+        .spawn(|| {
+            crate::net_images::clear_disk();
+            crate::video_player::clear_temp();
+            // The provider players' profile: their cookies, so a Spotify or YouTube
+            // sign-in. Its browser lets go of the files a moment after the player
+            // closes, hence the retries.
+            if let Some(players) = cache_root().map(|r| r.join("embed-player")) {
+                for _ in 0..12 {
+                    if remove_tree(&players) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(500));
                 }
-                std::thread::sleep(std::time::Duration::from_millis(500));
             }
-        }
-    });
+        });
 }
 
 #[cfg(test)]
@@ -383,7 +447,8 @@ mod tests {
         fn mode(p: &std::path::Path) -> u32 {
             std::fs::metadata(p).unwrap().permissions().mode() & 0o777
         }
-        let root = std::env::temp_dir().join(format!("rustcord-private-test-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("rustcord-private-test-{}", std::process::id()));
         let dir = root.join("rustcord");
         super::make_private(&dir);
         assert_eq!(mode(&dir), 0o700);

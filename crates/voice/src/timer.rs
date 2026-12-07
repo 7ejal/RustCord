@@ -122,13 +122,26 @@ impl Realtime {
         #[allow(unsafe_code)]
         {
             use windows::Win32::System::Threading::{
-                AVRT_PRIORITY_HIGH, AVRT_PRIORITY_NORMAL, AvSetMmThreadCharacteristicsW, AvSetMmThreadPriority,
-                GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_TIME_CRITICAL,
+                AVRT_PRIORITY_HIGH, AVRT_PRIORITY_NORMAL, AvSetMmThreadCharacteristicsW,
+                AvSetMmThreadPriority, GetCurrentThread, SetThreadPriority,
+                THREAD_PRIORITY_ABOVE_NORMAL, THREAD_PRIORITY_TIME_CRITICAL,
             };
             let (prefix, name, task_name, priority, fallback) = if capture {
-                ("go live", "Capture", windows::core::w!("Capture"), AVRT_PRIORITY_NORMAL, THREAD_PRIORITY_ABOVE_NORMAL)
+                (
+                    "go live",
+                    "Capture",
+                    windows::core::w!("Capture"),
+                    AVRT_PRIORITY_NORMAL,
+                    THREAD_PRIORITY_ABOVE_NORMAL,
+                )
             } else {
-                ("voice audio", "Pro Audio", windows::core::w!("Pro Audio"), AVRT_PRIORITY_HIGH, THREAD_PRIORITY_TIME_CRITICAL)
+                (
+                    "voice audio",
+                    "Pro Audio",
+                    windows::core::w!("Pro Audio"),
+                    AVRT_PRIORITY_HIGH,
+                    THREAD_PRIORITY_TIME_CRITICAL,
+                )
             };
             let mut index = 0u32;
             // SAFETY: A static, NUL-terminated task name and a live out-pointer; the
@@ -144,7 +157,9 @@ impl Realtime {
                 Err(error) => {
                     // SAFETY: The pseudo-handle of the calling thread needs no closing.
                     let raised = unsafe { SetThreadPriority(GetCurrentThread(), fallback) }.is_ok();
-                    log::warn!("{prefix}: MMCSS refused the {what} thread ({error}); raised priority: {raised}");
+                    log::warn!(
+                        "{prefix}: MMCSS refused the {what} thread ({error}); raised priority: {raised}"
+                    );
                     Self { task: None }
                 }
             }
@@ -174,7 +189,8 @@ impl Drop for Realtime {
         if let Some(task) = self.task.take() {
             #[allow(unsafe_code)]
             // SAFETY: Balances the successful AvSetMmThreadCharacteristicsW on this thread.
-            let _ = unsafe { windows::Win32::System::Threading::AvRevertMmThreadCharacteristics(task) };
+            let _ =
+                unsafe { windows::Win32::System::Threading::AvRevertMmThreadCharacteristics(task) };
         }
     }
 }

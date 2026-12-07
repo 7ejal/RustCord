@@ -97,7 +97,12 @@ impl Placeholder {
                 *w = rng.int(120, 320) as f32;
             }
         }
-        Self { groups, font, spacing, height }
+        Self {
+            groups,
+            font,
+            spacing,
+            height,
+        }
     }
 
     /// Whether it was made for this text size and spacing.
@@ -114,13 +119,21 @@ impl Placeholder {
         let clip = ui.clip_rect();
         let mut shapes = Vec::new();
         let tint = |alpha: f32| ink.gamma_multiply(alpha);
-        let blob = |x: f32, y: f32, w: f32, alpha: f32| Shape::rect_filled(Rect::from_min_size(pos2(x, y + 3.0 * r), vec2(w * r, 16.0 * r)), 8.0 * r, tint(alpha));
+        let blob = |x: f32, y: f32, w: f32, alpha: f32| {
+            Shape::rect_filled(
+                Rect::from_min_size(pos2(x, y + 3.0 * r), vec2(w * r, 16.0 * r)),
+                8.0 * r,
+                tint(alpha),
+            )
+        };
         let mut y = at.y;
         let left = at.x + 72.0 * r;
         for g in &self.groups {
             y += self.spacing * r;
             let group_top = y;
-            let group_h = 44.0 * r + (g.lines.len() - 1) as f32 * 22.0 * r + g.attachment.map_or(0.0, |(_, s)| s.y + 6.0 * r);
+            let group_h = 44.0 * r
+                + (g.lines.len() - 1) as f32 * 22.0 * r
+                + g.attachment.map_or(0.0, |(_, s)| s.y + 6.0 * r);
             if group_top > clip.bottom() {
                 break;
             }
@@ -130,7 +143,11 @@ impl Placeholder {
             }
             // The avatar (40 px at most) and the name, then a line per message.
             let avatar = (40.0 * r).min(40.0);
-            shapes.push(Shape::circle_filled(pos2(at.x + 16.0 * r + avatar / 2.0, y + 4.0 * r + avatar / 2.0), avatar / 2.0, tint(0.08)));
+            shapes.push(Shape::circle_filled(
+                pos2(at.x + 16.0 * r + avatar / 2.0, y + 4.0 * r + avatar / 2.0),
+                avatar / 2.0,
+                tint(0.08),
+            ));
             shapes.push(blob(left, y, g.name_w, g.name_alpha));
             y += 22.0 * r;
             for (i, w) in g.lines.iter().enumerate() {
@@ -138,7 +155,11 @@ impl Placeholder {
                 y += 22.0 * r;
                 if let Some((_, size)) = g.attachment.filter(|(at_line, _)| *at_line == i) {
                     let w = size.x.min((width - 88.0 * r).max(40.0));
-                    shapes.push(Shape::rect_filled(Rect::from_min_size(pos2(left, y + 4.0 * r), vec2(w, size.y)), 6.0, tint(0.03)));
+                    shapes.push(Shape::rect_filled(
+                        Rect::from_min_size(pos2(left, y + 4.0 * r), vec2(w, size.y)),
+                        6.0,
+                        tint(0.03),
+                    ));
                     y += size.y + 6.0 * r;
                 }
             }
@@ -158,7 +179,12 @@ impl Placeholder {
 
 impl Group {
     fn with_lines(n: usize) -> Self {
-        Self { lines: vec![0.0; n], name_w: 0.0, name_alpha: 0.0, attachment: None }
+        Self {
+            lines: vec![0.0; n],
+            name_w: 0.0,
+            name_alpha: 0.0,
+            attachment: None,
+        }
     }
 }
 
@@ -173,20 +199,27 @@ const SHINE_GAIN: f32 = 1.6;
 fn shine_mesh(ui: &Ui, shapes: Vec<Shape>, left: f32, width: f32, time: f64) -> Shape {
     let ctx = ui.ctx();
     let options = ctx.tessellation_options(|o| *o);
-    let mut tessellator = epaint::Tessellator::new(ctx.pixels_per_point(), options, ctx.fonts(|f| f.font_image_size()), Vec::new());
+    let mut tessellator = epaint::Tessellator::new(
+        ctx.pixels_per_point(),
+        options,
+        ctx.fonts(|f| f.font_image_size()),
+        Vec::new(),
+    );
     let mut mesh = epaint::Mesh::default();
     for shape in shapes {
         tessellator.tessellate_shape(shape, &mut mesh);
     }
     let span = width + 4.0 * SHINE_WIDTH;
-    let centre = left - 2.0 * SHINE_WIDTH + (time.rem_euclid(SHINE_PERIOD) / SHINE_PERIOD) as f32 * span;
+    let centre =
+        left - 2.0 * SHINE_WIDTH + (time.rem_euclid(SHINE_PERIOD) / SHINE_PERIOD) as f32 * span;
     for v in &mut mesh.vertices {
         let d = (v.pos.x - centre) / SHINE_WIDTH;
         let gain = 1.0 + SHINE_GAIN * (-d * d).exp();
         let c = v.color;
         let lift = |x: u8| (x as f32 * gain).min(255.0) as u8;
         // (Premultiplied: colour and alpha scale together.)
-        v.color = Color32::from_rgba_premultiplied(lift(c.r()), lift(c.g()), lift(c.b()), lift(c.a()));
+        v.color =
+            Color32::from_rgba_premultiplied(lift(c.r()), lift(c.g()), lift(c.b()), lift(c.a()));
     }
     Shape::mesh(mesh)
 }
@@ -209,14 +242,28 @@ mod tests {
         // of them (9), and one attachment for every ~4 groups (2).
         let p = Placeholder::generate(7, 900.0, 16.0, 16.0);
         assert_eq!(p.groups.len(), 9);
-        assert_eq!(p.groups.iter().filter(|g| g.attachment.is_some()).count(), 2);
+        assert_eq!(
+            p.groups.iter().filter(|g| g.attachment.is_some()).count(),
+            2
+        );
         assert!(p.groups.iter().all(|g| (1..=4).contains(&g.lines.len())));
         // Height: each group's spacing, first message (44) and the rest (22),
         // plus each attachment and its 6 px.
-        let expect: f32 = p.groups.iter().map(|g| 16.0 + 44.0 + (g.lines.len() - 1) as f32 * 22.0 + g.attachment.map_or(0.0, |(_, s)| s.y + 6.0)).sum();
+        let expect: f32 = p
+            .groups
+            .iter()
+            .map(|g| {
+                16.0 + 44.0
+                    + (g.lines.len() - 1) as f32 * 22.0
+                    + g.attachment.map_or(0.0, |(_, s)| s.y + 6.0)
+            })
+            .sum();
         assert!((p.height - expect).abs() < 0.01, "{} vs {expect}", p.height);
         // A tall window gets more, up to 30 × 87 %.
-        assert_eq!(Placeholder::generate(7, 5000.0, 16.0, 16.0).groups.len(), 26);
+        assert_eq!(
+            Placeholder::generate(7, 5000.0, 16.0, 16.0).groups.len(),
+            26
+        );
     }
 
     #[test]
@@ -227,7 +274,11 @@ mod tests {
             assert!((0.1..0.2).contains(&g.name_alpha));
             assert!(g.lines.iter().all(|w| (120.0..=320.0).contains(w)));
             if let Some((i, s)) = g.attachment {
-                assert!(i < g.lines.len() && (140.0..=400.0).contains(&s.x) && (100.0..=320.0).contains(&s.y));
+                assert!(
+                    i < g.lines.len()
+                        && (140.0..=400.0).contains(&s.x)
+                        && (100.0..=320.0).contains(&s.y)
+                );
             }
         }
     }

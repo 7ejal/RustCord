@@ -11,7 +11,9 @@ pub struct AnonymiseFileNames;
 const SPOILER: &str = "SPOILER_";
 
 impl Plugin for AnonymiseFileNames {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::SEND
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
@@ -26,9 +28,32 @@ impl Plugin for AnonymiseFileNames {
 
     fn settings(&self) -> Vec<SettingDef> {
         vec![
-            SettingDef::select("method", "Name", "What the files are called instead.", "random", &[("random", "Random letters"), ("consistent", "Always the same name"), ("timestamp", "The time")]),
-            SettingDef::number("randomisedLength", "Random name length", "How many letters a random name has.", 7.0, 1.0, 64.0),
-            SettingDef::text("consistent", "Same name", "The name every file gets with \"Always the same name\".", "image", false),
+            SettingDef::select(
+                "method",
+                "Name",
+                "What the files are called instead.",
+                "random",
+                &[
+                    ("random", "Random letters"),
+                    ("consistent", "Always the same name"),
+                    ("timestamp", "The time"),
+                ],
+            ),
+            SettingDef::number(
+                "randomisedLength",
+                "Random name length",
+                "How many letters a random name has.",
+                7.0,
+                1.0,
+                64.0,
+            ),
+            SettingDef::text(
+                "consistent",
+                "Same name",
+                "The name every file gets with \"Always the same name\".",
+                "image",
+                false,
+            ),
         ]
     }
 
@@ -36,9 +61,17 @@ impl Plugin for AnonymiseFileNames {
         let method = cx.settings.text("method");
         for (i, u) in msg.uploads.iter_mut().enumerate() {
             let stem = match method.as_str() {
-                "consistent" => Some(cx.settings.text("consistent")).filter(|s| !s.trim().is_empty()).unwrap_or_else(|| "image".into()),
-                "timestamp" => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis()).to_string(),
-                _ => random_name(cx.settings.number("randomisedLength").clamp(1.0, 64.0) as usize, i as u64),
+                "consistent" => Some(cx.settings.text("consistent"))
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or_else(|| "image".into()),
+                "timestamp" => std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |d| d.as_millis())
+                    .to_string(),
+                _ => random_name(
+                    cx.settings.number("randomisedLength").clamp(1.0, 64.0) as usize,
+                    i as u64,
+                ),
             };
             u.filename = renamed(&u.filename, &stem);
         }
@@ -54,7 +87,10 @@ fn renamed(name: &str, stem: &str) -> String {
         None => ("", name),
     };
     // (".bashrc" has no extension; "a.tar.gz" keeps only ".gz", as Vencord does.)
-    let ext = rest.rfind('.').filter(|i| *i > 0).map_or("", |i| &rest[i..]);
+    let ext = rest
+        .rfind('.')
+        .filter(|i| *i > 0)
+        .map_or("", |i| &rest[i..]);
     format!("{spoiler}{stem}{ext}")
 }
 
@@ -83,9 +119,18 @@ mod tests {
         let mut values = std::collections::BTreeMap::new();
         values.insert("method".to_string(), SettingValue::Text(method.into()));
         let settings = PluginSettings::new(AnonymiseFileNames.settings(), values);
-        let cx = Cx { me: None, settings: &settings };
+        let cx = Cx {
+            me: None,
+            settings: &settings,
+        };
         let mut msg = OutgoingMessage {
-            uploads: names.iter().map(|n| Upload { filename: n.to_string(), data: UploadData::Memory(std::sync::Arc::from(&b"x"[..])) }).collect(),
+            uploads: names
+                .iter()
+                .map(|n| Upload {
+                    filename: n.to_string(),
+                    data: UploadData::Memory(std::sync::Arc::from(&b"x"[..])),
+                })
+                .collect(),
             ..Default::default()
         };
         assert!(AnonymiseFileNames.before_send(&cx, &mut msg));
@@ -94,10 +139,19 @@ mod tests {
 
     #[test]
     fn files_are_renamed_keeping_extension_and_spoiler() {
-        assert_eq!(send("consistent", &["holiday at home.jpg", "SPOILER_my face.png", "notes"]), ["image.jpg", "SPOILER_image.png", "image"]);
+        assert_eq!(
+            send(
+                "consistent",
+                &["holiday at home.jpg", "SPOILER_my face.png", "notes"]
+            ),
+            ["image.jpg", "SPOILER_image.png", "image"]
+        );
         let random = send("random", &["IMG_2024.jpeg"]);
         assert_eq!(random[0].len(), 7 + ".jpeg".len());
         assert!(random[0].ends_with(".jpeg") && !random[0].contains("IMG"));
-        assert!(send("timestamp", &["a.gif"])[0].trim_end_matches(".gif").parse::<u64>().is_ok());
+        assert!(send("timestamp", &["a.gif"])[0]
+            .trim_end_matches(".gif")
+            .parse::<u64>()
+            .is_ok());
     }
 }

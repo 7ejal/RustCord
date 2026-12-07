@@ -16,14 +16,28 @@ pub struct Style {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Inline {
     Text(String, Style),
-    Link { text: String, url: String, style: Style },
+    Link {
+        text: String,
+        url: String,
+        style: Style,
+    },
     User(Id),
     Channel(Id),
     Role(Id),
-    Emoji { name: String, id: Id, animated: bool },
+    Emoji {
+        name: String,
+        id: Id,
+        animated: bool,
+    },
     /// A Unicode emoji sequence, drawn as a Twemoji image.
-    Unicode { seq: String, style: Style },
-    Timestamp { unix: i64, style: char },
+    Unicode {
+        seq: String,
+        style: Style,
+    },
+    Timestamp {
+        unix: i64,
+        style: char,
+    },
     Everyone(&'static str),
     /// `</name:id>` slash-command mention, shown as "/name".
     Command(String),
@@ -45,8 +59,14 @@ pub enum LineKind {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Block {
-    Line { kind: LineKind, inlines: Vec<Inline> },
-    Code { lang: String, code: String },
+    Line {
+        kind: LineKind,
+        inlines: Vec<Inline>,
+    },
+    Code {
+        lang: String,
+        code: String,
+    },
 }
 
 pub fn parse(src: &str) -> Vec<Block> {
@@ -59,10 +79,17 @@ pub fn parse(src: &str) -> Vec<Block> {
                 parse_lines(&rest[..start], &mut blocks, &mut spoilers);
                 let inner = &rest[start + 3..start + 3 + len];
                 let (lang, code) = match inner.split_once('\n') {
-                    Some((first, body)) if !first.is_empty() && !first.contains(' ') && first.len() < 20 => (first, body),
+                    Some((first, body))
+                        if !first.is_empty() && !first.contains(' ') && first.len() < 20 =>
+                    {
+                        (first, body)
+                    }
                     _ => ("", inner),
                 };
-                blocks.push(Block::Code { lang: lang.to_string(), code: code.trim_matches('\n').to_string() });
+                blocks.push(Block::Code {
+                    lang: lang.to_string(),
+                    code: code.trim_matches('\n').to_string(),
+                });
                 rest = &rest[start + 3 + len + 3..];
                 continue;
             }
@@ -111,7 +138,11 @@ fn parse_lines(text: &str, blocks: &mut Vec<Block>, spoilers: &mut usize) {
                     _ => (false, 1),
                 };
                 let (ordered, n) = lists[d].get_or_insert(start);
-                let out = if *ordered { LineKind::Numbered(*n, d as u8) } else { LineKind::Bullet(d as u8) };
+                let out = if *ordered {
+                    LineKind::Numbered(*n, d as u8)
+                } else {
+                    LineKind::Bullet(d as u8)
+                };
                 *n += 1;
                 out
             }
@@ -120,7 +151,10 @@ fn parse_lines(text: &str, blocks: &mut Vec<Block>, spoilers: &mut usize) {
                 other
             }
         };
-        blocks.push(Block::Line { kind, inlines: parse_inline(body, spoilers) });
+        blocks.push(Block::Line {
+            kind,
+            inlines: parse_inline(body, spoilers),
+        });
     }
 }
 
@@ -236,14 +270,25 @@ fn parse_angle(chars: &[char]) -> Option<(Inline, usize)> {
             Some((u, s)) => (u, s.chars().next().unwrap_or('f')),
             None => (t, 'f'),
         };
-        Inline::Timestamp { unix: unix.parse().ok()?, style }
+        Inline::Timestamp {
+            unix: unix.parse().ok()?,
+            style,
+        }
     } else if inner.starts_with(':') || inner.starts_with("a:") {
         let animated = inner.starts_with("a:");
         let body = inner.trim_start_matches("a:").trim_start_matches(':');
         let (name, id) = body.split_once(':')?;
-        Inline::Emoji { name: name.to_string(), id: digits(id)?, animated }
+        Inline::Emoji {
+            name: name.to_string(),
+            id: digits(id)?,
+            animated,
+        }
     } else if inner.starts_with("http://") || inner.starts_with("https://") {
-        Inline::Link { text: inner.clone(), url: inner, style: Style::default() }
+        Inline::Link {
+            text: inner.clone(),
+            url: inner,
+            style: Style::default(),
+        }
     } else {
         return None;
     };
@@ -252,12 +297,18 @@ fn parse_angle(chars: &[char]) -> Option<(Inline, usize)> {
 
 /// `[text](https://url)`
 fn parse_masked(chars: &[char]) -> Option<(String, String, usize)> {
-    let close = chars.iter().take(200).position(|c| *c == ']' || *c == '\n')?;
+    let close = chars
+        .iter()
+        .take(200)
+        .position(|c| *c == ']' || *c == '\n')?;
     if chars[close] != ']' || chars.get(close + 1) != Some(&'(') {
         return None;
     }
     let url_start = close + 2;
-    let url_len = chars[url_start..].iter().take(500).position(|c| *c == ')' || c.is_whitespace())?;
+    let url_len = chars[url_start..]
+        .iter()
+        .take(500)
+        .position(|c| *c == ')' || c.is_whitespace())?;
     if chars[url_start + url_len] != ')' {
         return None;
     }
@@ -298,7 +349,13 @@ pub fn parse_inline(s: &str, spoilers: &mut usize) -> Vec<Inline> {
             if let Some(end) = find(&chars, i + fence.len(), fence) {
                 flush!();
                 let code: String = chars[i + fence.len()..end].iter().collect();
-                out.push(Inline::Text(code, Style { code: true, ..st.clone() }));
+                out.push(Inline::Text(
+                    code,
+                    Style {
+                        code: true,
+                        ..st.clone()
+                    },
+                ));
                 i = end + fence.len();
                 continue;
             }
@@ -320,7 +377,8 @@ pub fn parse_inline(s: &str, spoilers: &mut usize) -> Vec<Inline> {
                 let mut style = st.clone();
                 let mut text = text.trim().to_string();
                 for (mark, bold) in [("**", true), ("__", false), ("*", false), ("_", false)] {
-                    if text.len() > 2 * mark.len() && text.starts_with(mark) && text.ends_with(mark) {
+                    if text.len() > 2 * mark.len() && text.starts_with(mark) && text.ends_with(mark)
+                    {
                         text = text[mark.len()..text.len() - mark.len()].to_string();
                         if bold {
                             style.bold = true;
@@ -341,7 +399,8 @@ pub fn parse_inline(s: &str, spoilers: &mut usize) -> Vec<Inline> {
             && (i == 0 || !chars[i - 1].is_alphanumeric())
         {
             let mut j = i;
-            while j < chars.len() && !chars[j].is_whitespace() && chars[j] != '<' && chars[j] != '>' {
+            while j < chars.len() && !chars[j].is_whitespace() && chars[j] != '<' && chars[j] != '>'
+            {
                 j += 1;
             }
             // A ')' ends the link only when it closes nothing inside it.
@@ -364,13 +423,20 @@ pub fn parse_inline(s: &str, spoilers: &mut usize) -> Vec<Inline> {
             }
             flush!();
             let url: String = chars[i..j].iter().collect();
-            out.push(Inline::Link { text: url.clone(), url, style: st.clone() });
+            out.push(Inline::Link {
+                text: url.clone(),
+                url,
+                style: st.clone(),
+            });
             i = j;
             continue;
         }
 
         if c == '@' {
-            if let Some(word) = ["@everyone", "@here"].into_iter().find(|w| starts(&chars, i, w)) {
+            if let Some(word) = ["@everyone", "@here"]
+                .into_iter()
+                .find(|w| starts(&chars, i, w))
+            {
                 flush!();
                 out.push(Inline::Everyone(word));
                 i += word.len();
@@ -380,7 +446,10 @@ pub fn parse_inline(s: &str, spoilers: &mut usize) -> Vec<Inline> {
 
         if let Some(len) = crate::emoji::emoji_len(&chars, i) {
             flush!();
-            out.push(Inline::Unicode { seq: chars[i..i + len].iter().collect(), style: st.clone() });
+            out.push(Inline::Unicode {
+                seq: chars[i..i + len].iter().collect(),
+                style: st.clone(),
+            });
             i += len;
             continue;
         }
@@ -388,10 +457,10 @@ pub fn parse_inline(s: &str, spoilers: &mut usize) -> Vec<Inline> {
         if let Some((m, kind)) = marker_at(&chars, i) {
             let len = m.chars().count();
             let is_active = active(&st, kind);
-            let word_ok = kind != Marker::ItalicUnderscore || i == 0 || !chars[i - 1].is_alphanumeric();
-            let can_open = !is_active
-                && word_ok
-                && find(&chars, i + len, m).is_some_and(|e| e > i + len);
+            let word_ok =
+                kind != Marker::ItalicUnderscore || i == 0 || !chars[i - 1].is_alphanumeric();
+            let can_open =
+                !is_active && word_ok && find(&chars, i + len, m).is_some_and(|e| e > i + len);
             if is_active || can_open {
                 flush!();
                 toggle(&mut st, kind, spoilers);
@@ -411,7 +480,9 @@ pub fn parse_inline(s: &str, spoilers: &mut usize) -> Vec<Inline> {
 pub fn is_emoji_only(blocks: &[Block]) -> bool {
     let mut count = 0;
     for b in blocks {
-        let Block::Line { inlines, .. } = b else { return false };
+        let Block::Line { inlines, .. } = b else {
+            return false;
+        };
         for i in inlines {
             match i {
                 Inline::Unicode { .. } | Inline::Emoji { .. } => count += 1,
@@ -468,7 +539,10 @@ mod tests {
     fn snake_case_not_italic() {
         let mut n = 0;
         let v = parse_inline("my_var_name", &mut n);
-        assert_eq!(v, vec![Inline::Text("my_var_name".into(), Style::default())]);
+        assert_eq!(
+            v,
+            vec![Inline::Text("my_var_name".into(), Style::default())]
+        );
     }
 
     #[test]
@@ -476,14 +550,24 @@ mod tests {
         let mut n = 0;
         let v = parse_inline("hi <@123> see https://x.com/a. <:wave:456>", &mut n);
         assert!(v.contains(&Inline::User(Id(123))));
-        assert!(v.iter().any(|i| matches!(i, Inline::Link { url, .. } if url == "https://x.com/a")));
-        assert!(v.iter().any(|i| matches!(i, Inline::Emoji { id, .. } if *id == Id(456))));
+        assert!(v
+            .iter()
+            .any(|i| matches!(i, Inline::Link { url, .. } if url == "https://x.com/a")));
+        assert!(v
+            .iter()
+            .any(|i| matches!(i, Inline::Emoji { id, .. } if *id == Id(456))));
     }
 
     #[test]
     fn code_block() {
         let b = parse("before\n```rust\nfn x() {}\n```\nafter");
         assert_eq!(b.len(), 3);
-        assert_eq!(b[1], Block::Code { lang: "rust".into(), code: "fn x() {}".into() });
+        assert_eq!(
+            b[1],
+            Block::Code {
+                lang: "rust".into(),
+                code: "fn x() {}".into()
+            }
+        );
     }
 }

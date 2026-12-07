@@ -2,48 +2,48 @@
 
 mod accounts;
 mod app;
-mod cache;
-mod clipboard;
-mod quest_video;
-mod registry;
-mod rpc;
-mod tray;
-mod voice_call;
-mod camera;
-mod golive;
 mod audio;
 mod backend;
 mod browser_locale;
+mod cache;
+mod camera;
+mod captcha_view;
+mod clipboard;
 mod demo;
 mod diagnostics;
+mod embed_view;
 mod emoji;
 mod emoji_data;
 mod features;
-mod login_view;
-mod captcha_view;
-#[cfg(feature = "memprof")]
-mod memprof;
-mod embed_view;
-mod video_player;
-mod net_images;
-mod lottie;
-mod palette;
-mod shortcodes;
-mod spellcheck;
+mod golive;
 mod highlight;
 mod hotkey;
 #[cfg(target_os = "linux")]
 mod linux;
+mod login_view;
+mod lottie;
 mod markdown;
 mod media_copy;
-mod store;
-mod plugin_host;
+#[cfg(feature = "memprof")]
+mod memprof;
+mod net_images;
+mod palette;
 mod plugin_desktop;
+mod plugin_host;
+mod quest_video;
+mod registry;
+mod rpc;
+mod shortcodes;
+mod spellcheck;
+mod store;
 mod style;
 mod system_fonts;
+mod tray;
 mod ui;
 mod updater;
 mod video;
+mod video_player;
+mod voice_call;
 mod window_frame;
 mod window_place;
 
@@ -64,7 +64,11 @@ fn app_icon() -> egui::IconData {
     match image::load_from_memory(include_bytes!("../assets/icon-256.png")) {
         Ok(img) => {
             let rgba = img.to_rgba8();
-            egui::IconData { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw() }
+            egui::IconData {
+                width: rgba.width(),
+                height: rgba.height(),
+                rgba: rgba.into_raw(),
+            }
         }
         Err(_) => egui::IconData::default(),
     }
@@ -79,14 +83,18 @@ fn main() -> eframe::Result<()> {
     // The uninstaller's "delete my saved login": end every saved session at
     // Discord and forget it, with no window.
     if std::env::args().any(|a| a == "--logout-all") {
-        if !demo { accounts::log_out_all(); }
+        if !demo {
+            accounts::log_out_all();
+        }
         return Ok(());
     }
     diagnostics::tune_allocator();
     diagnostics::init();
     #[cfg(target_os = "linux")]
     linux::init();
-    if !demo { diagnostics::close_other_instances(); }
+    if !demo {
+        diagnostics::close_other_instances();
+    }
     diagnostics::idle::start();
     // The network thread and the saved login's session start now, while the
     // window, its GPU context and the fonts are being set up.
@@ -104,10 +112,18 @@ fn main() -> eframe::Result<()> {
     // window's traffic lights, over the left end of that bar. On Windows it
     // can be Windows' own instead (see window_frame.rs).
     #[cfg(not(target_os = "macos"))]
-    let viewport = viewport.with_decorations(cfg!(windows) && features::windows_title_bar(accounts::config_dir().as_deref()));
+    let viewport = viewport.with_decorations(
+        cfg!(windows) && features::windows_title_bar(accounts::config_dir().as_deref()),
+    );
     #[cfg(target_os = "macos")]
-    let viewport = viewport.with_fullsize_content_view(true).with_titlebar_shown(false).with_title_shown(false);
-    let options = eframe::NativeOptions { viewport, ..Default::default() };
+    let viewport = viewport
+        .with_fullsize_content_view(true)
+        .with_titlebar_shown(false)
+        .with_title_shown(false);
+    let options = eframe::NativeOptions {
+        viewport,
+        ..Default::default()
+    };
 
     let result = eframe::run_native(
         if demo { "RustCord-Demo" } else { "RustCord" },
@@ -124,7 +140,9 @@ fn main() -> eframe::Result<()> {
         }),
     );
     // No icon left behind in the notification area.
-    if !demo { tray::remove(); }
+    if !demo {
+        tray::remove();
+    }
     match &result {
         Ok(()) => log::info!("RustCord exited normally (window closed)"),
         Err(e) => log::error!("RustCord exited with an error: {e}"),

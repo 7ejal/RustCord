@@ -91,9 +91,22 @@ impl UserSettings {
     /// stored raw as well, so it can be rearranged.
     pub fn new(folders: Vec<Folder>, status: &str, custom_status: Option<CustomStatus>) -> Self {
         let mut wire = Vec::new();
-        message(14, &folders.iter().flat_map(encode_folder).collect::<Vec<u8>>(), &mut wire);
+        message(
+            14,
+            &folders.iter().flat_map(encode_folder).collect::<Vec<u8>>(),
+            &mut wire,
+        );
         let raw = RawSettings::from_wire(&wire).unwrap_or_default();
-        Self { version: 0, folders, favorites: Favorites::default(), status: status.to_string(), custom_status, status_wire: Vec::new(), raw, ..Default::default() }
+        Self {
+            version: 0,
+            folders,
+            favorites: Favorites::default(),
+            status: status.to_string(),
+            custom_status,
+            status_wire: Vec::new(),
+            raw,
+            ..Default::default()
+        }
     }
 }
 
@@ -108,7 +121,11 @@ struct Field<'a> {
 
 impl<'a> Field<'a> {
     fn message(&self) -> Result<&'a [u8], DecodeError> {
-        if self.wire_type == 2 { Ok(self.value) } else { Err(DecodeError) }
+        if self.wire_type == 2 {
+            Ok(self.value)
+        } else {
+            Err(DecodeError)
+        }
     }
     fn integer(&self) -> Result<u64, DecodeError> {
         if self.wire_type != 0 {
@@ -119,7 +136,9 @@ impl<'a> Field<'a> {
     }
     fn fixed64(&self) -> Result<u64, DecodeError> {
         if self.wire_type == 1 && self.value.len() == 8 {
-            Ok(u64::from_le_bytes(self.value.try_into().map_err(|_| DecodeError)?))
+            Ok(u64::from_le_bytes(
+                self.value.try_into().map_err(|_| DecodeError)?,
+            ))
         } else {
             Err(DecodeError)
         }
@@ -173,7 +192,12 @@ fn fields(mut bytes: &[u8]) -> Result<Vec<Field<'_>>, DecodeError> {
             }
             _ => return Err(DecodeError),
         };
-        result.push(Field { number, wire_type, value, raw: &start[..start.len() - bytes.len()] });
+        result.push(Field {
+            number,
+            wire_type,
+            value,
+            raw: &start[..start.len() - bytes.len()],
+        });
     }
     Ok(result)
 }
@@ -233,7 +257,14 @@ fn encode_folder(f: &Folder) -> Vec<u8> {
         w
     };
     let mut body = Vec::new();
-    message(1, &f.guild_ids.iter().flat_map(|g| g.0.to_le_bytes()).collect::<Vec<u8>>(), &mut body);
+    message(
+        1,
+        &f.guild_ids
+            .iter()
+            .flat_map(|g| g.0.to_le_bytes())
+            .collect::<Vec<u8>>(),
+        &mut body,
+    );
     if let Some(id) = f.id {
         message(2, &wrapped(id), &mut body);
     }
@@ -253,12 +284,18 @@ fn decode_folder(bytes: &[u8]) -> Result<Folder, DecodeError> {
     for f in fields(bytes)? {
         match f.number {
             1 => {
-                let packed = if f.wire_type == 1 { f.value } else { f.message()? };
+                let packed = if f.wire_type == 1 {
+                    f.value
+                } else {
+                    f.message()?
+                };
                 if packed.len() % 8 != 0 {
                     return Err(DecodeError);
                 }
                 for id in packed.chunks_exact(8) {
-                    folder.guild_ids.push(Id(u64::from_le_bytes(id.try_into().map_err(|_| DecodeError)?)));
+                    folder.guild_ids.push(Id(u64::from_le_bytes(
+                        id.try_into().map_err(|_| DecodeError)?,
+                    )));
                 }
             }
             2 => folder.id = Some(wrapper_integer(f.message()?)?).filter(|id| *id != 0),
@@ -270,7 +307,11 @@ fn decode_folder(bytes: &[u8]) -> Result<Folder, DecodeError> {
                     .collect();
                 folder.name = Some(name).filter(|n| !n.trim().is_empty());
             }
-            4 => folder.color = u32::try_from(wrapper_integer(f.message()?)?).ok().filter(|c| *c <= 0xff_ffff),
+            4 => {
+                folder.color = u32::try_from(wrapper_integer(f.message()?)?)
+                    .ok()
+                    .filter(|c| *c <= 0xff_ffff)
+            }
             _ => {}
         }
     }
@@ -283,7 +324,10 @@ fn decode_custom_status(bytes: &[u8]) -> Result<CustomStatus, DecodeError> {
         match f.number {
             1 => cs.text = String::from_utf8_lossy(f.message()?).into_owned(),
             2 => cs.emoji_id = Some(Id(f.fixed64()?)).filter(|id| id.0 != 0),
-            3 => cs.emoji_name = Some(String::from_utf8_lossy(f.message()?).into_owned()).filter(|s| !s.is_empty()),
+            3 => {
+                cs.emoji_name = Some(String::from_utf8_lossy(f.message()?).into_owned())
+                    .filter(|s| !s.is_empty())
+            }
             4 => cs.expires_at_ms = Some(f.fixed64()?).filter(|v| *v != 0),
             _ => {}
         }
@@ -292,10 +336,16 @@ fn decode_custom_status(bytes: &[u8]) -> Result<CustomStatus, DecodeError> {
 }
 
 fn decode_favorite(id: Id, bytes: &[u8]) -> Result<Favorite, DecodeError> {
-    let mut fav = Favorite { id, ..Default::default() };
+    let mut fav = Favorite {
+        id,
+        ..Default::default()
+    };
     for f in fields(bytes)? {
         match f.number {
-            1 => fav.nickname = Some(String::from_utf8_lossy(f.message()?).into_owned()).filter(|s| !s.trim().is_empty()),
+            1 => {
+                fav.nickname = Some(String::from_utf8_lossy(f.message()?).into_owned())
+                    .filter(|s| !s.trim().is_empty())
+            }
             2 => fav.category = f.integer()? == 2,
             3 => fav.position = f.integer()? as u32,
             4 => fav.parent_id = Some(Id(f.fixed64()?)).filter(|p| p.0 != 0),
@@ -341,7 +391,11 @@ pub fn decode(settings_b64: &str) -> Result<UserSettings, DecodeError> {
 
 /// [`decode`] from the protobuf bytes themselves.
 pub fn decode_wire(wire: &[u8]) -> Result<UserSettings, DecodeError> {
-    let mut out = UserSettings { status: "online".into(), raw: RawSettings::from_wire(wire)?, ..Default::default() };
+    let mut out = UserSettings {
+        status: "online".into(),
+        raw: RawSettings::from_wire(wire)?,
+        ..Default::default()
+    };
     for f in fields(wire)? {
         match f.number {
             1 => {
@@ -385,7 +439,10 @@ pub fn decode_wire(wire: &[u8]) -> Result<UserSettings, DecodeError> {
                         // An ID-less "folder" with several servers is really loose servers.
                         if folder.id.is_none() && folder.guild_ids.len() > 1 {
                             for id in folder.guild_ids {
-                                out.folders.push(Folder { guild_ids: vec![id], ..Default::default() });
+                                out.folders.push(Folder {
+                                    guild_ids: vec![id],
+                                    ..Default::default()
+                                });
                             }
                         } else if !folder.guild_ids.is_empty() {
                             out.folders.push(folder);
@@ -414,19 +471,28 @@ pub fn decode_wire(wire: &[u8]) -> Result<UserSettings, DecodeError> {
                     }
                     for c in fields(a.message()?)? {
                         match c.number {
-                            2 => out.client_theme_preset = Some(wrapper_integer(c.message()?)? as u32),
+                            2 => {
+                                out.client_theme_preset =
+                                    Some(wrapper_integer(c.message()?)? as u32)
+                            }
                             4 => {
                                 for k in fields(c.message()?)? {
                                     match (k.number, k.wire_type) {
                                         (1, 2) => {
-                                            let hex = String::from_utf8_lossy(k.message()?).into_owned();
+                                            let hex =
+                                                String::from_utf8_lossy(k.message()?).into_owned();
                                             if hex.starts_with('#') && hex.len() == 7 {
                                                 out.client_theme_colors.push(hex);
                                             }
                                         }
                                         // int32: negative angles come as 64-bit two's complement.
-                                        (3, 0) => out.client_theme_angle = Some(k.integer()? as i64 as i32 as f32),
-                                        (4, 0) => out.client_theme_base_mix = Some(k.integer()? as f32),
+                                        (3, 0) => {
+                                            out.client_theme_angle =
+                                                Some(k.integer()? as i64 as i32 as f32)
+                                        }
+                                        (4, 0) => {
+                                            out.client_theme_base_mix = Some(k.integer()? as f32)
+                                        }
                                         _ => {}
                                     }
                                 }
@@ -451,7 +517,11 @@ fn now_ms() -> u64 {
 
 /// Patch that replaces status and custom status, keeping other field-11
 /// subfields (game sharing etc). Send with `required_data_version`.
-pub fn encode_status_patch(current: &UserSettings, status: &str, custom: Option<&CustomStatus>) -> Result<String, DecodeError> {
+pub fn encode_status_patch(
+    current: &UserSettings,
+    status: &str,
+    custom: Option<&CustomStatus>,
+) -> Result<String, DecodeError> {
     let mut body = Vec::new();
     for f in fields(&current.status_wire)? {
         // 1 = status, 2 = custom status, 4 = status expiry: rewritten below.
@@ -488,7 +558,11 @@ pub fn encode_status_patch(current: &UserSettings, status: &str, custom: Option<
 mod tests {
     use super::*;
 
-    fn settings_with(status: &str, custom: &str, folders: &[(Option<u64>, &str, &[u64])]) -> String {
+    fn settings_with(
+        status: &str,
+        custom: &str,
+        folders: &[(Option<u64>, &str, &[u64])],
+    ) -> String {
         let mut wire = Vec::new();
         let mut version = Vec::new();
         version.push(3 << 3);
@@ -522,7 +596,12 @@ mod tests {
 
     #[test]
     fn decodes_status_custom_and_folders() {
-        let s = decode(&settings_with("dnd", ".gg/rust", &[(Some(5), "Games", &[1, 2]), (None, "", &[3])])).unwrap();
+        let s = decode(&settings_with(
+            "dnd",
+            ".gg/rust",
+            &[(Some(5), "Games", &[1, 2]), (None, "", &[3])],
+        ))
+        .unwrap();
         assert_eq!(s.version, 7);
         assert_eq!(s.status, "dnd");
         assert_eq!(s.custom_status.unwrap().text, ".gg/rust");
@@ -570,8 +649,13 @@ mod tests {
     #[test]
     fn status_patch_keeps_unknown_fields() {
         let s = decode(&settings_with("online", "old", &[])).unwrap();
-        let cs = CustomStatus { text: "new".into(), ..Default::default() };
-        let patch = STANDARD.decode(encode_status_patch(&s, "idle", Some(&cs)).unwrap()).unwrap();
+        let cs = CustomStatus {
+            text: "new".into(),
+            ..Default::default()
+        };
+        let patch = STANDARD
+            .decode(encode_status_patch(&s, "idle", Some(&cs)).unwrap())
+            .unwrap();
         let top = fields(&patch).unwrap();
         let body = top[0].message().unwrap();
         let sub = fields(body).unwrap();
@@ -614,7 +698,11 @@ pub struct RawSettings {
 fn leaf_of<'a>(bytes: &'a [u8], path: &[u64]) -> Option<(u8, &'a [u8])> {
     let (first, rest) = path.split_first()?;
     // The last occurrence wins, as in protobuf.
-    let f = fields(bytes).ok()?.into_iter().rev().find(|f| f.number == *first)?;
+    let f = fields(bytes)
+        .ok()?
+        .into_iter()
+        .rev()
+        .find(|f| f.number == *first)?;
     if rest.is_empty() {
         Some((f.wire_type, f.value))
     } else {
@@ -748,7 +836,11 @@ impl RawSettings {
         if rest.is_empty() {
             return Err(DecodeError);
         }
-        let body = replaced(self.sections.get(section).map_or(&[][..], Vec::as_slice), rest, &leaf)?;
+        let body = replaced(
+            self.sections.get(section).map_or(&[][..], Vec::as_slice),
+            rest,
+            &leaf,
+        )?;
         let mut patch = Vec::new();
         message(*section, &body, &mut patch);
         self.sections.insert(*section, body);
@@ -772,40 +864,71 @@ impl RawSettings {
                 entries.push((folder, raw));
                 continue;
             }
-            let ids: Vec<Id> = folder.guild_ids.iter().copied().filter(|g| *g != guild).collect();
+            let ids: Vec<Id> = folder
+                .guild_ids
+                .iter()
+                .copied()
+                .filter(|g| *g != guild)
+                .collect();
             if ids.is_empty() {
                 // A loose server, or a folder holding only this server, goes with it.
                 continue;
             }
             let raw = with_guilds(&raw, &ids)?;
-            entries.push((Folder { guild_ids: ids, ..folder }, raw));
+            entries.push((
+                Folder {
+                    guild_ids: ids,
+                    ..folder
+                },
+                raw,
+            ));
         }
         let loose = || {
             let mut body = Vec::new();
             message(1, &guild.0.to_le_bytes(), &mut body);
             let mut raw = Vec::new();
             message(1, &body, &mut raw);
-            (Folder { id: None, name: None, color: None, guild_ids: vec![guild] }, raw)
+            (
+                Folder {
+                    id: None,
+                    name: None,
+                    color: None,
+                    guild_ids: vec![guild],
+                },
+                raw,
+            )
         };
-        let folder_at = |entries: &[ListEntry], id: u64| entries.iter().position(|(f, _)| f.id == Some(id));
+        let folder_at =
+            |entries: &[ListEntry], id: u64| entries.iter().position(|(f, _)| f.id == Some(id));
         match to {
             GuildMove::First => entries.insert(0, loose()),
             GuildMove::Last => entries.push(loose()),
             GuildMove::Folder(id) => {
-                let Some(at) = folder_at(&entries, id) else { return Ok(None) };
+                let Some(at) = folder_at(&entries, id) else {
+                    return Ok(None);
+                };
                 let mut ids = entries[at].0.guild_ids.clone();
                 ids.push(guild);
                 entries[at].1 = with_guilds(&entries[at].1, &ids)?;
                 entries[at].0.guild_ids = ids;
             }
             GuildMove::BeforeFolder(id) | GuildMove::AfterFolder(id) => {
-                let Some(at) = folder_at(&entries, id) else { return Ok(None) };
-                let at = if matches!(to, GuildMove::AfterFolder(_)) { at + 1 } else { at };
+                let Some(at) = folder_at(&entries, id) else {
+                    return Ok(None);
+                };
+                let at = if matches!(to, GuildMove::AfterFolder(_)) {
+                    at + 1
+                } else {
+                    at
+                };
                 entries.insert(at, loose());
             }
             GuildMove::Before(target) | GuildMove::After(target) => {
                 let after = usize::from(matches!(to, GuildMove::After(_)));
-                match entries.iter().position(|(f, _)| f.guild_ids.contains(&target)) {
+                match entries
+                    .iter()
+                    .position(|(f, _)| f.guild_ids.contains(&target))
+                {
                     Some(at) if entries[at].0.id.is_some() => {
                         let mut ids = entries[at].0.guild_ids.clone();
                         let index = ids.iter().position(|g| *g == target).unwrap_or(0) + after;
@@ -827,22 +950,37 @@ impl RawSettings {
     /// folder), first or last. Folders don't nest, so `GuildMove::Folder` changes nothing.
     /// Every other byte of the server list is kept. Returns the patch for
     /// `PATCH /users/@me/settings-proto/1`, or `None` when nothing changes.
-    pub fn move_folder(&mut self, folder: u64, to: GuildMove) -> Result<Option<String>, DecodeError> {
-        let (mut entries, rest) = server_list(self.sections.get(&14).map_or(&[][..], Vec::as_slice))?;
-        let Some(from) = entries.iter().position(|(f, _)| f.id == Some(folder)) else { return Ok(None) };
+    pub fn move_folder(
+        &mut self,
+        folder: u64,
+        to: GuildMove,
+    ) -> Result<Option<String>, DecodeError> {
+        let (mut entries, rest) =
+            server_list(self.sections.get(&14).map_or(&[][..], Vec::as_slice))?;
+        let Some(from) = entries.iter().position(|(f, _)| f.id == Some(folder)) else {
+            return Ok(None);
+        };
         let moved = entries.remove(from);
-        let after = usize::from(matches!(to, GuildMove::After(_) | GuildMove::AfterFolder(_)));
+        let after = usize::from(matches!(
+            to,
+            GuildMove::After(_) | GuildMove::AfterFolder(_)
+        ));
         let at = match to {
             GuildMove::First => Some(0),
             GuildMove::Last => Some(entries.len()),
             GuildMove::Folder(_) => None,
-            GuildMove::BeforeFolder(id) | GuildMove::AfterFolder(id) => entries.iter().position(|(f, _)| f.id == Some(id)).map(|at| at + after),
-            GuildMove::Before(g) | GuildMove::After(g) => match entries.iter().position(|(f, _)| f.guild_ids.contains(&g)) {
-                Some(at) => Some(at + after),
-                // A newly joined server, shown above the stored list.
-                None if moved.0.guild_ids.contains(&g) => None,
-                None => Some(0),
-            },
+            GuildMove::BeforeFolder(id) | GuildMove::AfterFolder(id) => entries
+                .iter()
+                .position(|(f, _)| f.id == Some(id))
+                .map(|at| at + after),
+            GuildMove::Before(g) | GuildMove::After(g) => {
+                match entries.iter().position(|(f, _)| f.guild_ids.contains(&g)) {
+                    Some(at) => Some(at + after),
+                    // A newly joined server, shown above the stored list.
+                    None if moved.0.guild_ids.contains(&g) => None,
+                    None => Some(0),
+                }
+            }
         };
         let Some(at) = at else { return Ok(None) };
         entries.insert(at, moved);
@@ -954,34 +1092,59 @@ mod move_tests {
     }
 
     fn ids(s: &RawSettings) -> Vec<(Option<u64>, Vec<u64>)> {
-        s.folders().into_iter().map(|f| (f.id, f.guild_ids.into_iter().map(|g| g.0).collect())).collect()
+        s.folders()
+            .into_iter()
+            .map(|f| (f.id, f.guild_ids.into_iter().map(|g| g.0).collect()))
+            .collect()
     }
 
     #[test]
     fn moves_loose_server_first_and_last() {
-        let mut s = settings(&[folder(&[1], None, None), folder(&[2], None, None), folder(&[3, 4], Some(9), Some("F"))]);
+        let mut s = settings(&[
+            folder(&[1], None, None),
+            folder(&[2], None, None),
+            folder(&[3, 4], Some(9), Some("F")),
+        ]);
         let section11 = s.sections.get(&11).cloned();
         assert!(s.move_guild(Id(2), GuildMove::First).unwrap().is_some());
-        assert_eq!(ids(&s), vec![(None, vec![2]), (None, vec![1]), (Some(9), vec![3, 4])]);
+        assert_eq!(
+            ids(&s),
+            vec![(None, vec![2]), (None, vec![1]), (Some(9), vec![3, 4])]
+        );
         s.move_guild(Id(2), GuildMove::Last).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![1]), (Some(9), vec![3, 4]), (None, vec![2])]);
+        assert_eq!(
+            ids(&s),
+            vec![(None, vec![1]), (Some(9), vec![3, 4]), (None, vec![2])]
+        );
         assert_eq!(s.sections.get(&11).cloned(), section11);
     }
 
     #[test]
     fn takes_server_out_of_folder_keeping_its_name() {
-        let mut s = settings(&[folder(&[1], None, None), folder(&[3, 4], Some(9), Some("Games"))]);
+        let mut s = settings(&[
+            folder(&[1], None, None),
+            folder(&[3, 4], Some(9), Some("Games")),
+        ]);
         s.move_guild(Id(3), GuildMove::First).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![3]), (None, vec![1]), (Some(9), vec![4])]);
+        assert_eq!(
+            ids(&s),
+            vec![(None, vec![3]), (None, vec![1]), (Some(9), vec![4])]
+        );
         assert_eq!(s.folders()[2].name.as_deref(), Some("Games"));
     }
 
     #[test]
     fn moves_into_folder_and_places_new_servers() {
-        let mut s = settings(&[folder(&[1], None, None), folder(&[3], Some(9), Some("Games"))]);
+        let mut s = settings(&[
+            folder(&[1], None, None),
+            folder(&[3], Some(9), Some("Games")),
+        ]);
         s.move_guild(Id(1), GuildMove::Folder(9)).unwrap();
         assert_eq!(ids(&s), vec![(Some(9), vec![3, 1])]);
-        assert!(s.move_guild(Id(1), GuildMove::Folder(9)).unwrap().is_none(), "already its last server");
+        assert!(
+            s.move_guild(Id(1), GuildMove::Folder(9)).unwrap().is_none(),
+            "already its last server"
+        );
         // A newly joined server is not stored yet: moving it adds it.
         s.move_guild(Id(77), GuildMove::Last).unwrap();
         assert_eq!(ids(&s), vec![(Some(9), vec![3, 1]), (None, vec![77])]);
@@ -989,53 +1152,120 @@ mod move_tests {
 
     #[test]
     fn drags_next_to_servers_and_folders() {
-        let mut s = settings(&[folder(&[1], None, None), folder(&[2], None, None), folder(&[3, 4], Some(9), Some("F"))]);
+        let mut s = settings(&[
+            folder(&[1], None, None),
+            folder(&[2], None, None),
+            folder(&[3, 4], Some(9), Some("F")),
+        ]);
         let section11 = s.sections.get(&11).cloned();
         s.move_guild(Id(1), GuildMove::After(Id(2))).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![2]), (None, vec![1]), (Some(9), vec![3, 4])]);
+        assert_eq!(
+            ids(&s),
+            vec![(None, vec![2]), (None, vec![1]), (Some(9), vec![3, 4])]
+        );
         // Next to a server in a folder: into that folder, at that place.
         s.move_guild(Id(2), GuildMove::Before(Id(4))).unwrap();
         assert_eq!(ids(&s), vec![(None, vec![1]), (Some(9), vec![3, 2, 4])]);
         assert_eq!(s.folders()[1].name.as_deref(), Some("F"));
         // Out of the folder, below it.
         s.move_guild(Id(3), GuildMove::AfterFolder(9)).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![1]), (Some(9), vec![2, 4]), (None, vec![3])]);
+        assert_eq!(
+            ids(&s),
+            vec![(None, vec![1]), (Some(9), vec![2, 4]), (None, vec![3])]
+        );
         s.move_guild(Id(3), GuildMove::BeforeFolder(9)).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![1]), (None, vec![3]), (Some(9), vec![2, 4])]);
+        assert_eq!(
+            ids(&s),
+            vec![(None, vec![1]), (None, vec![3]), (Some(9), vec![2, 4])]
+        );
         // No change: no patch.
-        assert!(s.move_guild(Id(3), GuildMove::After(Id(1))).unwrap().is_none());
-        assert!(s.move_guild(Id(3), GuildMove::Before(Id(3))).unwrap().is_none());
+        assert!(s
+            .move_guild(Id(3), GuildMove::After(Id(1)))
+            .unwrap()
+            .is_none());
+        assert!(s
+            .move_guild(Id(3), GuildMove::Before(Id(3)))
+            .unwrap()
+            .is_none());
         // The last server out of a folder takes the folder with it.
         s.move_guild(Id(2), GuildMove::First).unwrap();
         s.move_guild(Id(4), GuildMove::First).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![4]), (None, vec![2]), (None, vec![1]), (None, vec![3])]);
+        assert_eq!(
+            ids(&s),
+            vec![
+                (None, vec![4]),
+                (None, vec![2]),
+                (None, vec![1]),
+                (None, vec![3])
+            ]
+        );
         assert_eq!(s.sections.get(&11).cloned(), section11);
     }
 
     #[test]
     fn demo_server_list_round_trips() {
-        let f = Folder { id: Some(1), name: Some("Rust Stuff".into()), color: Some(0xE8590C), guild_ids: vec![Id(5), Id(6)] };
-        let loose = Folder { guild_ids: vec![Id(7)], ..Default::default() };
+        let f = Folder {
+            id: Some(1),
+            name: Some("Rust Stuff".into()),
+            color: Some(0xE8590C),
+            guild_ids: vec![Id(5), Id(6)],
+        };
+        let loose = Folder {
+            guild_ids: vec![Id(7)],
+            ..Default::default()
+        };
         let s = UserSettings::new(vec![loose.clone(), f.clone()], "online", None);
         assert_eq!(s.raw.folders(), vec![loose, f]);
     }
 
     #[test]
     fn drags_folders() {
-        let mut s = settings(&[folder(&[1], None, None), folder(&[3, 4], Some(9), Some("F")), folder(&[5], Some(8), Some("G")), folder(&[2], None, None)]);
+        let mut s = settings(&[
+            folder(&[1], None, None),
+            folder(&[3, 4], Some(9), Some("F")),
+            folder(&[5], Some(8), Some("G")),
+            folder(&[2], None, None),
+        ]);
         let section11 = s.sections.get(&11).cloned();
         s.move_folder(9, GuildMove::After(Id(2))).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![1]), (Some(8), vec![5]), (None, vec![2]), (Some(9), vec![3, 4])]);
+        assert_eq!(
+            ids(&s),
+            vec![
+                (None, vec![1]),
+                (Some(8), vec![5]),
+                (None, vec![2]),
+                (Some(9), vec![3, 4])
+            ]
+        );
         assert_eq!(s.folders()[3].name.as_deref(), Some("F"));
         s.move_folder(9, GuildMove::BeforeFolder(8)).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![1]), (Some(9), vec![3, 4]), (Some(8), vec![5]), (None, vec![2])]);
+        assert_eq!(
+            ids(&s),
+            vec![
+                (None, vec![1]),
+                (Some(9), vec![3, 4]),
+                (Some(8), vec![5]),
+                (None, vec![2])
+            ]
+        );
         // Next to a server in another folder: next to that folder.
         s.move_folder(8, GuildMove::Before(Id(4))).unwrap();
-        assert_eq!(ids(&s), vec![(None, vec![1]), (Some(8), vec![5]), (Some(9), vec![3, 4]), (None, vec![2])]);
+        assert_eq!(
+            ids(&s),
+            vec![
+                (None, vec![1]),
+                (Some(8), vec![5]),
+                (Some(9), vec![3, 4]),
+                (None, vec![2])
+            ]
+        );
         s.move_folder(9, GuildMove::First).unwrap();
         assert_eq!(ids(&s)[0], (Some(9), vec![3, 4]));
         // No change, a folder into a folder, onto itself, or an unknown folder: no patch.
-        assert!(s.move_folder(9, GuildMove::Before(Id(1))).unwrap().is_none());
+        assert!(s
+            .move_folder(9, GuildMove::Before(Id(1)))
+            .unwrap()
+            .is_none());
         assert!(s.move_folder(9, GuildMove::Folder(8)).unwrap().is_none());
         assert!(s.move_folder(9, GuildMove::After(Id(3))).unwrap().is_none());
         assert!(s.move_folder(7, GuildMove::Last).unwrap().is_none());
@@ -1058,7 +1288,9 @@ mod raw_tests {
         assert_eq!(raw.string(&[6, 4]).as_deref(), Some("ON_CLICK"));
         assert_eq!(raw.bool(&[6, 28]), None);
 
-        let patch = raw.set(&[6, 4], Leaf::StringValue("ALWAYS".into())).unwrap();
+        let patch = raw
+            .set(&[6, 4], Leaf::StringValue("ALWAYS".into()))
+            .unwrap();
         let sent = RawSettings::from_base64(&patch).unwrap();
         assert_eq!(sent.string(&[6, 4]).as_deref(), Some("ALWAYS"));
         assert!(leaf_of(&sent.sections[&6], &[99]).is_some());
@@ -1143,7 +1375,9 @@ impl Uses {
     /// where `most` is the most any reaction was used.
     pub fn reaction_frecency(&self, now: u64, most: u64) -> f64 {
         match self.weights(now) {
-            Some((score, _)) if most > 0 => (1000.0 * (self.total as f64 / most as f64 * 0.2 + score / 1000.0 * 0.8)).trunc(),
+            Some((score, _)) if most > 0 => {
+                (1000.0 * (self.total as f64 / most as f64 * 0.2 + score / 1000.0 * 0.8)).trunc()
+            }
             _ => 0.0,
         }
     }
@@ -1197,18 +1431,41 @@ impl Frecency {
     /// Frequently Used: the most used emoji keys, best first, as many as
     /// Discord shows.
     pub fn frequent_emoji(&self, now: u64) -> Vec<String> {
-        let mut ranked: Vec<(f64, &String)> = self.emoji.iter().map(|(k, u)| (u.frecency(now), k)).filter(|(f, _)| *f > 0.0).collect();
+        let mut ranked: Vec<(f64, &String)> = self
+            .emoji
+            .iter()
+            .map(|(k, u)| (u.frecency(now), k))
+            .filter(|(f, _)| *f > 0.0)
+            .collect();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
-        ranked.into_iter().take(FREQUENT_EMOJI).map(|(_, k)| k.clone()).collect()
+        ranked
+            .into_iter()
+            .take(FREQUENT_EMOJI)
+            .map(|(_, k)| k.clone())
+            .collect()
     }
 
     /// The reactions you use most, best first (the reaction picker's
     /// Frequently Used and the quick reactions on a message).
     pub fn frequent_reactions(&self, now: u64) -> Vec<String> {
-        let most = self.reaction_emoji.values().map(|u| u.total).max().unwrap_or(0);
-        let mut ranked: Vec<(f64, &String)> = self.reaction_emoji.iter().map(|(k, u)| (u.reaction_frecency(now, most), k)).filter(|(f, _)| *f > 0.0).collect();
+        let most = self
+            .reaction_emoji
+            .values()
+            .map(|u| u.total)
+            .max()
+            .unwrap_or(0);
+        let mut ranked: Vec<(f64, &String)> = self
+            .reaction_emoji
+            .iter()
+            .map(|(k, u)| (u.reaction_frecency(now, most), k))
+            .filter(|(f, _)| *f > 0.0)
+            .collect();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(b.1)));
-        ranked.into_iter().take(FREQUENT_EMOJI).map(|(_, k)| k.clone()).collect()
+        ranked
+            .into_iter()
+            .take(FREQUENT_EMOJI)
+            .map(|(_, k)| k.clone())
+            .collect()
     }
 
     /// Apply a favourite change locally (what the patch will make true).
@@ -1220,8 +1477,20 @@ impl Frecency {
         }
         self.favorite_gifs.retain(|g| g.url != gif.url);
         if add {
-            let order = self.favorite_gifs.iter().map(|g| g.order).max().unwrap_or(0) + 1;
-            self.favorite_gifs.insert(0, FavoriteGif { order, ..gif.clone() });
+            let order = self
+                .favorite_gifs
+                .iter()
+                .map(|g| g.order)
+                .max()
+                .unwrap_or(0)
+                + 1;
+            self.favorite_gifs.insert(
+                0,
+                FavoriteGif {
+                    order,
+                    ..gif.clone()
+                },
+            );
         }
     }
 }
@@ -1229,7 +1498,10 @@ impl Frecency {
 const MAX_FRECENCY_BYTES: usize = 4 * 1024 * 1024;
 
 fn decode_favorite_gif(url: String, bytes: &[u8]) -> Result<FavoriteGif, DecodeError> {
-    let mut g = FavoriteGif { url, ..Default::default() };
+    let mut g = FavoriteGif {
+        url,
+        ..Default::default()
+    };
     for f in fields(bytes)? {
         match f.number {
             1 => g.format = f.integer()? as u32,
@@ -1320,7 +1592,11 @@ fn frecency_score(bytes: &[u8], now: u64) -> Result<f64, DecodeError> {
         }
     }
     if recent.is_empty() {
-        return Ok(if stored > 0 { stored as f64 } else { total as f64 });
+        return Ok(if stored > 0 {
+            stored as f64
+        } else {
+            total as f64
+        });
     }
     let weight = |ts: u64| {
         // Milliseconds (seconds, just in case).
@@ -1346,7 +1622,11 @@ fn sticker_frecency(bytes: &[u8], now: u64, out: &mut Vec<(f64, Id)>) -> Result<
             continue;
         }
         if let (Some(key), Some(value)) = map_entry(s.message()?)? {
-            let id = Id(if key.wire_type == 0 { key.integer()? } else { key.fixed64()? });
+            let id = Id(if key.wire_type == 0 {
+                key.integer()?
+            } else {
+                key.fixed64()?
+            });
             if id.0 != 0 {
                 out.push((frecency_score(value, now)?, id));
             }
@@ -1396,7 +1676,12 @@ pub fn decode_frecency(settings_b64: &str) -> Result<Frecency, DecodeError> {
             // FavoriteEmojis: `emojis`, repeated string.
             5 => {
                 if let Ok(list) = f.message().and_then(fields) {
-                    out.favorite_emoji = list.iter().filter(|e| e.number == 1).filter_map(|e| e.message().ok()).map(|b| String::from_utf8_lossy(b).into_owned()).collect();
+                    out.favorite_emoji = list
+                        .iter()
+                        .filter(|e| e.number == 1)
+                        .filter_map(|e| e.message().ok())
+                        .map(|b| String::from_utf8_lossy(b).into_owned())
+                        .collect();
                 }
             }
             // EmojiFrecency: `emojis`, map<string, FrecencyItem>; 13 is
@@ -1417,7 +1702,10 @@ pub fn decode_frecency(settings_b64: &str) -> Result<Frecency, DecodeError> {
 }
 
 /// `EmojiFrecency.emojis`: map<string, FrecencyItem>.
-fn emoji_frecency(bytes: &[u8], out: &mut std::collections::BTreeMap<String, Uses>) -> Result<(), DecodeError> {
+fn emoji_frecency(
+    bytes: &[u8],
+    out: &mut std::collections::BTreeMap<String, Uses>,
+) -> Result<(), DecodeError> {
     for e in fields(bytes)? {
         if e.number != 1 {
             continue;
@@ -1437,20 +1725,24 @@ fn emoji_frecency(bytes: &[u8], out: &mut std::collections::BTreeMap<String, Use
 /// (Discord replaces a section a patch carries), every entry as the maps
 /// hold it. `None` leaves that section out. Send with
 /// `required_data_version`.
-pub fn encode_emoji_frecency_patch(emoji: Option<&std::collections::BTreeMap<String, Uses>>, reactions: Option<&std::collections::BTreeMap<String, Uses>>) -> String {
+pub fn encode_emoji_frecency_patch(
+    emoji: Option<&std::collections::BTreeMap<String, Uses>>,
+    reactions: Option<&std::collections::BTreeMap<String, Uses>>,
+) -> String {
     let now = now_ms();
-    let section = |number: u64, map: &std::collections::BTreeMap<String, Uses>, patch: &mut Vec<u8>| {
-        let mut body = Vec::new();
-        for (key, uses) in map {
-            let mut value = Vec::new();
-            encode_uses(uses, now, &mut value);
-            let mut entry = Vec::new();
-            message(1, key.as_bytes(), &mut entry);
-            message(2, &value, &mut entry);
-            message(1, &entry, &mut body);
-        }
-        message(number, &body, patch);
-    };
+    let section =
+        |number: u64, map: &std::collections::BTreeMap<String, Uses>, patch: &mut Vec<u8>| {
+            let mut body = Vec::new();
+            for (key, uses) in map {
+                let mut value = Vec::new();
+                encode_uses(uses, now, &mut value);
+                let mut entry = Vec::new();
+                message(1, key.as_bytes(), &mut entry);
+                message(2, &value, &mut entry);
+                message(1, &entry, &mut body);
+            }
+            message(number, &body, patch);
+        };
     let mut patch = Vec::new();
     if let Some(map) = emoji {
         section(6, map, &mut patch);
@@ -1463,7 +1755,11 @@ pub fn encode_emoji_frecency_patch(emoji: Option<&std::collections::BTreeMap<Str
 
 /// `FavoriteGIFs` with `gif` added (or replaced) / removed; every other entry
 /// and unknown field is copied byte for byte.
-fn favorite_gifs_body(current: &Frecency, gif: &FavoriteGif, add: bool) -> Result<Vec<u8>, DecodeError> {
+fn favorite_gifs_body(
+    current: &Frecency,
+    gif: &FavoriteGif,
+    add: bool,
+) -> Result<Vec<u8>, DecodeError> {
     let mut body = Vec::new();
     let mut max_order = 0u32;
     for f in fields(&current.gifs_wire)? {
@@ -1508,7 +1804,11 @@ fn favorite_gifs_body(current: &Frecency, gif: &FavoriteGif, add: bool) -> Resul
 /// Patch for `PATCH /users/@me/settings-proto/2` that favourites (or
 /// unfavourites) one GIF. Only field 2 is sent; send with
 /// `required_data_version`.
-pub fn encode_favorite_gif_patch(current: &Frecency, gif: &FavoriteGif, add: bool) -> Result<String, DecodeError> {
+pub fn encode_favorite_gif_patch(
+    current: &Frecency,
+    gif: &FavoriteGif,
+    add: bool,
+) -> Result<String, DecodeError> {
     let body = favorite_gifs_body(current, gif, add)?;
     let mut patch = Vec::new();
     message(2, &body, &mut patch);
@@ -1538,8 +1838,16 @@ mod frecency_tests {
 
     fn sample() -> (Vec<u8>, Vec<u8>) {
         let mut gifs = Vec::new();
-        message(1, &gif_entry("https://tenor.com/a", "https://media.tenor.com/a.mp4", 1), &mut gifs);
-        message(1, &gif_entry("https://tenor.com/b", "https://media.tenor.com/b.mp4", 2), &mut gifs);
+        message(
+            1,
+            &gif_entry("https://tenor.com/a", "https://media.tenor.com/a.mp4", 1),
+            &mut gifs,
+        );
+        message(
+            1,
+            &gif_entry("https://tenor.com/b", "https://media.tenor.com/b.mp4", 2),
+            &mut gifs,
+        );
         // hide_tooltip + a field RustCord doesn't know: both must survive patches.
         gifs.extend_from_slice(&[2 << 3, 1]);
         message(9, b"future", &mut gifs);
@@ -1585,8 +1893,17 @@ mod frecency_tests {
     fn favorite_patch_keeps_everything_else() {
         let (wire, gifs) = sample();
         let f = decode_frecency(&STANDARD.encode(&wire)).unwrap();
-        let new = FavoriteGif { url: "https://tenor.com/c".into(), src: "https://media.tenor.com/c.gif".into(), format: 1, width: 220, height: 200, order: 0 };
-        let patch = STANDARD.decode(encode_favorite_gif_patch(&f, &new, true).unwrap()).unwrap();
+        let new = FavoriteGif {
+            url: "https://tenor.com/c".into(),
+            src: "https://media.tenor.com/c.gif".into(),
+            format: 1,
+            width: 220,
+            height: 200,
+            order: 0,
+        };
+        let patch = STANDARD
+            .decode(encode_favorite_gif_patch(&f, &new, true).unwrap())
+            .unwrap();
         let top = fields(&patch).unwrap();
         assert_eq!(top.len(), 1);
         assert_eq!(top[0].number, 2);
@@ -1600,11 +1917,21 @@ mod frecency_tests {
         assert_eq!(re.favorite_gifs[0].src, "https://media.tenor.com/c.gif");
 
         // Removing drops exactly that entry.
-        let a = f.favorite_gifs.iter().find(|g| g.url == "https://tenor.com/a").unwrap();
-        let patch = STANDARD.decode(encode_favorite_gif_patch(&f, a, false).unwrap()).unwrap();
+        let a = f
+            .favorite_gifs
+            .iter()
+            .find(|g| g.url == "https://tenor.com/a")
+            .unwrap();
+        let patch = STANDARD
+            .decode(encode_favorite_gif_patch(&f, a, false).unwrap())
+            .unwrap();
         let body = fields(&patch).unwrap()[0].message().unwrap().to_vec();
         let mut expected = Vec::new();
-        message(1, &gif_entry("https://tenor.com/b", "https://media.tenor.com/b.mp4", 2), &mut expected);
+        message(
+            1,
+            &gif_entry("https://tenor.com/b", "https://media.tenor.com/b.mp4", 2),
+            &mut expected,
+        );
         expected.extend_from_slice(&[2 << 3, 1]);
         message(9, b"future", &mut expected);
         assert_eq!(body, expected);
@@ -1614,11 +1941,22 @@ mod frecency_tests {
     fn local_change_builds_on_itself() {
         let (wire, _) = sample();
         let mut f = decode_frecency(&STANDARD.encode(&wire)).unwrap();
-        let a = f.favorite_gifs.iter().find(|g| g.url == "https://tenor.com/a").cloned().unwrap();
+        let a = f
+            .favorite_gifs
+            .iter()
+            .find(|g| g.url == "https://tenor.com/a")
+            .cloned()
+            .unwrap();
         f.set_favorite_gif(&a, false);
         assert!(!f.is_favorite_gif("https://tenor.com/a"));
-        let x = FavoriteGif { url: "x".into(), src: "y".into(), ..Default::default() };
-        let patch = STANDARD.decode(encode_favorite_gif_patch(&f, &x, true).unwrap()).unwrap();
+        let x = FavoriteGif {
+            url: "x".into(),
+            src: "y".into(),
+            ..Default::default()
+        };
+        let patch = STANDARD
+            .decode(encode_favorite_gif_patch(&f, &x, true).unwrap())
+            .unwrap();
         let re = decode_frecency(&STANDARD.encode(&patch)).unwrap();
         let urls: Vec<_> = re.favorite_gifs.iter().map(|g| g.url.as_str()).collect();
         assert_eq!(urls, vec!["x", "https://tenor.com/b"]);
@@ -1667,7 +2005,10 @@ mod frecency_tests {
                 // Used 6 times, recently: 6 × 100 = 600.
                 ("100", item(6, &[now - day; 6])),
                 // A server emoji, used twice 10 days ago: 2 × 70 = 140.
-                ("123456789012345678", item(2, &[now - 10 * day, now - 10 * day])),
+                (
+                    "123456789012345678",
+                    item(2, &[now - 10 * day, now - 10 * day]),
+                ),
                 // Once, 100 days ago: 1 × 1 = 1 (still listed, last).
                 ("speech_left", item(1, &[now - 100 * day])),
                 // Twice, a week and 31 days ago: ceil(2 × (70 + 30) / 2) = 100.
@@ -1678,7 +2019,10 @@ mod frecency_tests {
         let f = decode_frecency(&STANDARD.encode(&wire)).unwrap();
         assert_eq!(f.favorite_emoji, vec!["fire", "123456789012345678"]);
         assert_eq!(f.emoji["poop"].frecency(now), 100.0);
-        assert_eq!(f.frequent_emoji(now), vec!["100", "123456789012345678", "poop", "speech_left"]);
+        assert_eq!(
+            f.frequent_emoji(now),
+            vec!["100", "123456789012345678", "poop", "speech_left"]
+        );
     }
 
     #[test]
@@ -1696,15 +2040,31 @@ mod frecency_tests {
     fn emoji_patch_round_trips() {
         let now = now_ms();
         let mut emoji = std::collections::BTreeMap::new();
-        emoji.insert("thumbsup".to_string(), Uses { total: 3, recent: vec![now - 1000, now - 500] });
-        emoji.insert("1234".to_string(), Uses { total: 1, recent: vec![now] });
-        let patch = STANDARD.decode(encode_emoji_frecency_patch(Some(&emoji), None)).unwrap();
+        emoji.insert(
+            "thumbsup".to_string(),
+            Uses {
+                total: 3,
+                recent: vec![now - 1000, now - 500],
+            },
+        );
+        emoji.insert(
+            "1234".to_string(),
+            Uses {
+                total: 1,
+                recent: vec![now],
+            },
+        );
+        let patch = STANDARD
+            .decode(encode_emoji_frecency_patch(Some(&emoji), None))
+            .unwrap();
         // Only field 6 is sent.
         assert!(fields(&patch).unwrap().iter().all(|f| f.number == 6));
         let back = decode_frecency(&STANDARD.encode(&patch)).unwrap();
         assert_eq!(back.emoji, emoji);
         // Reactions go in field 13, alone or with the rest.
-        let patch = STANDARD.decode(encode_emoji_frecency_patch(None, Some(&emoji))).unwrap();
+        let patch = STANDARD
+            .decode(encode_emoji_frecency_patch(None, Some(&emoji)))
+            .unwrap();
         assert!(fields(&patch).unwrap().iter().all(|f| f.number == 13));
         let back = decode_frecency(&STANDARD.encode(&patch)).unwrap();
         assert_eq!((back.emoji.len(), back.reaction_emoji), (0, emoji));
@@ -1714,10 +2074,16 @@ mod frecency_tests {
     fn reactions_rank_like_discord() {
         let now = now_ms();
         // Most used (10, all recent): 1000 × (0.2 + 0.8 × 1000 / 1000) = 1000.
-        let top = Uses { total: 10, recent: vec![now; 10] };
+        let top = Uses {
+            total: 10,
+            recent: vec![now; 10],
+        };
         assert_eq!(top.reaction_frecency(now, 10), 1000.0);
         // Once, today: 1000 × (0.2 × 1/10 + 0.8 × 100/1000) = 100.
-        let once = Uses { total: 1, recent: vec![now] };
+        let once = Uses {
+            total: 1,
+            recent: vec![now],
+        };
         assert_eq!(once.reaction_frecency(now, 10), 100.0);
     }
 }

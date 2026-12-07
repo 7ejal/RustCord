@@ -31,7 +31,13 @@ pub struct Style {
 impl Style {
     pub fn from_prefs(p: &crate::features::LocalPrefs) -> Self {
         let c = |v: [u8; 3]| Color32::from_rgb(v[0], v[1], v[2]);
-        Self { anim: p.typing_animation, color: p.typing_color_mode, color_anim: p.typing_color_anim, a: c(p.typing_color_a), b: c(p.typing_color_b) }
+        Self {
+            anim: p.typing_animation,
+            color: p.typing_color_mode,
+            color_anim: p.typing_color_anim,
+            a: c(p.typing_color_a),
+            b: c(p.typing_color_b),
+        }
     }
 
     pub fn active(&self) -> bool {
@@ -63,9 +69,21 @@ impl State {
             self.text = new;
             return;
         }
-        let pre = self.text.iter().zip(&new).take_while(|(a, b)| a == b).count();
+        let pre = self
+            .text
+            .iter()
+            .zip(&new)
+            .take_while(|(a, b)| a == b)
+            .count();
         let most = self.text.len().min(new.len()) - pre;
-        let suf = self.text.iter().rev().zip(new.iter().rev()).take(most).take_while(|(a, b)| a == b).count();
+        let suf = self
+            .text
+            .iter()
+            .rev()
+            .zip(new.iter().rev())
+            .take(most)
+            .take_while(|(a, b)| a == b)
+            .count();
         let mut births = Vec::with_capacity(new.len());
         births.extend_from_slice(&self.births[..pre]);
         births.extend(std::iter::repeat(now).take(new.len() - pre - suf));
@@ -78,12 +96,18 @@ impl State {
 
     /// Forget everything (the settings preview starts its sentence again).
     pub fn clear(&mut self) {
-        *self = Self { seen: true, ..Default::default() };
+        *self = Self {
+            seen: true,
+            ..Default::default()
+        };
     }
 }
 
 pub fn state(ctx: &egui::Context, id: egui::Id) -> Arc<Mutex<State>> {
-    ctx.data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<State>>>(id.with("typing_fx")).clone())
+    ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Arc<Mutex<State>>>(id.with("typing_fx"))
+            .clone()
+    })
 }
 
 /// One frame of the effects over one text.
@@ -140,10 +164,15 @@ impl Fx<'_> {
         let t = (self.now % 1000.0) as f32;
         let n = i as f32;
         let e = self.energy();
-        let born = || (self.now - self.state.births.get(i).copied().unwrap_or(f64::MIN)).min(10.0) as f32;
+        let born =
+            || (self.now - self.state.births.get(i).copied().unwrap_or(f64::MIN)).min(10.0) as f32;
         match self.style.anim {
             // Bounce: the letters hop, one after another.
-            1 => (vec2(0.0, -(t * 13.0 - n * 0.55).sin().abs() * 5.0 * e), 1.0, 1.0),
+            1 => (
+                vec2(0.0, -(t * 13.0 - n * 0.55).sin().abs() * 5.0 * e),
+                1.0,
+                1.0,
+            ),
             // Wave: a sine runs through the line.
             2 => (vec2(0.0, (t * 9.0 - n * 0.5).sin() * 3.5 * e), 1.0, 1.0),
             // Ripple: each key sends a ring out from the caret.
@@ -161,7 +190,9 @@ impl Fx<'_> {
             4 => {
                 let step = (t * 32.0) as u32;
                 let h = |salt: u32| {
-                    let mut x = (i as u32).wrapping_mul(0x9E37_79B9) ^ step.wrapping_mul(0x85EB_CA6B) ^ salt;
+                    let mut x = (i as u32).wrapping_mul(0x9E37_79B9)
+                        ^ step.wrapping_mul(0x85EB_CA6B)
+                        ^ salt;
                     x ^= x >> 15;
                     x = x.wrapping_mul(0x2C1B_3C6D);
                     x ^= x >> 12;
@@ -195,14 +226,24 @@ impl Fx<'_> {
     /// The colour at `x` px into the text (`base`: the theme's text colour).
     pub fn color(&self, x: f32, base: Color32) -> Color32 {
         let s = &self.style;
-        let t = if self.motion { (self.now % 3600.0) as f32 } else { 0.0 };
+        let t = if self.motion {
+            (self.now % 3600.0) as f32
+        } else {
+            0.0
+        };
         // 0 → 1 → 0 as `v` grows by 1.
         let tri = |v: f32| 1.0 - (v.rem_euclid(1.0) * 2.0 - 1.0).abs();
         match s.color {
             1 => s.a,
             2 => mix(s.a, s.b, tri(x / (SPAN * 2.0))),
             3 => match s.color_anim {
-                0 => egui::ecolor::Hsva::new((x / (SPAN * 1.5) - t * 0.22).rem_euclid(1.0), 0.62, 1.0, 1.0).into(),
+                0 => egui::ecolor::Hsva::new(
+                    (x / (SPAN * 1.5) - t * 0.22).rem_euclid(1.0),
+                    0.62,
+                    1.0,
+                    1.0,
+                )
+                .into(),
                 1 => mix(s.a, s.b, tri(x / (SPAN * 2.0) - t * 0.3)),
                 _ => mix(s.a, s.b, 0.5 - 0.5 * (t * 2.6).cos()),
             },
@@ -220,7 +261,14 @@ impl Fx<'_> {
     /// when later text in the same frame grew the atlas (lots of new letters
     /// or emoji: heavy use) every letter in the box sampled the wrong place
     /// and turned to garbage until something drew again.
-    pub fn paint(&self, painter: &egui::Painter, galley: &Arc<egui::Galley>, pos: Pos2, skip: &[(usize, usize)], base: Color32) {
+    pub fn paint(
+        &self,
+        painter: &egui::Painter,
+        galley: &Arc<egui::Galley>,
+        pos: Pos2,
+        skip: &[(usize, usize)],
+        base: Color32,
+    ) {
         let mut moved = (**galley).clone();
         let mut ci = 0;
         for row in &mut moved.rows {
@@ -291,26 +339,56 @@ mod tests {
         let mut shapes = Vec::new();
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                let galley = ui.painter().layout_no_wrap("hello world".into(), egui::FontId::proportional(16.0), Color32::TRANSPARENT);
+                let galley = ui.painter().layout_no_wrap(
+                    "hello world".into(),
+                    egui::FontId::proportional(16.0),
+                    Color32::TRANSPARENT,
+                );
                 let mut state = State::default();
                 state.update("", 0.0);
                 state.update("hello world", 10.0);
-                let style = Style { anim: 2, color: 1, color_anim: 0, a: Color32::RED, b: Color32::BLUE };
-                let fx = Fx { style, state: &state, now: 10.05, motion: true };
+                let style = Style {
+                    anim: 2,
+                    color: 1,
+                    color_anim: 0,
+                    a: Color32::RED,
+                    b: Color32::BLUE,
+                };
+                let fx = Fx {
+                    style,
+                    state: &state,
+                    now: 10.05,
+                    motion: true,
+                };
                 assert!(fx.moving());
-                let before = ui.ctx().graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.all_entries().len()));
+                let before = ui
+                    .ctx()
+                    .graphics(|g| g.get(ui.layer_id()).map_or(0, |l| l.all_entries().len()));
                 fx.paint(ui.painter(), &galley, pos2(0.0, 0.0), &[], Color32::WHITE);
                 ui.ctx().graphics(|g| {
                     if let Some(list) = g.get(ui.layer_id()) {
                         shapes.extend(list.all_entries().skip(before).map(|c| c.shape.clone()));
                     }
                 });
-                let egui::Shape::Text(text) = shapes.last().expect("painted").clone() else { panic!("not a text shape") };
-                let (old, new) = (&galley.rows[0].visuals.mesh.vertices, &text.galley.rows[0].visuals.mesh.vertices);
+                let egui::Shape::Text(text) = shapes.last().expect("painted").clone() else {
+                    panic!("not a text shape")
+                };
+                let (old, new) = (
+                    &galley.rows[0].visuals.mesh.vertices,
+                    &text.galley.rows[0].visuals.mesh.vertices,
+                );
                 assert_eq!(old.len(), new.len());
-                assert!(old.iter().zip(new).all(|(a, b)| a.uv == b.uv), "uv stays in atlas pixels");
-                assert!(old.iter().zip(new).any(|(a, b)| a.pos != b.pos), "letters move");
-                assert!(new.iter().all(|v| v.color == Color32::RED || v.color.a() == 0));
+                assert!(
+                    old.iter().zip(new).all(|(a, b)| a.uv == b.uv),
+                    "uv stays in atlas pixels"
+                );
+                assert!(
+                    old.iter().zip(new).any(|(a, b)| a.pos != b.pos),
+                    "letters move"
+                );
+                assert!(new
+                    .iter()
+                    .all(|v| v.color == Color32::RED || v.color.a() == 0));
             });
         });
     }

@@ -29,7 +29,10 @@ pub fn read() -> Option<Clip> {
             return Some(Clip::Image(png));
         }
     }
-    cb.get_text().ok().filter(|t| !t.is_empty()).map(|t| Clip::Text(t.replace("\r\n", "\n")))
+    cb.get_text()
+        .ok()
+        .filter(|t| !t.is_empty())
+        .map(|t| Clip::Text(t.replace("\r\n", "\n")))
 }
 
 /// Just the attachments (files / a picture), or None for text or nothing.
@@ -54,7 +57,9 @@ pub fn paste_pressed() -> bool {
 
 #[cfg(windows)]
 fn paste_keys_down() -> bool {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_INSERT, VK_MENU, VK_SHIFT};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_CONTROL, VK_INSERT, VK_MENU, VK_SHIFT,
+    };
     // SAFETY: GetAsyncKeyState only reads the keyboard state.
     let down = |vk: u16| unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000 != 0;
     (down(VK_CONTROL) && !down(VK_MENU) && down(b'V' as u16)) || (down(VK_SHIFT) && down(VK_INSERT))

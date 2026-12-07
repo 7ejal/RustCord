@@ -1,16 +1,23 @@
 //! Port of Vencord's NoBlockedMessages: hides messages from blocked (and
 //! optionally ignored) users completely.
 
-use crate::services::{UiRequest, UiContribution};
+use crate::services::{UiContribution, UiRequest};
 use crate::{Plugin, PluginMeta, SettingDef};
 
 pub struct NoBlockedMessages;
 
 impl Plugin for NoBlockedMessages {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
 
     fn ui_policy(&self, cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
-        matches!(request, UiRequest::RelationshipFilter).then(|| UiContribution::HideRelationships { blocked:true, ignored:cx.settings.bool("alsoHideIgnored") })
+        matches!(request, UiRequest::RelationshipFilter).then(|| {
+            UiContribution::HideRelationships {
+                blocked: true,
+                ignored: cx.settings.bool("alsoHideIgnored"),
+            }
+        })
     }
 
     fn meta(&self) -> PluginMeta {

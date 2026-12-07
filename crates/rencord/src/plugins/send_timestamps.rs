@@ -64,7 +64,11 @@ fn parse_time_at(text: &str, now: DateTime<Local>) -> Option<String> {
     };
 
     let time = NaiveTime::from_hms_opt(hour, minute, 0)?;
-    let mut date = if tomorrow { now.date_naive().succ_opt()? } else { now.date_naive() };
+    let mut date = if tomorrow {
+        now.date_naive().succ_opt()?
+    } else {
+        now.date_naive()
+    };
     let mut stamp = local_at(date, time)?;
     // Vencord rolls over to tomorrow once today's time has passed.
     if stamp < now {
@@ -83,7 +87,9 @@ fn replace_timestamps(content: &str, now: DateTime<Local>) -> String {
 }
 
 impl Plugin for SendTimestamps {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::SEND
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
@@ -128,12 +134,17 @@ mod tests {
 
     fn settings(replace: bool) -> PluginSettings {
         let mut s = PluginSettings::new(SendTimestamps.settings(), Default::default());
-        s.set("replaceMessageContents", SettingValue::Bool(replace)).unwrap();
+        s.set("replaceMessageContents", SettingValue::Bool(replace))
+            .unwrap();
         s
     }
 
     fn out(content: &str) -> OutgoingMessage {
-        OutgoingMessage { channel_id: discord::model::Id(1), content: content.into(), ..Default::default() }
+        OutgoingMessage {
+            channel_id: discord::model::Id(1),
+            content: content.into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -148,31 +159,54 @@ mod tests {
     #[test]
     fn converts_a_time_later_today() {
         let now = at(2026, 7, 15, 10, 0);
-        assert_eq!(parse_time_at("`12:00`", now), Some(stamp(2026, 7, 15, 12, 0)));
-        assert_eq!(parse_time_at("`3:51 PM`", now), Some(stamp(2026, 7, 15, 15, 51)));
+        assert_eq!(
+            parse_time_at("`12:00`", now),
+            Some(stamp(2026, 7, 15, 12, 0))
+        );
+        assert_eq!(
+            parse_time_at("`3:51 PM`", now),
+            Some(stamp(2026, 7, 15, 15, 51))
+        );
     }
 
     #[test]
     fn rolls_over_to_tomorrow_once_the_time_has_passed() {
         let now = at(2026, 7, 15, 20, 0);
-        assert_eq!(parse_time_at("`3:51`", now), Some(stamp(2026, 7, 16, 3, 51)));
-        assert_eq!(parse_time_at("`12:00 AM`", now), Some(stamp(2026, 7, 16, 0, 0)));
+        assert_eq!(
+            parse_time_at("`3:51`", now),
+            Some(stamp(2026, 7, 16, 3, 51))
+        );
+        assert_eq!(
+            parse_time_at("`12:00 AM`", now),
+            Some(stamp(2026, 7, 16, 0, 0))
+        );
     }
 
     #[test]
     fn handles_noon_and_midnight() {
         let now = at(2026, 7, 15, 0, 1);
-        assert_eq!(parse_time_at("`12:00 PM`", now), Some(stamp(2026, 7, 15, 12, 0)));
-        assert_eq!(parse_time_at("`12:00 AM`", now), Some(stamp(2026, 7, 16, 0, 0)));
+        assert_eq!(
+            parse_time_at("`12:00 PM`", now),
+            Some(stamp(2026, 7, 15, 12, 0))
+        );
+        assert_eq!(
+            parse_time_at("`12:00 AM`", now),
+            Some(stamp(2026, 7, 16, 0, 0))
+        );
 
         let day = at(2026, 7, 15, 10, 0);
-        assert_eq!(parse_time_at("`24:00`", day), Some(stamp(2026, 7, 16, 0, 0)));
+        assert_eq!(
+            parse_time_at("`24:00`", day),
+            Some(stamp(2026, 7, 16, 0, 0))
+        );
     }
 
     #[test]
     fn leaves_invalid_times_and_plain_text_alone() {
         let now = at(2026, 7, 15, 10, 0);
-        for text in ["`0:13PM`", "`24:01`", "`25:00`", "`99:99`", "`12:60`", "12:00", "`nope`"] {
+        for text in [
+            "`0:13PM`", "`24:01`", "`25:00`", "`99:99`", "`12:60`", "12:00", "`nope`",
+        ] {
             assert_eq!(parse_time_at(text, now), None, "{text}");
         }
     }
@@ -194,13 +228,19 @@ mod tests {
     #[test]
     fn before_send_respects_the_setting() {
         let on = settings(true);
-        let cx_on = Cx { me: None, settings: &on };
+        let cx_on = Cx {
+            me: None,
+            settings: &on,
+        };
         let mut m = out("`12:00`");
         assert!(SendTimestamps.before_send(&cx_on, &mut m));
         assert!(m.content.starts_with("<t:"));
 
         let off = settings(false);
-        let cx_off = Cx { me: None, settings: &off };
+        let cx_off = Cx {
+            me: None,
+            settings: &off,
+        };
         let mut m2 = out("`12:00`");
         assert!(SendTimestamps.before_send(&cx_off, &mut m2));
         assert_eq!(m2.content, "`12:00`");

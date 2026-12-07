@@ -82,12 +82,22 @@ pub fn record(mut e: Entry) {
 /// A request outside Discord's API (a picture, a file going to Discord's
 /// storage) that was sent at `sent`: recorded by its host and path, without
 /// the query (signed links carry their signature there).
-pub fn record_media(method: &str, url: &str, sent: Instant, status: Option<u16>, bytes: u64, note: Option<String>) {
+pub fn record_media(
+    method: &str,
+    url: &str,
+    sent: Instant,
+    status: Option<u16>,
+    bytes: u64,
+    note: Option<String>,
+) {
     if !enabled() {
         return;
     }
     let target = url.split(['?', '#']).next().unwrap_or(url);
-    let target = target.strip_prefix("https://").unwrap_or(target).to_string();
+    let target = target
+        .strip_prefix("https://")
+        .unwrap_or(target)
+        .to_string();
     let took = sent.elapsed();
     record(Entry {
         seq: 0,

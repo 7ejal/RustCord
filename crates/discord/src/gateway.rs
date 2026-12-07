@@ -47,11 +47,16 @@ pub enum GatewayEvent {
     Connecting,
     /// READY or RESUMED received.
     Connected,
-    Dispatch { name: String, data: Value },
+    Dispatch {
+        name: String,
+        data: Value,
+    },
     /// READY brought a new login token: the old one is to be dropped, here
     /// (the gateway itself already uses the new one) and wherever it is kept.
     TokenRefreshed(String),
-    Disconnected { reason: String },
+    Disconnected {
+        reason: String,
+    },
     /// Close code 4004: the token is invalid. The loop stops.
     AuthFailed,
     /// Unrecoverable close code. The loop stops.
@@ -74,8 +79,14 @@ enum SessionEnd {
 /// Is this an address the login token may be sent to (RESUME carries it)?
 /// Only Discord's own gateways, over TLS: `wss://` on discord.gg.
 fn is_discord_gateway(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("wss://") else { return false };
-    let host = rest.split(['/', '?', ':']).next().unwrap_or_default().to_ascii_lowercase();
+    let Some(rest) = url.strip_prefix("wss://") else {
+        return false;
+    };
+    let host = rest
+        .split(['/', '?', ':'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     host == "discord.gg" || host.ends_with(".discord.gg")
 }
 
@@ -108,7 +119,10 @@ impl SessionState {
         let text = v.to_string();
         let op = v["op"].as_u64().unwrap_or(0);
         if text.len() > MAX_PAYLOAD {
-            log::warn!("gateway: not sending op {op}: {} bytes is over Discord's {MAX_PAYLOAD}-byte limit", text.len());
+            log::warn!(
+                "gateway: not sending op {op}: {} bytes is over Discord's {MAX_PAYLOAD}-byte limit",
+                text.len()
+            );
             return None;
         }
         if self.recent.len() >= 6 {
@@ -130,15 +144,23 @@ impl SessionState {
 /// Presence object for IDENTIFY and op 3. Custom status is activity type 4.
 /// Presence for IDENTIFY / op 3. A custom emoji must carry its ID (a bare
 /// custom-emoji name isn't a valid emoji and Discord drops the connection).
-pub fn presence_payload(status: &str, custom: Option<&crate::settings_proto::CustomStatus>) -> Value {
+pub fn presence_payload(
+    status: &str,
+    custom: Option<&crate::settings_proto::CustomStatus>,
+) -> Value {
     let mut activities = Vec::new();
-    if let Some(c) = custom.filter(|c| status != "invisible" && (!c.text.is_empty() || c.emoji_name.is_some() || c.emoji_id.is_some())) {
+    if let Some(c) = custom.filter(|c| {
+        status != "invisible"
+            && (!c.text.is_empty() || c.emoji_name.is_some() || c.emoji_id.is_some())
+    }) {
         let mut a = json!({ "name": "Custom Status", "type": 4 });
         if !c.text.is_empty() {
             a["state"] = json!(c.text);
         }
         match (c.emoji_id, c.emoji_name.as_deref()) {
-            (Some(id), name) => a["emoji"] = json!({ "id": id.to_string(), "name": name.unwrap_or("emoji"), "animated": false }),
+            (Some(id), name) => {
+                a["emoji"] = json!({ "id": id.to_string(), "name": name.unwrap_or("emoji"), "animated": false })
+            }
             (None, Some(name)) => a["emoji"] = json!({ "name": name }),
             (None, None) => {}
         }
@@ -153,8 +175,12 @@ pub fn presence_update(presence: Value) -> GatewayCommand {
 }
 
 /// Run the gateway until `Shutdown`, an auth failure or a fatal close.
-pub async fn run<F>(token: String, presence: Value, mut cmds: UnboundedReceiver<GatewayCommand>, emit: F)
-where
+pub async fn run<F>(
+    token: String,
+    presence: Value,
+    mut cmds: UnboundedReceiver<GatewayCommand>,
+    emit: F,
+) where
     F: Fn(GatewayEvent) + Send + Sync + 'static,
 {
     let mut state = SessionState {
@@ -170,7 +196,10 @@ where
         };
         // As Discord's web client builds it in a browser (zstd-stream is only
         // for its desktop app): one deflate stream per connection.
-        let url = format!("{}/?encoding=json&v=9&compress=zlib-stream", base.trim_end_matches('/'));
+        let url = format!(
+            "{}/?encoding=json&v=9&compress=zlib-stream",
+            base.trim_end_matches('/')
+        );
 
         match session(&presence, &url, &mut state, &mut cmds, &emit).await {
             SessionEnd::Shutdown => return,
@@ -239,7 +268,9 @@ fn identify(token: &str, presence: &Value, capabilities: Option<u64>) -> Value {
 /// and a list of your own members for each server?
 fn is_compact(ready: &Value) -> bool {
     let count = |key: &str| ready[key].as_array().map_or(0, Vec::len);
-    ready["users"].is_array() && ready["guilds"].is_array() && count("guilds") == count("merged_members")
+    ready["users"].is_array()
+        && ready["guilds"].is_array()
+        && count("guilds") == count("merged_members")
 }
 
 /// The new login token a READY carries, taken out of it (READY goes on to the
@@ -274,7 +305,13 @@ fn inflate(z: &mut flate2::Decompress, input: &[u8]) -> Option<String> {
         let len = out.len();
         out.resize(len + piece, 0);
         let (before_in, before_out) = (z.total_in(), z.total_out());
-        let status = z.decompress(&input[pos..], &mut out[len..], flate2::FlushDecompress::Sync).ok()?;
+        let status = z
+            .decompress(
+                &input[pos..],
+                &mut out[len..],
+                flate2::FlushDecompress::Sync,
+            )
+            .ok()?;
         pos += (z.total_in() - before_in) as usize;
         let written = (z.total_out() - before_out) as usize;
         out.truncate(len + written);
@@ -290,7 +327,11 @@ fn inflate(z: &mut flate2::Decompress, input: &[u8]) -> Option<String> {
 
 /// Text of a gateway message: plain, or a finished zlib-stream chunk.
 /// None while a compressed message is still arriving in pieces.
-fn message_text(msg: WsMessage, z: &mut flate2::Decompress, buf: &mut Vec<u8>) -> Result<Option<String>, String> {
+fn message_text(
+    msg: WsMessage,
+    z: &mut flate2::Decompress,
+    buf: &mut Vec<u8>,
+) -> Result<Option<String>, String> {
     match msg {
         WsMessage::Text(t) => Ok(Some(t)),
         WsMessage::Binary(b) => {
@@ -307,7 +348,8 @@ fn message_text(msg: WsMessage, z: &mut flate2::Decompress, buf: &mut Vec<u8>) -
                 *buf = Vec::new();
                 text
             };
-            text.map(Some).ok_or_else(|| "couldn't decompress a gateway message".to_string())
+            text.map(Some)
+                .ok_or_else(|| "couldn't decompress a gateway message".to_string())
         }
         _ => Ok(None),
     }
@@ -338,10 +380,17 @@ fn parse_payload(text: &str) -> Result<Payload, serde_json::Error> {
     let env: Envelope = serde_json::from_str(text)?;
     let data = match env.d {
         None => Value::Null,
-        Some(raw) if env.op == 0 && env.t.as_deref() == Some("READY") => ready_lite::parse(raw.get())?,
+        Some(raw) if env.op == 0 && env.t.as_deref() == Some("READY") => {
+            ready_lite::parse(raw.get())?
+        }
         Some(raw) => serde_json::from_str(raw.get())?,
     };
-    Ok(Payload { op: env.op, seq: env.s, name: env.t, data })
+    Ok(Payload {
+        op: env.op,
+        seq: env.s,
+        name: env.t,
+        data,
+    })
 }
 
 /// READY's data, or the snapshot RustCord saved from it, with only the parts
@@ -373,29 +422,60 @@ mod ready_lite {
 
     static GUILD: Keep = Keep {
         keys: &[
-            "id", "name", "icon", "owner_id", "unavailable", "properties", "members", "presences", "voice_states",
+            "id",
+            "name",
+            "icon",
+            "owner_id",
+            "unavailable",
+            "properties",
+            "members",
+            "presences",
+            "voice_states",
             // Boost level / count and banner: top-level on user READY guilds
             // (the channel list header and Server Boosts page need them).
-            "premium_subscription_count", "premium_tier", "banner", "features", "premium_progress_bar_enabled",
+            "premium_subscription_count",
+            "premium_tier",
+            "banner",
+            "features",
+            "premium_progress_bar_enabled",
             // What the server spent Boosts on (Server Boosts page: "Spent").
             "premium_features",
             // The server's tag (server dropdown → Server Tag).
             "profile",
             // How many people are in it (Rencord's MemberCount).
-            "member_count", "threads",
+            "member_count",
+            "threads",
         ],
         nested: &[],
         // Nine tenths of READY: thousands of small objects, each a map of
         // keys as a `Value` (~4 KB a channel), only ever read into
         // `model::Guild`, which takes the text as it is (`list_or_text`).
-        as_text: &["channels", "roles", "emojis", "stickers", "guild_scheduled_events"],
+        as_text: &[
+            "channels",
+            "roles",
+            "emojis",
+            "stickers",
+            "guild_scheduled_events",
+        ],
     };
 
     pub static READY: Keep = Keep {
         keys: &[
-            "user", "private_channels", "users", "relationships", "read_state", "user_guild_settings", "user_settings",
-            "user_settings_proto", "merged_members", "merged_presences", "presences", "sessions", "session_id",
-            "resume_gateway_url", "auth_token",
+            "user",
+            "private_channels",
+            "users",
+            "relationships",
+            "read_state",
+            "user_guild_settings",
+            "user_settings",
+            "user_settings_proto",
+            "merged_members",
+            "merged_presences",
+            "presences",
+            "sessions",
+            "session_id",
+            "resume_gateway_url",
+            "auth_token",
         ],
         nested: &[("guilds", &GUILD)],
         as_text: &[],
@@ -547,7 +627,8 @@ where
             request.headers_mut().insert(name, v);
         }
     }
-    let ws = match tokio_tungstenite::connect_async_with_config(request, Some(config), false).await {
+    let ws = match tokio_tungstenite::connect_async_with_config(request, Some(config), false).await
+    {
         Ok((ws, _)) => ws,
         Err(e) => return SessionEnd::Reconnect(format!("couldn't connect: {e}")),
     };
@@ -585,11 +666,22 @@ where
             identify(&st.token, presence, capabilities)
         }
     };
-    if tx.send(WsMessage::Text(hello_reply.to_string())).await.is_err() {
+    if tx
+        .send(WsMessage::Text(hello_reply.to_string()))
+        .await
+        .is_err()
+    {
         return SessionEnd::Reconnect("failed to identify".into());
     }
     // (When a login is refused, the log shows how long after this Discord answered.)
-    log::info!("gateway: sent {}", if hello_reply["op"] == 6 { "RESUME" } else { "IDENTIFY" });
+    log::info!(
+        "gateway: sent {}",
+        if hello_reply["op"] == 6 {
+            "RESUME"
+        } else {
+            "IDENTIFY"
+        }
+    );
 
     let mut next_heartbeat = Instant::now() + Duration::from_millis(jitter(interval));
     let mut acked = true;
@@ -761,19 +853,30 @@ mod tests {
         assert_eq!(with["d"]["client_state"], json!({ "guild_versions": {} }));
         // After a READY that couldn't be read: the classic one, with neither.
         let without = identify("t", &presence, capabilities(true));
-        assert!(without["d"].get("capabilities").is_none() && without["d"].get("client_state").is_none());
+        assert!(
+            without["d"].get("capabilities").is_none()
+                && without["d"].get("client_state").is_none()
+        );
         assert_eq!(without["d"]["token"], "t");
     }
 
     #[test]
     fn a_compact_ready_lists_everyone_once_and_our_members_per_server() {
-        assert!(is_compact(&json!({ "users": [], "guilds": [{}, {}], "merged_members": [[], []] })));
+        assert!(is_compact(
+            &json!({ "users": [], "guilds": [{}, {}], "merged_members": [[], []] })
+        ));
         // An account in no server.
-        assert!(is_compact(&json!({ "users": [], "guilds": [], "merged_members": [] })));
+        assert!(is_compact(
+            &json!({ "users": [], "guilds": [], "merged_members": [] })
+        ));
         assert!(is_compact(&json!({ "users": [], "guilds": [] })));
         // The classic READY, or one whose lists don't line up.
-        assert!(!is_compact(&json!({ "guilds": [{ "members": [] }], "presences": [] })));
-        assert!(!is_compact(&json!({ "users": [], "guilds": [{}, {}], "merged_members": [[]] })));
+        assert!(!is_compact(
+            &json!({ "guilds": [{ "members": [] }], "presences": [] })
+        ));
+        assert!(!is_compact(
+            &json!({ "users": [], "guilds": [{}, {}], "merged_members": [[]] })
+        ));
         assert!(!is_compact(&json!({ "users": [] })));
     }
 
@@ -793,7 +896,8 @@ mod tests {
     fn zlib_stream_messages_share_one_context() {
         // Like Discord: one deflate stream, each message ending in a sync flush.
         let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-        enc.write_all(br#"{"op":10,"d":{"heartbeat_interval":41250}}"#).unwrap();
+        enc.write_all(br#"{"op":10,"d":{"heartbeat_interval":41250}}"#)
+            .unwrap();
         enc.flush().unwrap();
         let first = enc.get_ref().clone();
         enc.write_all(br#"{"op":0,"t":"READY","d":{}}"#).unwrap();
@@ -802,19 +906,28 @@ mod tests {
 
         let mut z = flate2::Decompress::new(true);
         let mut buf = Vec::new();
-        let a = message_text(WsMessage::Binary(first), &mut z, &mut buf).unwrap().unwrap();
+        let a = message_text(WsMessage::Binary(first), &mut z, &mut buf)
+            .unwrap()
+            .unwrap();
         assert!(a.contains("heartbeat_interval"));
         // The second message split over two frames.
         let (p1, p2) = second.split_at(second.len() / 2);
-        assert_eq!(message_text(WsMessage::Binary(p1.to_vec()), &mut z, &mut buf).unwrap(), None);
-        let b = message_text(WsMessage::Binary(p2.to_vec()), &mut z, &mut buf).unwrap().unwrap();
+        assert_eq!(
+            message_text(WsMessage::Binary(p1.to_vec()), &mut z, &mut buf).unwrap(),
+            None
+        );
+        let b = message_text(WsMessage::Binary(p2.to_vec()), &mut z, &mut buf)
+            .unwrap()
+            .unwrap();
         assert!(b.contains("READY"));
     }
 
     #[test]
     fn resume_only_goes_to_discords_gateways() {
         assert!(is_discord_gateway("wss://gateway-us-east1-b.discord.gg"));
-        assert!(is_discord_gateway("wss://gateway.discord.gg/?encoding=json&v=9"));
+        assert!(is_discord_gateway(
+            "wss://gateway.discord.gg/?encoding=json&v=9"
+        ));
         assert!(!is_discord_gateway("ws://gateway.discord.gg"));
         assert!(!is_discord_gateway("wss://discord.gg.evil.example"));
         assert!(!is_discord_gateway("wss://evil.example/discord.gg"));
@@ -865,12 +978,26 @@ mod tests {
         for key in ["channels", "roles", "emojis"] {
             text[key] = Value::String(lists[key].to_string());
         }
-        let (a, b) = (Guild::deserialize(&lists).unwrap(), Guild::deserialize(&text).unwrap());
+        let (a, b) = (
+            Guild::deserialize(&lists).unwrap(),
+            Guild::deserialize(&text).unwrap(),
+        );
         assert_eq!(format!("{a:?}"), format!("{b:?}"));
-        assert_eq!((a.channels.len(), a.roles.len(), a.emojis.len(), a.stickers.len()), (1, 1, 1, 0));
+        assert_eq!(
+            (
+                a.channels.len(),
+                a.roles.len(),
+                a.emojis.len(),
+                a.stickers.len()
+            ),
+            (1, 1, 1, 0)
+        );
         // A saved copy goes through text and back the same way.
         let again: Value = serde_json::from_str(&text.to_string()).unwrap();
-        assert_eq!(format!("{:?}", Guild::deserialize(&again).unwrap()), format!("{a:?}"));
+        assert_eq!(
+            format!("{:?}", Guild::deserialize(&again).unwrap()),
+            format!("{a:?}")
+        );
     }
 
     #[test]
@@ -881,9 +1008,19 @@ mod tests {
         let a = parse_ready(old).unwrap();
         let b = parse_ready(&a.to_string()).unwrap();
         assert_eq!(a, b);
-        assert_eq!(b["guilds"][0]["channels"], r#"[{"id":"2","name":"general","type":0}]"#);
+        assert_eq!(
+            b["guilds"][0]["channels"],
+            r#"[{"id":"2","name":"general","type":0}]"#
+        );
         let guild = Guild::deserialize(&b["guilds"][0]).unwrap();
-        assert_eq!((guild.channels.len(), guild.roles.len(), guild.stickers.len()), (1, 1, 0));
+        assert_eq!(
+            (
+                guild.channels.len(),
+                guild.roles.len(),
+                guild.stickers.len()
+            ),
+            (1, 1, 0)
+        );
     }
 
     #[test]
@@ -891,7 +1028,10 @@ mod tests {
         let p = parse_payload(r#"{"op":11,"s":null,"t":null,"d":null}"#).unwrap();
         assert_eq!(p.op, 11);
         assert!(p.data.is_null());
-        let p = parse_payload(r#"{"t":"MESSAGE_CREATE","s":7,"op":0,"d":{"id":"1","content":"hi","anything":[1]}}"#).unwrap();
+        let p = parse_payload(
+            r#"{"t":"MESSAGE_CREATE","s":7,"op":0,"d":{"id":"1","content":"hi","anything":[1]}}"#,
+        )
+        .unwrap();
         assert_eq!(p.data["anything"][0], 1);
         assert_eq!(p.seq, Some(7));
     }

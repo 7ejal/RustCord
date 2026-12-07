@@ -103,7 +103,9 @@ unsafe fn activates() -> Result<Vec<(IMFActivate, Device, String)>, &'static str
         let mut out = Vec::new();
         if !list.is_null() {
             for slot in std::slice::from_raw_parts_mut(list, count.min(64) as usize) {
-                let Some(activate) = slot.take() else { continue };
+                let Some(activate) = slot.take() else {
+                    continue;
+                };
                 let name = text(&activate, &MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME)
                     .unwrap_or_else(|| "Camera".into());
                 let link = text(
@@ -201,12 +203,16 @@ unsafe fn open(id: u64, want: (u32, u32)) -> Result<(Reader, u32, u32), &'static
         attributes
             .SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, 1)
             .map_err(|_| OPEN_FAILED)?;
-        let reader = MFCreateSourceReaderFromMediaSource(&source.0, &attributes)
-            .map_err(|_| OPEN_FAILED)?;
+        let reader =
+            MFCreateSourceReaderFromMediaSource(&source.0, &attributes).map_err(|_| OPEN_FAILED)?;
         let mut best: Option<(IMFMediaType, i64)> = None;
         for index in 0..256 {
-            let Ok(kind) = reader.GetNativeMediaType(STREAM, index) else { break };
-            let Some((width, height)) = frame_size(&kind) else { continue };
+            let Ok(kind) = reader.GetNativeMediaType(STREAM, index) else {
+                break;
+            };
+            let Some((width, height)) = frame_size(&kind) else {
+                continue;
+            };
             let rate = kind.GetUINT64(&MF_MT_FRAME_RATE).unwrap_or(0);
             let fps = (rate >> 32) as f64 / f64::from((rate as u32).max(1));
             let pixels = i64::from(width) * i64::from(height);
@@ -237,14 +243,26 @@ unsafe fn open(id: u64, want: (u32, u32)) -> Result<(Reader, u32, u32), &'static
             .SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32)
             .map_err(|_| OPEN_FAILED)?;
         output
-            .SetUINT64(&MF_MT_FRAME_SIZE, u64::from(size.0) << 32 | u64::from(size.1))
+            .SetUINT64(
+                &MF_MT_FRAME_SIZE,
+                u64::from(size.0) << 32 | u64::from(size.1),
+            )
             .map_err(|_| OPEN_FAILED)?;
         reader
             .SetCurrentMediaType(STREAM, None, &output)
             .map_err(|_| OPEN_FAILED)?;
-        let current = reader.GetCurrentMediaType(STREAM).map_err(|_| OPEN_FAILED)?;
+        let current = reader
+            .GetCurrentMediaType(STREAM)
+            .map_err(|_| OPEN_FAILED)?;
         let (width, height) = frame_size(&current).ok_or(OPEN_FAILED)?;
-        Ok((Reader { reader, _source: source }, width, height))
+        Ok((
+            Reader {
+                reader,
+                _source: source,
+            },
+            width,
+            height,
+        ))
     }
 }
 
@@ -273,10 +291,15 @@ unsafe fn copy(sample: &IMFSample, width: usize, height: usize, data: &mut Vec<u
     // SAFETY: Every row read stays inside the locked buffer (checked against its length,
     // or given by the 2D lock's own pitch for `height` rows).
     unsafe {
-        let Ok(buffer) = sample.ConvertToContiguousBuffer() else { return false };
+        let Ok(buffer) = sample.ConvertToContiguousBuffer() else {
+            return false;
+        };
         // A picture smaller than the size this reader was opened at (the
         // camera changed format) has fewer rows than are copied below.
-        if buffer.GetCurrentLength().map_or(true, |length| (length as usize) < row * height) {
+        if buffer
+            .GetCurrentLength()
+            .map_or(true, |length| (length as usize) < row * height)
+        {
             return false;
         }
         if let Ok(planar) = buffer.cast::<IMF2DBuffer>() {
@@ -354,7 +377,10 @@ impl Camera {
             .spawn(move || {
                 let runtime = Runtime::open();
                 // SAFETY: Media Foundation runs on this thread until the end of the closure.
-                let reader = runtime.as_ref().map_err(|e| *e).and_then(|_| unsafe { open(id, want) });
+                let reader = runtime
+                    .as_ref()
+                    .map_err(|e| *e)
+                    .and_then(|_| unsafe { open(id, want) });
                 let (reader, width, height) = match reader {
                     Ok(reader) => {
                         let _ = opened_send.send(Ok(()));
@@ -363,7 +389,9 @@ impl Camera {
                     // Not a Media Foundation camera: one only DirectShow offers.
                     Err(NOT_FOUND) => {
                         // SAFETY: COM runs on this thread until the end of the closure.
-                        unsafe { super::camera_dshow::run(id, want, outputs, &stopping, opened_send) };
+                        unsafe {
+                            super::camera_dshow::run(id, want, outputs, &stopping, opened_send)
+                        };
                         drop(runtime);
                         return;
                     }
@@ -372,14 +400,32 @@ impl Camera {
                         return;
                     }
                 };
-                let Outputs { frames, recycle, stop, pending, cancel } = outputs;
+                let Outputs {
+                    frames,
+                    recycle,
+                    stop,
+                    pending,
+                    cancel,
+                } = outputs;
                 let mut failures = 0u8;
                 while !stopping.load(Ordering::Acquire) && !cancel.load(Ordering::Acquire) {
                     let mut flags = 0u32;
                     let mut sample: Option<IMFSample> = None;
                     // SAFETY: Out pointers are valid for the call; it blocks until the next picture.
-                    let read = unsafe { reader.reader.ReadSample(STREAM, 0, None, Some(&mut flags), None, Some(&mut sample)) };
-                    let ended = flags & (MF_SOURCE_READERF_ERROR.0 as u32 | MF_SOURCE_READERF_ENDOFSTREAM.0 as u32) != 0;
+                    let read = unsafe {
+                        reader.reader.ReadSample(
+                            STREAM,
+                            0,
+                            None,
+                            Some(&mut flags),
+                            None,
+                            Some(&mut sample),
+                        )
+                    };
+                    let ended = flags
+                        & (MF_SOURCE_READERF_ERROR.0 as u32
+                            | MF_SOURCE_READERF_ENDOFSTREAM.0 as u32)
+                        != 0;
                     if read.is_err() || ended {
                         failures += 1;
                         if ended || failures >= 3 {
@@ -393,7 +439,11 @@ impl Camera {
                     // The camera switched to another format (a virtual camera
                     // does, mid-stream): its pictures no longer have the size
                     // this reader was opened at.
-                    if flags & (MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 | MF_SOURCE_READERF_NATIVEMEDIATYPECHANGED.0 as u32) != 0 {
+                    if flags
+                        & (MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32
+                            | MF_SOURCE_READERF_NATIVEMEDIATYPECHANGED.0 as u32)
+                        != 0
+                    {
                         log::warn!("voice camera: the camera changed its format; stopping");
                         stop.store(true, Ordering::Release);
                         break;
@@ -408,10 +458,17 @@ impl Camera {
                         pending.store(false, Ordering::Release);
                         continue;
                     }
-                    let frame = RawFrame { width, height, stride: width as usize * 4, data };
+                    let frame = RawFrame {
+                        width,
+                        height,
+                        stride: width as usize * 4,
+                        data,
+                    };
                     match frames.try_send(frame) {
                         Ok(()) => {}
-                        Err(std::sync::mpsc::TrySendError::Full(_)) => pending.store(false, Ordering::Release),
+                        Err(std::sync::mpsc::TrySendError::Full(_)) => {
+                            pending.store(false, Ordering::Release)
+                        }
                         Err(std::sync::mpsc::TrySendError::Disconnected(_)) => break,
                     }
                 }

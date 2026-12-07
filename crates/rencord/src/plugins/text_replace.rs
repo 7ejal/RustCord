@@ -23,12 +23,19 @@ impl Rule {
             return None;
         }
         let replace = replace.trim();
-        Some(Self { find: find.to_string(), replace: replace.to_string() })
+        Some(Self {
+            find: find.to_string(),
+            replace: replace.to_string(),
+        })
     }
 }
 
 fn rules(cx: &Cx) -> Vec<Rule> {
-    cx.settings.text("rules").lines().filter_map(Rule::parse).collect()
+    cx.settings
+        .text("rules")
+        .lines()
+        .filter_map(Rule::parse)
+        .collect()
 }
 
 fn apply_rules(text: &str, rules: &[Rule]) -> Option<String> {
@@ -43,7 +50,9 @@ fn apply_rules(text: &str, rules: &[Rule]) -> Option<String> {
 }
 
 impl Plugin for TextReplace {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND.union(crate::hooks::HookMask::EDIT) }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::SEND.union(crate::hooks::HookMask::EDIT)
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
@@ -99,12 +108,17 @@ mod tests {
     fn settings(rules: &str, apply_on_edit: bool) -> PluginSettings {
         let mut s = PluginSettings::new(TextReplace.settings(), Default::default());
         s.set("rules", SettingValue::Text(rules.into())).unwrap();
-        s.set("applyOnEdit", SettingValue::Bool(apply_on_edit)).unwrap();
+        s.set("applyOnEdit", SettingValue::Bool(apply_on_edit))
+            .unwrap();
         s
     }
 
     fn out(content: &str) -> OutgoingMessage {
-        OutgoingMessage { channel_id: Id(1), content: content.into(), ..Default::default() }
+        OutgoingMessage {
+            channel_id: Id(1),
+            content: content.into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -122,7 +136,10 @@ mod tests {
             "// comment => ignored\n\n  teh => the\r\nshrug => ¯\\_(ツ)_/¯\nno_separator\n=> empty_find\n",
             false,
         );
-        let cx = Cx { me: None, settings: &s };
+        let cx = Cx {
+            me: None,
+            settings: &s,
+        };
         let mut m = out("teh cat and teh dog shrug");
         assert!(TextReplace.before_send(&cx, &mut m));
         assert_eq!(m.content, "the cat and the dog ¯\\_(ツ)_/¯");
@@ -131,7 +148,10 @@ mod tests {
     #[test]
     fn supports_empty_replacement_and_arrow_in_replacement_and_chaining() {
         let s = settings("dropme =>\narrow => a => b\na => b\nb => c", false);
-        let cx = Cx { me: None, settings: &s };
+        let cx = Cx {
+            me: None,
+            settings: &s,
+        };
         let mut m = out("dropme arrow");
         assert!(TextReplace.before_send(&cx, &mut m));
         assert_eq!(m.content, " c => c");
@@ -140,13 +160,19 @@ mod tests {
     #[test]
     fn leaves_unmatched_content_untouched() {
         let s = settings("foo => bar", false);
-        let cx = Cx { me: None, settings: &s };
+        let cx = Cx {
+            me: None,
+            settings: &s,
+        };
         let mut m = out("hello world");
         assert!(TextReplace.before_send(&cx, &mut m));
         assert_eq!(m.content, "hello world");
 
         let empty = PluginSettings::new(TextReplace.settings(), Default::default());
-        let cx_empty = Cx { me: None, settings: &empty };
+        let cx_empty = Cx {
+            me: None,
+            settings: &empty,
+        };
         let mut m2 = out("unchanged");
         assert!(TextReplace.before_send(&cx_empty, &mut m2));
         assert_eq!(m2.content, "unchanged");
@@ -155,13 +181,19 @@ mod tests {
     #[test]
     fn apply_on_edit_respects_setting() {
         let s_off = settings("teh => the", false);
-        let cx_off = Cx { me: None, settings: &s_off };
+        let cx_off = Cx {
+            me: None,
+            settings: &s_off,
+        };
         let mut edit = "teh edit".to_string();
         assert!(TextReplace.before_edit(&cx_off, Id(1), &mut edit));
         assert_eq!(edit, "teh edit");
 
         let s_on = settings("teh => the", true);
-        let cx_on = Cx { me: None, settings: &s_on };
+        let cx_on = Cx {
+            me: None,
+            settings: &s_on,
+        };
         assert!(TextReplace.before_edit(&cx_on, Id(1), &mut edit));
         assert_eq!(edit, "the edit");
     }
@@ -176,7 +208,8 @@ mod tests {
             .expect("TextReplace registered");
         assert!(!r.entries()[idx].enabled);
 
-        r.set_setting(idx, "rules", SettingValue::Text("teh => the".into())).unwrap();
+        r.set_setting(idx, "rules", SettingValue::Text("teh => the".into()))
+            .unwrap();
         let mut m = out("teh test");
         assert!(r.before_send(&mut m));
         assert_eq!(m.content, "teh test");

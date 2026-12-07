@@ -58,7 +58,9 @@ impl Default for Reporter {
         // A previous call's leftovers are not this call's.
         let _ = drain();
         WORST_LATE_MS.store(0, Ordering::Relaxed);
-        Self { next: Instant::now() + Duration::from_secs(30) }
+        Self {
+            next: Instant::now() + Duration::from_secs(30),
+        }
     }
 }
 impl Reporter {
@@ -70,7 +72,9 @@ impl Reporter {
         let packets = PACKETS.load(Ordering::Relaxed);
         let worst = WORST_LATE_MS.swap(0, Ordering::Relaxed);
         if let Some(summary) = drain() {
-            log::warn!("voice health (30 s, {packets} packets received): {summary}; worst tick delay {worst} ms");
+            log::warn!(
+                "voice health (30 s, {packets} packets received): {summary}; worst tick delay {worst} ms"
+            );
         } else {
             PACKETS.store(0, Ordering::Relaxed);
         }
@@ -81,7 +85,9 @@ impl Drop for Reporter {
         let packets = PACKETS.load(Ordering::Relaxed);
         let worst = WORST_LATE_MS.swap(0, Ordering::Relaxed);
         if let Some(summary) = drain() {
-            log::warn!("voice health (end of call, {packets} packets received): {summary}; worst tick delay {worst} ms");
+            log::warn!(
+                "voice health (end of call, {packets} packets received): {summary}; worst tick delay {worst} ms"
+            );
         }
     }
 }
@@ -96,7 +102,10 @@ mod tests {
         count(&STALLS);
         count(&PACKETS);
         let summary = drain().unwrap();
-        assert!(summary.contains("packets concealed ") && summary.contains("stalls (audio flushed) "), "{summary}");
+        assert!(
+            summary.contains("packets concealed ") && summary.contains("stalls (audio flushed) "),
+            "{summary}"
+        );
         assert!(!summary.contains("  "));
     }
 }

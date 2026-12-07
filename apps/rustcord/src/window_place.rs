@@ -30,7 +30,8 @@ pub fn file(demo: bool) -> Option<PathBuf> {
 }
 
 pub fn load(file: Option<&Path>) -> Option<Placement> {
-    file.and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| serde_json::from_str(&s).ok())
+    file.and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
 }
 
 pub fn save(file: Option<&Path>, place: &Placement) {
@@ -48,9 +49,19 @@ fn fit(place: &Placement, work: [i32; 4], unplugged: bool) -> [i32; 4] {
     let width = place.width.min(right - left);
     let height = place.height.min(bottom - top);
     if unplugged {
-        [left + (right - left - width) / 2, top + (bottom - top - height) / 2, width, height]
+        [
+            left + (right - left - width) / 2,
+            top + (bottom - top - height) / 2,
+            width,
+            height,
+        ]
     } else {
-        [place.x.clamp(left, right - width), place.y.clamp(top, bottom - height), width, height]
+        [
+            place.x.clamp(left, right - width),
+            place.y.clamp(top, bottom - height),
+            width,
+            height,
+        ]
     }
 }
 
@@ -69,7 +80,10 @@ mod win {
     use super::Placement;
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
     use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
-    use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY};
+    use windows_sys::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MonitorFromPoint, MonitorFromRect, HMONITOR, MONITORINFO,
+        MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY,
+    };
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     unsafe fn work_area(monitor: HMONITOR) -> Option<RECT> {
@@ -97,13 +111,23 @@ mod win {
             let (dx, dy) = if GetWindowLongW(h, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW != 0 {
                 (0, 0)
             } else {
-                let work = work_area(MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY))?;
+                let work = work_area(MonitorFromPoint(
+                    POINT { x: 0, y: 0 },
+                    MONITOR_DEFAULTTOPRIMARY,
+                ))?;
                 (work.left, work.top)
             };
             let r = wp.rcNormalPosition;
             let shown = wp.showCmd as i32;
-            let maximized = shown == SW_SHOWMAXIMIZED || (shown == SW_SHOWMINIMIZED && wp.flags & WPF_RESTORETOMAXIMIZED != 0);
-            Some(Placement { x: r.left + dx, y: r.top + dy, width: r.right - r.left, height: r.bottom - r.top, maximized })
+            let maximized = shown == SW_SHOWMAXIMIZED
+                || (shown == SW_SHOWMINIMIZED && wp.flags & WPF_RESTORETOMAXIMIZED != 0);
+            Some(Placement {
+                x: r.left + dx,
+                y: r.top + dy,
+                width: r.right - r.left,
+                height: r.bottom - r.top,
+                maximized,
+            })
         }
     }
 
@@ -117,24 +141,50 @@ mod win {
         }
         unsafe {
             let h = hwnd as HWND;
-            let rect = RECT { left: place.x, top: place.y, right: place.x + place.width, bottom: place.y + place.height };
+            let rect = RECT {
+                left: place.x,
+                top: place.y,
+                right: place.x + place.width,
+                bottom: place.y + place.height,
+            };
             let mut monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONULL);
             let unplugged = monitor.is_null();
             if unplugged {
                 monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTOPRIMARY);
             }
-            let Some(work) = work_area(monitor) else { return };
-            let [x, y, width, height] = super::fit(place, [work.left, work.top, work.right, work.bottom], unplugged);
+            let Some(work) = work_area(monitor) else {
+                return;
+            };
+            let [x, y, width, height] = super::fit(
+                place,
+                [work.left, work.top, work.right, work.bottom],
+                unplugged,
+            );
             // Twice: a first move onto a monitor with another scale makes
             // the window resize itself for that scale.
             for _ in 0..2 {
-                SetWindowPos(h, std::ptr::null_mut(), x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+                SetWindowPos(
+                    h,
+                    std::ptr::null_mut(),
+                    x,
+                    y,
+                    width,
+                    height,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                );
             }
             if place.maximized {
                 // Maximized while hidden, as winit does it, but cloaked so
                 // that the moment it is shown for that never reaches the
                 // screen. It keeps the bounds above for when it's restored.
-                let cloak = |on: i32| DwmSetWindowAttribute(h, DWMWA_CLOAK as u32, &on as *const i32 as *const core::ffi::c_void, 4);
+                let cloak = |on: i32| {
+                    DwmSetWindowAttribute(
+                        h,
+                        DWMWA_CLOAK as u32,
+                        &on as *const i32 as *const core::ffi::c_void,
+                        4,
+                    )
+                };
                 cloak(1);
                 ShowWindow(h, SW_MAXIMIZE);
                 ShowWindow(h, SW_HIDE);
@@ -152,21 +202,45 @@ mod tests {
 
     #[test]
     fn stays_where_it_was() {
-        let place = Placement { x: 3000, y: 60, width: 1300, height: 800, maximized: false };
+        let place = Placement {
+            x: 3000,
+            y: 60,
+            width: 1300,
+            height: 800,
+            maximized: false,
+        };
         assert_eq!(fit(&place, SECOND, false), [3000, 60, 1300, 800]);
     }
 
     #[test]
     fn comes_back_wholly_on_its_monitor() {
-        let off_the_edge = Placement { x: 4000, y: -40, width: 1300, height: 800, maximized: false };
+        let off_the_edge = Placement {
+            x: 4000,
+            y: -40,
+            width: 1300,
+            height: 800,
+            maximized: false,
+        };
         assert_eq!(fit(&off_the_edge, SECOND, false), [3180, 0, 1300, 800]);
-        let too_big = Placement { x: 2500, y: 0, width: 2500, height: 1400, maximized: true };
+        let too_big = Placement {
+            x: 2500,
+            y: 0,
+            width: 2500,
+            height: 1400,
+            maximized: true,
+        };
         assert_eq!(fit(&too_big, SECOND, false), [2560, 0, 1920, 1000]);
     }
 
     #[test]
     fn unplugged_monitor_means_the_middle_of_the_main_one() {
-        let place = Placement { x: 6000, y: 60, width: 1300, height: 800, maximized: false };
+        let place = Placement {
+            x: 6000,
+            y: 60,
+            width: 1300,
+            height: 800,
+            maximized: false,
+        };
         assert_eq!(fit(&place, [0, 0, 2560, 1000], true), [630, 100, 1300, 800]);
     }
 }

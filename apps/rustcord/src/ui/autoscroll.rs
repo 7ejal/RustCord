@@ -10,7 +10,10 @@
 //! nothing else lights up (Chrome doesn't hover either). Each frame then
 //! feeds that list its distance as if a wheel had turned.
 
-use eframe::egui::{self, Color32, Context, CursorIcon, Event, Key, PointerButton, Pos2, RawInput, Shape, Stroke, Vec2};
+use eframe::egui::{
+    self, Color32, Context, CursorIcon, Event, Key, PointerButton, Pos2, RawInput, Shape, Stroke,
+    Vec2,
+};
 
 /// Chromium's dead zone around the click (`kNoMiddleClickAutoscrollRadius`),
 /// per axis, in CSS pixels (egui points here).
@@ -86,13 +89,32 @@ impl Autoscroll {
         let Some(a) = &mut self.on else {
             match e {
                 // (RustCord has no other use for the middle button.)
-                Event::PointerButton { button: PointerButton::Middle, pressed, pos, .. } if enabled => {
+                Event::PointerButton {
+                    button: PointerButton::Middle,
+                    pressed,
+                    pos,
+                    ..
+                } if enabled => {
                     if pressed {
-                        self.on = Some(Active { origin: pos, pointer: pos, outside: false, mode: Mode::Initial, axes: None, found: [false; 2], probe: Vec2::ZERO, probes: 0, scrolled_at: None });
+                        self.on = Some(Active {
+                            origin: pos,
+                            pointer: pos,
+                            outside: false,
+                            mode: Mode::Initial,
+                            axes: None,
+                            found: [false; 2],
+                            probe: Vec2::ZERO,
+                            probes: 0,
+                            scrolled_at: None,
+                        });
                         out.push(Event::PointerMoved(pos));
                     }
                 }
-                Event::PointerButton { button, pressed: false, .. } if self.swallow_release == Some(button) => self.swallow_release = None,
+                Event::PointerButton {
+                    button,
+                    pressed: false,
+                    ..
+                } if self.swallow_release == Some(button) => self.swallow_release = None,
                 e => out.push(e),
             }
             return;
@@ -108,13 +130,21 @@ impl Autoscroll {
             // Out of the window it carries on, as in Chrome.
             Event::PointerGone => a.outside = true,
             // Any press stops it and does nothing else.
-            Event::PointerButton { button, pressed: true, .. } => {
+            Event::PointerButton {
+                button,
+                pressed: true,
+                ..
+            } => {
                 if button != PointerButton::Middle {
                     self.swallow_release = Some(button);
                 }
                 self.stop(out);
             }
-            Event::PointerButton { button, pressed: false, .. } => {
+            Event::PointerButton {
+                button,
+                pressed: false,
+                ..
+            } => {
                 match a.mode {
                     Mode::Initial if button == PointerButton::Middle => a.mode = Mode::Toggled,
                     Mode::Holding => self.stop(out),
@@ -125,7 +155,11 @@ impl Autoscroll {
                     out.push(e);
                 }
             }
-            Event::Key { key: Key::Escape, pressed: true, .. } => self.stop(out),
+            Event::Key {
+                key: Key::Escape,
+                pressed: true,
+                ..
+            } => self.stop(out),
             Event::WindowFocused(false) => {
                 self.stop(out);
                 out.push(e);
@@ -150,7 +184,10 @@ impl Autoscroll {
                 // (a list at its top can't scroll up).
                 let sign = if a.probes == 0 { PROBE } else { -PROBE };
                 a.probes += 1;
-                a.probe = Vec2::new(if a.found[0] { 0.0 } else { sign }, if a.found[1] { 0.0 } else { sign });
+                a.probe = Vec2::new(
+                    if a.found[0] { 0.0 } else { sign },
+                    if a.found[1] { 0.0 } else { sign },
+                );
                 ctx.request_repaint();
                 a.probe
             }
@@ -160,7 +197,9 @@ impl Autoscroll {
                 let now = ctx.input(|i| i.time);
                 // (From the frame before, but only if that one was scrolling
                 // too: nothing redraws while the pointer rests near the click.)
-                let dt = a.scrolled_at.map_or(0.0, |t| (now - t).clamp(0.0, 0.1) as f32);
+                let dt = a
+                    .scrolled_at
+                    .map_or(0.0, |t| (now - t).clamp(0.0, 0.1) as f32);
                 a.scrolled_at = (v != Vec2::ZERO).then_some(now);
                 if v == Vec2::ZERO {
                     return;
@@ -203,7 +242,13 @@ impl Autoscroll {
 /// points a second: |d|^2.2 × 0.000008 a millisecond, none inside the dead
 /// zone (`AutoscrollController::HandleMouseMoveForMiddleClickAutoscroll`).
 fn velocity(d: Vec2) -> Vec2 {
-    let axis = |d: f32| if d.abs() <= DEAD_ZONE { 0.0 } else { d.signum() * d.abs().powf(2.2) * 0.008 };
+    let axis = |d: f32| {
+        if d.abs() <= DEAD_ZONE {
+            0.0
+        } else {
+            d.signum() * d.abs().powf(2.2) * 0.008
+        }
+    };
     Vec2::new(axis(d.x), axis(d.y))
 }
 
@@ -237,13 +282,25 @@ fn cursor(d: Vec2, [x, y]: [bool; 2]) -> CursorIcon {
 /// The mark Chrome leaves at the click: a white disc with a dot, and arrows
 /// the ways the list scrolls.
 fn paint_mark(ctx: &Context, at: Pos2, [x, y]: [bool; 2]) {
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("autoscroll_mark")));
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Tooltip,
+        egui::Id::new("autoscroll_mark"),
+    ));
     let ink = Color32::from_gray(64);
-    painter.circle(at, 13.0, Color32::from_white_alpha(240), Stroke::new(1.0_f32, Color32::from_gray(150)));
+    painter.circle(
+        at,
+        13.0,
+        Color32::from_white_alpha(240),
+        Stroke::new(1.0_f32, Color32::from_gray(150)),
+    );
     painter.circle_filled(at, 2.0, ink);
     let arrow = |dir: Vec2| {
         let (tip, base, side) = (at + dir * 10.0, at + dir * 5.5, dir.rot90() * 4.0);
-        painter.add(Shape::convex_polygon(vec![tip, base + side, base - side], ink, Stroke::NONE));
+        painter.add(Shape::convex_polygon(
+            vec![tip, base + side, base - side],
+            ink,
+            Stroke::NONE,
+        ));
     };
     if y {
         arrow(Vec2::UP);
@@ -261,12 +318,20 @@ mod tests {
     use eframe::egui::{pos2, vec2, Modifiers};
 
     fn button(button: PointerButton, pressed: bool, pos: Pos2) -> Event {
-        Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE }
+        Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
     }
 
     /// Runs events through the filter: what egui gets.
     fn feed(s: &mut Autoscroll, events: Vec<Event>) -> Vec<Event> {
-        let mut raw = RawInput { events, ..Default::default() };
+        let mut raw = RawInput {
+            events,
+            ..Default::default()
+        };
         s.filter(&mut raw, true);
         raw.events
     }
@@ -283,15 +348,31 @@ mod tests {
     fn a_click_without_moving_stays_on_until_the_next_click() {
         let mut s = Autoscroll::default();
         let at = pos2(100.0, 100.0);
-        assert_eq!(feed(&mut s, vec![button(PointerButton::Middle, true, at), button(PointerButton::Middle, false, at)]), vec![Event::PointerMoved(at)]);
+        assert_eq!(
+            feed(
+                &mut s,
+                vec![
+                    button(PointerButton::Middle, true, at),
+                    button(PointerButton::Middle, false, at)
+                ]
+            ),
+            vec![Event::PointerMoved(at)]
+        );
         assert_eq!(s.on.as_ref().map(|a| a.mode), Some(Mode::Toggled));
         // Moving scrolls; egui keeps seeing the pointer at the click.
         assert!(feed(&mut s, vec![Event::PointerMoved(pos2(100.0, 300.0))]).is_empty());
         // The click that stops it reaches nothing, its release neither.
-        let gone = feed(&mut s, vec![button(PointerButton::Primary, true, pos2(100.0, 300.0))]);
+        let gone = feed(
+            &mut s,
+            vec![button(PointerButton::Primary, true, pos2(100.0, 300.0))],
+        );
         assert_eq!(gone, vec![Event::PointerMoved(pos2(100.0, 300.0))]);
         assert!(s.on.is_none());
-        assert!(feed(&mut s, vec![button(PointerButton::Primary, false, pos2(100.0, 300.0))]).is_empty());
+        assert!(feed(
+            &mut s,
+            vec![button(PointerButton::Primary, false, pos2(100.0, 300.0))]
+        )
+        .is_empty());
         assert!(!feed(&mut s, vec![button(PointerButton::Primary, true, at)]).is_empty());
     }
 
@@ -299,9 +380,21 @@ mod tests {
     fn letting_go_after_moving_stops() {
         let mut s = Autoscroll::default();
         let at = pos2(50.0, 50.0);
-        feed(&mut s, vec![button(PointerButton::Middle, true, at), Event::PointerMoved(pos2(50.0, 90.0))]);
+        feed(
+            &mut s,
+            vec![
+                button(PointerButton::Middle, true, at),
+                Event::PointerMoved(pos2(50.0, 90.0)),
+            ],
+        );
         assert_eq!(s.on.as_ref().map(|a| a.mode), Some(Mode::Holding));
-        assert_eq!(feed(&mut s, vec![button(PointerButton::Middle, false, pos2(50.0, 90.0))]), vec![Event::PointerMoved(pos2(50.0, 90.0))]);
+        assert_eq!(
+            feed(
+                &mut s,
+                vec![button(PointerButton::Middle, false, pos2(50.0, 90.0))]
+            ),
+            vec![Event::PointerMoved(pos2(50.0, 90.0))]
+        );
         assert!(s.on.is_none());
     }
 
@@ -309,7 +402,10 @@ mod tests {
     fn push_to_talk_on_the_middle_button_keeps_it_off() {
         let mut s = Autoscroll::default();
         let press = button(PointerButton::Middle, true, pos2(1.0, 1.0));
-        let mut raw = RawInput { events: vec![press.clone()], ..Default::default() };
+        let mut raw = RawInput {
+            events: vec![press.clone()],
+            ..Default::default()
+        };
         s.filter(&mut raw, false);
         assert_eq!(raw.events, vec![press]);
         assert!(s.on.is_none());
@@ -317,9 +413,18 @@ mod tests {
 
     #[test]
     fn cursor_points_the_way_it_scrolls() {
-        assert_eq!(cursor(vec2(0.0, 40.0), [false, true]), CursorIcon::ResizeSouth);
-        assert_eq!(cursor(vec2(40.0, -40.0), [true, true]), CursorIcon::ResizeNorthEast);
-        assert_eq!(cursor(vec2(40.0, 0.0), [false, true]), CursorIcon::ResizeVertical);
+        assert_eq!(
+            cursor(vec2(0.0, 40.0), [false, true]),
+            CursorIcon::ResizeSouth
+        );
+        assert_eq!(
+            cursor(vec2(40.0, -40.0), [true, true]),
+            CursorIcon::ResizeNorthEast
+        );
+        assert_eq!(
+            cursor(vec2(40.0, 0.0), [false, true]),
+            CursorIcon::ResizeVertical
+        );
         assert_eq!(cursor(vec2(3.0, 3.0), [true, true]), CursorIcon::AllScroll);
     }
 }

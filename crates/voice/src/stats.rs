@@ -149,10 +149,9 @@ impl Rates {
             if span >= MIN_SPAN {
                 let seconds = span.as_secs_f64();
                 self.fps = (current.frames.saturating_sub(base.frames) as f64 / seconds) as f32;
-                self.kbps = (current.bytes.saturating_sub(base.bytes) as f64 * 8.0
-                    / 1000.0
-                    / seconds)
-                    .min(f64::from(u32::MAX)) as u32;
+                self.kbps =
+                    (current.bytes.saturating_sub(base.bytes) as f64 * 8.0 / 1000.0 / seconds)
+                        .min(f64::from(u32::MAX)) as u32;
             }
         }
         if self
@@ -181,7 +180,13 @@ mod tests {
         counters.set_engine(Engine::MediaFoundationHardware);
         let first = counters.snapshot_at(at(0));
         assert_eq!(
-            (first.codec, first.width, first.height, first.fps, first.bitrate_kbps),
+            (
+                first.codec,
+                first.width,
+                first.height,
+                first.fps,
+                first.bitrate_kbps
+            ),
             ("H264", 2560, 1440, 0.0, 0)
         );
         assert_eq!(first.engine, "Media Foundation (hardware)");
@@ -199,12 +204,7 @@ mod tests {
                 );
             }
         }
-        let held = counters
-            .rates
-            .lock()
-            .unwrap()
-            .history
-            .len();
+        let held = counters.rates.lock().unwrap().history.len();
         assert!(held <= 12, "{held}");
         // Nothing new: within a couple of seconds the rates fall to zero.
         let idle = counters.snapshot_at(at(4000));

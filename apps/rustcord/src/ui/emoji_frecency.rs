@@ -32,12 +32,21 @@ pub struct PendingUse {
 }
 
 /// The skin tone modifiers, light (1) to dark (5).
-const TONES: [char; 5] = ['\u{1F3FB}', '\u{1F3FC}', '\u{1F3FD}', '\u{1F3FE}', '\u{1F3FF}'];
+const TONES: [char; 5] = [
+    '\u{1F3FB}',
+    '\u{1F3FC}',
+    '\u{1F3FD}',
+    '\u{1F3FE}',
+    '\u{1F3FF}',
+];
 
 /// Discord's key for a Unicode emoji: its name ("thumbsup"), with
 /// "_toneN" when it has a skin tone ("pray_tone1").
 pub fn unicode_key(emoji: &str) -> Option<String> {
-    let tone = emoji.chars().find_map(|c| TONES.iter().position(|t| *t == c)).map(|i| i + 1);
+    let tone = emoji
+        .chars()
+        .find_map(|c| TONES.iter().position(|t| *t == c))
+        .map(|i| i + 1);
     let base: String = emoji.chars().filter(|c| !TONES.contains(c)).collect();
     let name = name_of(&base).or_else(|| crate::emoji::shortcode_of(&base))?;
     Some(match tone {
@@ -48,7 +57,11 @@ pub fn unicode_key(emoji: &str) -> Option<String> {
 
 /// The Unicode emoji a key stands for.
 pub fn unicode_from_key(key: &str) -> Option<String> {
-    let lookup = |name: &str| crate::emoji::by_any_name(name).map(str::to_string).or_else(|| crate::emoji::from_shortcode(name));
+    let lookup = |name: &str| {
+        crate::emoji::by_any_name(name)
+            .map(str::to_string)
+            .or_else(|| crate::emoji::from_shortcode(name))
+    };
     if let Some(e) = lookup(key) {
         return Some(e);
     }
@@ -64,7 +77,13 @@ fn name_of(emoji: &str) -> Option<&'static str> {
     use std::sync::OnceLock;
     static MAP: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
     let bare = |s: &str| s.chars().filter(|c| *c != '\u{FE0F}').collect::<String>();
-    let map = MAP.get_or_init(|| crate::emoji_data::CATEGORIES.iter().flat_map(|(_, items)| items.iter()).map(|(e, n)| (bare(e), *n)).collect());
+    let map = MAP.get_or_init(|| {
+        crate::emoji_data::CATEGORIES
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+            .map(|(e, n)| (bare(e), *n))
+            .collect()
+    });
     map.get(&bare(emoji)).copied()
 }
 
@@ -85,7 +104,10 @@ pub fn keys_in_text(text: &str) -> Vec<String> {
             if let Some(end) = chars[i..].iter().position(|c| *c == '>').map(|e| i + e) {
                 let token: String = chars[i + 1..end].iter().collect();
                 let parts: Vec<&str> = token.split(':').collect();
-                if parts.len() == 3 && (parts[0].is_empty() || parts[0] == "a") && parts[2].parse::<u64>().is_ok() {
+                if parts.len() == 3
+                    && (parts[0].is_empty() || parts[0] == "a")
+                    && parts[2].parse::<u64>().is_ok()
+                {
                     push(parts[2].to_string());
                     i = end + 1;
                     continue;
@@ -106,7 +128,9 @@ pub fn keys_in_text(text: &str) -> Vec<String> {
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 impl RustCord {
@@ -119,10 +143,16 @@ impl RustCord {
         let at = now_ms();
         for key in keys {
             if let Some(f) = self.compose.frecency.as_mut() {
-                let map = if reaction { &mut f.reaction_emoji } else { &mut f.emoji };
+                let map = if reaction {
+                    &mut f.reaction_emoji
+                } else {
+                    &mut f.emoji
+                };
                 map.entry(key.clone()).or_default().track(at);
             }
-            self.compose.emoji_pending.push(PendingUse { key, reaction, at });
+            self.compose
+                .emoji_pending
+                .push(PendingUse { key, reaction, at });
         }
         self.compose.emoji_sync_at = Some(Instant::now() + SYNC_AFTER);
         self.want_frecency();
@@ -141,9 +171,15 @@ impl RustCord {
     /// Discord's frecency settings arrived: your uses it doesn't know about
     /// yet go on top (Discord's client replays its pending uses the same way).
     pub(super) fn replay_pending_emoji(&mut self) {
-        let Some(f) = self.compose.frecency.as_mut() else { return };
+        let Some(f) = self.compose.frecency.as_mut() else {
+            return;
+        };
         for p in &self.compose.emoji_pending {
-            let map = if p.reaction { &mut f.reaction_emoji } else { &mut f.emoji };
+            let map = if p.reaction {
+                &mut f.reaction_emoji
+            } else {
+                &mut f.emoji
+            };
             map.entry(p.key.clone()).or_default().track(p.at);
         }
     }
@@ -164,7 +200,10 @@ impl RustCord {
                 Ok(v) => {
                     let n = sent.min(self.compose.emoji_pending.len());
                     self.compose.emoji_pending.drain(..n);
-                    if let Some(f) = v["settings"].as_str().and_then(|s| discord::settings_proto::decode_frecency(s).ok()) {
+                    if let Some(f) = v["settings"]
+                        .as_str()
+                        .and_then(|s| discord::settings_proto::decode_frecency(s).ok())
+                    {
                         self.compose.frecency = Some(f);
                         self.replay_pending_emoji();
                     }
@@ -176,21 +215,44 @@ impl RustCord {
                 }
             }
         }
-        let due = self.compose.emoji_sync_at.is_some_and(|t| Instant::now() >= t);
-        if !due || !self.prefs.experiments.emoji_sync || self.demo || self.compose.emoji_pending.is_empty() {
+        let due = self
+            .compose
+            .emoji_sync_at
+            .is_some_and(|t| Instant::now() >= t);
+        if !due
+            || !self.prefs.experiments.emoji_sync
+            || self.demo
+            || self.compose.emoji_pending.is_empty()
+        {
             return;
         }
-        if self.api_busy("expr:emoji-sync") || self.api_busy("expr:fav") || self.api_busy("expr:frecency") {
+        if self.api_busy("expr:emoji-sync")
+            || self.api_busy("expr:fav")
+            || self.api_busy("expr:frecency")
+        {
             return;
         }
-        let Some(f) = self.compose.frecency.as_ref() else { return };
+        let Some(f) = self.compose.frecency.as_ref() else {
+            return;
+        };
         self.compose.emoji_sync_at = None;
         // Only the lists that changed.
-        let (sent, reacted) = (self.compose.emoji_pending.iter().any(|p| !p.reaction), self.compose.emoji_pending.iter().any(|p| p.reaction));
-        let patch = encode_emoji_frecency_patch(sent.then_some(&f.emoji), reacted.then_some(&f.reaction_emoji));
+        let (sent, reacted) = (
+            self.compose.emoji_pending.iter().any(|p| !p.reaction),
+            self.compose.emoji_pending.iter().any(|p| p.reaction),
+        );
+        let patch = encode_emoji_frecency_patch(
+            sent.then_some(&f.emoji),
+            reacted.then_some(&f.reaction_emoji),
+        );
         let version = f.version;
         self.compose.emoji_sent = self.compose.emoji_pending.len();
-        self.api("expr:emoji-sync", Method::PATCH, "/users/@me/settings-proto/2", Some(json!({ "settings": patch, "required_data_version": version })));
+        self.api(
+            "expr:emoji-sync",
+            Method::PATCH,
+            "/users/@me/settings-proto/2",
+            Some(json!({ "settings": patch, "required_data_version": version })),
+        );
     }
 
     /// The server's most used emoji (Discord's "Top Emoji in <server>"),
@@ -202,7 +264,12 @@ impl RustCord {
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter_map(|e| Some((e["emoji_rank"].as_u64().unwrap_or(u64::MAX), Id(e["emoji_id"].as_str()?.parse().ok()?))))
+                    .filter_map(|e| {
+                        Some((
+                            e["emoji_rank"].as_u64().unwrap_or(u64::MAX),
+                            Id(e["emoji_id"].as_str()?.parse().ok()?),
+                        ))
+                    })
                     .collect();
                 items.sort_by_key(|(rank, _)| *rank);
                 items.into_iter().map(|(_, id)| id).collect()
@@ -213,7 +280,10 @@ impl RustCord {
 
     pub(super) fn want_top_emoji(&mut self, guild: Id) {
         if !self.demo {
-            self.api_get_once(&format!("top-emojis:{guild}"), format!("/guilds/{guild}/top-emojis"));
+            self.api_get_once(
+                &format!("top-emojis:{guild}"),
+                format!("/guilds/{guild}/top-emojis"),
+            );
         }
     }
 
@@ -222,7 +292,12 @@ impl RustCord {
     /// local list.
     pub fn quick_reactions(&self, n: usize) -> Vec<String> {
         if let Some(f) = &self.compose.frecency {
-            let list: Vec<String> = f.frequent_reactions(now_ms()).iter().filter_map(|k| unicode_from_key(k)).take(n).collect();
+            let list: Vec<String> = f
+                .frequent_reactions(now_ms())
+                .iter()
+                .filter_map(|k| unicode_from_key(k))
+                .take(n)
+                .collect();
             if list.len() >= n {
                 return list;
             }
@@ -249,7 +324,17 @@ mod tests {
 
     #[test]
     fn finds_every_emoji_in_a_message() {
-        let keys = keys_in_text("hi 👍 <:pepe:123456789012345678> and <a:dance:987654321098765432> 👍 💯 <@1234>");
-        assert_eq!(keys, vec!["thumbsup", "123456789012345678", "987654321098765432", "100"]);
+        let keys = keys_in_text(
+            "hi 👍 <:pepe:123456789012345678> and <a:dance:987654321098765432> 👍 💯 <@1234>",
+        );
+        assert_eq!(
+            keys,
+            vec![
+                "thumbsup",
+                "123456789012345678",
+                "987654321098765432",
+                "100"
+            ]
+        );
     }
 }

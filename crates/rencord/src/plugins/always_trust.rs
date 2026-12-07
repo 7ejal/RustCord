@@ -7,8 +7,14 @@ use crate::{Plugin, PluginMeta};
 pub struct AlwaysTrust;
 
 impl Plugin for AlwaysTrust {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
-    fn ui_policy(&self, _: &crate::Cx, request: crate::services::UiRequest) -> Option<crate::services::UiContribution> {
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
+    fn ui_policy(
+        &self,
+        _: &crate::Cx,
+        request: crate::services::UiRequest,
+    ) -> Option<crate::services::UiContribution> {
         matches!(request, crate::services::UiRequest::ExternalLinkPrompt)
             .then_some(crate::services::UiContribution::SkipLinkPrompt)
     }
@@ -23,7 +29,6 @@ impl Plugin for AlwaysTrust {
             default_enabled: false,
         }
     }
-
 }
 
 #[cfg(test)]
@@ -36,6 +41,9 @@ mod tests {
         assert_eq!(meta.id, "AlwaysTrust");
         assert!(!meta.default_enabled);
         let r = crate::Rencord::load(None);
-        assert!(r.enabled("AlwaysTrust").is_none(), "a fresh config leaves it off");
+        assert!(
+            r.enabled("AlwaysTrust").is_none(),
+            "a fresh config leaves it off"
+        );
     }
 }

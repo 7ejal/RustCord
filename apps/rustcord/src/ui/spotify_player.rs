@@ -8,7 +8,10 @@ use crate::app::RustCord;
 use crate::backend::{Command, SpotifyRequest};
 use crate::style::{icon_font, Theme};
 use discord::spotify::{Command as Sp, Device, Player, Playlist};
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontFamily, FontId, Order, Rect, ScrollArea, Sense, Stroke, Ui};
+use eframe::egui::{
+    self, pos2, vec2, Align2, Color32, FontFamily, FontId, Order, Rect, ScrollArea, Sense, Stroke,
+    Ui,
+};
 use std::time::{Duration, Instant};
 
 /// Heights of the panel: playing, and the one-line "nothing playing" form.
@@ -56,11 +59,23 @@ fn semibold(size: f32) -> FontId {
 }
 
 /// A round icon button (`key` names it and its tinted icon); returns whether it was clicked.
-fn icon_button(ui: &mut Ui, center: egui::Pos2, svg: &'static [u8], key: &str, color: Color32, hover_color: Color32, tip: &str) -> bool {
+fn icon_button(
+    ui: &mut Ui,
+    center: egui::Pos2,
+    svg: &'static [u8],
+    key: &str,
+    color: Color32,
+    hover_color: Color32,
+    tip: &str,
+) -> bool {
     let r = Rect::from_center_size(center, vec2(28.0, 28.0));
-    let resp = ui.interact(r, egui::Id::new(("spotify_btn", key)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip);
+    let resp = ui
+        .interact(r, egui::Id::new(("spotify_btn", key)), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(tip);
     let c = if resp.hovered() { hover_color } else { color };
-    egui::Image::new(super::add_server::tinted_svg(key, svg, c)).paint_at(ui, Rect::from_center_size(center, vec2(18.0, 18.0)));
+    egui::Image::new(super::add_server::tinted_svg(key, svg, c))
+        .paint_at(ui, Rect::from_center_size(center, vec2(18.0, 18.0)));
     resp.clicked()
 }
 
@@ -107,8 +122,14 @@ impl RustCord {
             Duration::from_secs(10)
         };
         // A track that has just ended: the next one is asked for straight away.
-        let ended = playing && sp.now.as_ref().is_some_and(|p| p.duration_ms > 0 && sp.progress() >= p.duration_ms);
-        let due = sp.asked.is_none_or(|t| t.elapsed() >= every || (ended && t.elapsed() >= Duration::from_secs(1)));
+        let ended = playing
+            && sp
+                .now
+                .as_ref()
+                .is_some_and(|p| p.duration_ms > 0 && sp.progress() >= p.duration_ms);
+        let due = sp.asked.is_none_or(|t| {
+            t.elapsed() >= every || (ended && t.elapsed() >= Duration::from_secs(1))
+        });
         if due && !sp.waiting {
             self.spotify_panel.asked = Some(Instant::now());
             self.spotify_panel.waiting = true;
@@ -174,30 +195,65 @@ impl RustCord {
         let art = Rect::from_min_size(pos2(rect.left() + 8.0, rect.top() + 8.0), vec2(40.0, 40.0));
         match &p.art {
             Some(url) => {
-                egui::Image::new(url.as_str()).rounding(4.0).paint_at(ui, art);
+                egui::Image::new(url.as_str())
+                    .rounding(4.0)
+                    .paint_at(ui, art);
             }
             None => {
-                ui.painter().rect_filled(art, 4.0, crate::style::overlay(0.08));
-                egui::Image::new(super::add_server::tinted_svg("sp-logo", SPOTIFY, GREEN)).paint_at(ui, art.shrink(10.0));
+                ui.painter()
+                    .rect_filled(art, 4.0, crate::style::overlay(0.08));
+                egui::Image::new(super::add_server::tinted_svg("sp-logo", SPOTIFY, GREEN))
+                    .paint_at(ui, art.shrink(10.0));
             }
         }
         let text_left = art.right() + 10.0;
         let text_right = rect.right() - 40.0;
-        let clip = ui.painter_at(Rect::from_min_max(pos2(text_left, rect.top()), pos2(text_right, art.bottom() + 2.0)));
-        clip.text(pos2(text_left, art.top() + 11.0), Align2::LEFT_CENTER, &p.track, semibold(14.0), t.header_primary);
+        let clip = ui.painter_at(Rect::from_min_max(
+            pos2(text_left, rect.top()),
+            pos2(text_right, art.bottom() + 2.0),
+        ));
+        clip.text(
+            pos2(text_left, art.top() + 11.0),
+            Align2::LEFT_CENTER,
+            &p.track,
+            semibold(14.0),
+            t.header_primary,
+        );
         let sub = match &p.device {
             Some(d) => format!("{} · on {d}", p.artists),
             None => p.artists.clone(),
         };
-        clip.text(pos2(text_left, art.top() + 30.0), Align2::LEFT_CENTER, sub, FontId::proportional(12.0), t.text_muted);
+        clip.text(
+            pos2(text_left, art.top() + 30.0),
+            Align2::LEFT_CENTER,
+            sub,
+            FontId::proportional(12.0),
+            t.text_muted,
+        );
         if let Some(link) = &p.link {
-            let title = Rect::from_min_max(pos2(text_left, art.top()), pos2(text_right, art.top() + 22.0));
-            if ui.interact(title, egui::Id::new("spotify_title"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Open in Spotify").clicked() {
+            let title = Rect::from_min_max(
+                pos2(text_left, art.top()),
+                pos2(text_right, art.top() + 22.0),
+            );
+            if ui
+                .interact(title, egui::Id::new("spotify_title"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Open in Spotify")
+                .clicked()
+            {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(link));
             }
         }
         let list_at = pos2(rect.right() - 22.0, art.center().y);
-        if icon_button(ui, list_at, LIST, "sp-list", t.interactive_normal, t.header_primary, "Your playlists") {
+        if icon_button(
+            ui,
+            list_at,
+            LIST,
+            "sp-list",
+            t.interactive_normal,
+            t.header_primary,
+            "Your playlists",
+        ) {
             toggle_list = true;
         }
 
@@ -205,21 +261,67 @@ impl RustCord {
         let cy = rect.top() + 68.0;
         let cx = rect.center().x;
         let active = |on: bool| if on { GREEN } else { t.interactive_normal };
-        if icon_button(ui, pos2(cx - 84.0, cy), SHUFFLE, "sp-shuffle", active(p.shuffle), if p.shuffle { GREEN } else { t.header_primary }, if p.shuffle { "Shuffle: on" } else { "Shuffle: off" }) {
+        if icon_button(
+            ui,
+            pos2(cx - 84.0, cy),
+            SHUFFLE,
+            "sp-shuffle",
+            active(p.shuffle),
+            if p.shuffle { GREEN } else { t.header_primary },
+            if p.shuffle {
+                "Shuffle: on"
+            } else {
+                "Shuffle: off"
+            },
+        ) {
             act = Some(Sp::Shuffle(!p.shuffle));
         }
-        if icon_button(ui, pos2(cx - 44.0, cy), PREVIOUS, "sp-prev", t.interactive_normal, t.header_primary, "Previous") {
+        if icon_button(
+            ui,
+            pos2(cx - 44.0, cy),
+            PREVIOUS,
+            "sp-prev",
+            t.interactive_normal,
+            t.header_primary,
+            "Previous",
+        ) {
             act = Some(Sp::Previous);
         }
         let play = Rect::from_center_size(pos2(cx, cy), vec2(32.0, 32.0));
-        let resp = ui.interact(play, egui::Id::new("spotify_play"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        ui.painter().circle_filled(play.center(), if resp.hovered() { 17.0 } else { 16.0 }, Color32::WHITE);
-        let glyph = if p.playing { (PAUSE, "sp-pause") } else { (PLAY, "sp-play") };
-        egui::Image::new(super::add_server::tinted_svg(glyph.1, glyph.0, Color32::BLACK)).paint_at(ui, Rect::from_center_size(play.center(), vec2(16.0, 16.0)));
-        if resp.on_hover_text(if p.playing { "Pause" } else { "Play" }).clicked() {
+        let resp = ui
+            .interact(play, egui::Id::new("spotify_play"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        ui.painter().circle_filled(
+            play.center(),
+            if resp.hovered() { 17.0 } else { 16.0 },
+            Color32::WHITE,
+        );
+        let glyph = if p.playing {
+            (PAUSE, "sp-pause")
+        } else {
+            (PLAY, "sp-play")
+        };
+        egui::Image::new(super::add_server::tinted_svg(
+            glyph.1,
+            glyph.0,
+            Color32::BLACK,
+        ))
+        .paint_at(ui, Rect::from_center_size(play.center(), vec2(16.0, 16.0)));
+        if resp
+            .on_hover_text(if p.playing { "Pause" } else { "Play" })
+            .clicked()
+        {
             act = Some(if p.playing { Sp::Pause } else { Sp::Play });
         }
-        if icon_button(ui, pos2(cx + 44.0, cy), NEXT, "sp-next", t.interactive_normal, t.header_primary, "Next") {
+        if icon_button(
+            ui,
+            pos2(cx + 44.0, cy),
+            NEXT,
+            "sp-next",
+            t.interactive_normal,
+            t.header_primary,
+            "Next",
+        ) {
             act = Some(Sp::Next);
         }
         let repeat_tip = match p.repeat.as_str() {
@@ -228,7 +330,19 @@ impl RustCord {
             _ => "Repeat: off",
         };
         let repeat_at = pos2(cx + 84.0, cy);
-        if icon_button(ui, repeat_at, REPEAT, "sp-repeat", active(p.repeat != "off"), if p.repeat != "off" { GREEN } else { t.header_primary }, repeat_tip) {
+        if icon_button(
+            ui,
+            repeat_at,
+            REPEAT,
+            "sp-repeat",
+            active(p.repeat != "off"),
+            if p.repeat != "off" {
+                GREEN
+            } else {
+                t.header_primary
+            },
+            repeat_tip,
+        ) {
             // Spotify's order: off → the playlist → this song → off.
             let next = match p.repeat.as_str() {
                 "off" => "context",
@@ -238,9 +352,18 @@ impl RustCord {
             act = Some(Sp::Repeat(next.into()));
         }
         if p.repeat == "track" {
-            ui.painter().text(repeat_at + vec2(8.0, -8.0), Align2::CENTER_CENTER, "1", semibold(9.0), GREEN);
+            ui.painter().text(
+                repeat_at + vec2(8.0, -8.0),
+                Align2::CENTER_CENTER,
+                "1",
+                semibold(9.0),
+                GREEN,
+            );
         }
-        for (on, at) in [(p.shuffle, pos2(cx - 84.0, cy)), (p.repeat != "off", repeat_at)] {
+        for (on, at) in [
+            (p.shuffle, pos2(cx - 84.0, cy)),
+            (p.repeat != "off", repeat_at),
+        ] {
             if on {
                 ui.painter().circle_filled(at + vec2(0.0, 13.0), 1.5, GREEN);
             }
@@ -249,10 +372,18 @@ impl RustCord {
         // ---- the seek bar ----
         let by = rect.top() + 96.0;
         let progress = sp.progress();
-        let bar = Rect::from_min_max(pos2(rect.left() + 44.0, by - 2.0), pos2(rect.right() - 44.0, by + 2.0));
+        let bar = Rect::from_min_max(
+            pos2(rect.left() + 44.0, by - 2.0),
+            pos2(rect.right() - 44.0, by + 2.0),
+        );
         let hit = bar.expand2(vec2(4.0, 6.0));
-        let resp = ui.interact(hit, egui::Id::new("spotify_seek"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        let at_pointer = |resp: &egui::Response| resp.interact_pointer_pos().map(|pos| ((pos.x - bar.left()) / bar.width()).clamp(0.0, 1.0));
+        let resp = ui
+            .interact(hit, egui::Id::new("spotify_seek"), Sense::click_and_drag())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let at_pointer = |resp: &egui::Response| {
+            resp.interact_pointer_pos()
+                .map(|pos| ((pos.x - bar.left()) / bar.width()).clamp(0.0, 1.0))
+        };
         let mut drag = self.spotify_panel.drag;
         if resp.dragged() || resp.is_pointer_button_down_on() {
             drag = at_pointer(&resp).or(drag);
@@ -263,21 +394,44 @@ impl RustCord {
             }
             drag = None;
         }
-        let shown = drag.unwrap_or(if p.duration_ms > 0 { progress as f32 / p.duration_ms as f32 } else { 0.0 });
+        let shown = drag.unwrap_or(if p.duration_ms > 0 {
+            progress as f32 / p.duration_ms as f32
+        } else {
+            0.0
+        });
         let hot = resp.hovered() || drag.is_some();
-        ui.painter().rect_filled(bar, 2.0, crate::style::overlay(0.2));
-        let filled = Rect::from_min_max(bar.min, pos2(bar.left() + bar.width() * shown, bar.bottom()));
-        ui.painter().rect_filled(filled, 2.0, if hot { GREEN } else { t.header_primary });
+        ui.painter()
+            .rect_filled(bar, 2.0, crate::style::overlay(0.2));
+        let filled = Rect::from_min_max(
+            bar.min,
+            pos2(bar.left() + bar.width() * shown, bar.bottom()),
+        );
+        ui.painter()
+            .rect_filled(filled, 2.0, if hot { GREEN } else { t.header_primary });
         if hot {
-            ui.painter().circle_filled(pos2(filled.right(), bar.center().y), 6.0, Color32::WHITE);
+            ui.painter()
+                .circle_filled(pos2(filled.right(), bar.center().y), 6.0, Color32::WHITE);
         }
         let shown_ms = drag.map_or(progress, |f| (f as f64 * p.duration_ms as f64) as u64);
-        ui.painter().text(pos2(rect.left() + 38.0, by), Align2::RIGHT_CENTER, time(shown_ms), FontId::proportional(11.0), t.text_muted);
-        ui.painter().text(pos2(rect.right() - 38.0, by), Align2::LEFT_CENTER, time(p.duration_ms), FontId::proportional(11.0), t.text_muted);
+        ui.painter().text(
+            pos2(rect.left() + 38.0, by),
+            Align2::RIGHT_CENTER,
+            time(shown_ms),
+            FontId::proportional(11.0),
+            t.text_muted,
+        );
+        ui.painter().text(
+            pos2(rect.right() - 38.0, by),
+            Align2::LEFT_CENTER,
+            time(p.duration_ms),
+            FontId::proportional(11.0),
+            t.text_muted,
+        );
         self.spotify_panel.drag = drag;
 
         // ---- volume, at the right end of the controls row ----
-        if let Some(volume) = self.spotify_volume_ui(ui, pos2(rect.right() - 22.0, cy), p.volume, t) {
+        if let Some(volume) = self.spotify_volume_ui(ui, pos2(rect.right() - 22.0, cy), p.volume, t)
+        {
             act = Some(Sp::Volume(volume));
         }
 
@@ -293,12 +447,24 @@ impl RustCord {
     /// The speaker button on the controls row and, while open, its slider above it.
     /// Returns the volume to send: once, when the slider is let go (one request to
     /// Spotify per change, not one per frame of the drag).
-    fn spotify_volume_ui(&mut self, ui: &mut Ui, at: egui::Pos2, volume: Option<u8>, t: &Theme) -> Option<u8> {
+    fn spotify_volume_ui(
+        &mut self,
+        ui: &mut Ui,
+        at: egui::Pos2,
+        volume: Option<u8>,
+        t: &Theme,
+    ) -> Option<u8> {
         let button = Rect::from_center_size(at, vec2(24.0, 24.0));
         let resp = ui.interact(button, egui::Id::new("spotify_volume"), Sense::click());
         let Some(volume) = volume else {
             // Phones and some speakers don't let Spotify Connect set their volume.
-            ui.painter().text(at, Align2::CENTER_CENTER, crate::style::icon::SPEAK, icon_font(16.0), t.text_muted.gamma_multiply(0.5));
+            ui.painter().text(
+                at,
+                Align2::CENTER_CENTER,
+                crate::style::icon::SPEAK,
+                icon_font(16.0),
+                t.text_muted.gamma_multiply(0.5),
+            );
             resp.on_hover_text("This device's volume can't be changed from here");
             self.spotify_panel.volume_open = false;
             return None;
@@ -306,8 +472,22 @@ impl RustCord {
         let shown = self.spotify_panel.volume_drag.unwrap_or(volume);
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         let hot = resp.hovered() || self.spotify_panel.volume_open;
-        let glyph = if shown == 0 { crate::style::icon::MUTE } else { crate::style::icon::SPEAK };
-        ui.painter().text(at, Align2::CENTER_CENTER, glyph, icon_font(16.0), if hot { t.header_primary } else { t.interactive_normal });
+        let glyph = if shown == 0 {
+            crate::style::icon::MUTE
+        } else {
+            crate::style::icon::SPEAK
+        };
+        ui.painter().text(
+            at,
+            Align2::CENTER_CENTER,
+            glyph,
+            icon_font(16.0),
+            if hot {
+                t.header_primary
+            } else {
+                t.interactive_normal
+            },
+        );
         if resp.on_hover_text(format!("Volume: {shown}%")).clicked() {
             self.spotify_panel.volume_open = !self.spotify_panel.volume_open;
         }
@@ -317,30 +497,65 @@ impl RustCord {
         let pop = Rect::from_min_size(pos2(at.x - 30.0, button.top() - 164.0), vec2(60.0, 156.0));
         let mut send = None;
         let mut drag = self.spotify_panel.volume_drag;
-        let area = egui::Area::new(egui::Id::new("spotify_volume_pop")).order(Order::Foreground).fixed_pos(pop.min).constrain(true).show(ui.ctx(), |ui| {
-            let (r, _) = ui.allocate_exact_size(pop.size(), Sense::hover());
-            ui.painter().rect_filled(r, 10.0, t.bg_floating);
-            ui.painter().rect_stroke(r, 10.0, Stroke::new(1.0_f32, t.border_subtle));
-            let track = Rect::from_center_size(pos2(r.center().x, r.top() + 72.0), vec2(6.0, 110.0));
-            let tr = ui.interact(track.expand2(vec2(18.0, 8.0)), egui::Id::new("spotify_volume_track"), Sense::click_and_drag()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            let level = |pos: egui::Pos2| (((track.bottom() - pos.y) / track.height()).clamp(0.0, 1.0) * 100.0).round() as u8;
-            if tr.dragged() || tr.is_pointer_button_down_on() {
-                drag = tr.interact_pointer_pos().map(level).or(drag);
-            }
-            if tr.drag_stopped() || tr.clicked() {
-                send = tr.interact_pointer_pos().map(level).or(drag);
-                drag = None;
-            }
-            let v = send.or(drag).unwrap_or(volume);
-            let fill_h = track.height() * f32::from(v) / 100.0;
-            ui.painter().rect_filled(track, 3.0, crate::style::overlay(0.2));
-            ui.painter().rect_filled(Rect::from_min_max(pos2(track.left(), track.bottom() - fill_h), track.max), 3.0, GREEN);
-            ui.painter().circle_filled(pos2(track.center().x, track.bottom() - fill_h), 8.0, Color32::WHITE);
-            ui.painter().text(pos2(r.center().x, r.bottom() - 16.0), Align2::CENTER_CENTER, format!("{v}%"), FontId::proportional(12.0), t.text_normal);
-        });
+        let area = egui::Area::new(egui::Id::new("spotify_volume_pop"))
+            .order(Order::Foreground)
+            .fixed_pos(pop.min)
+            .constrain(true)
+            .show(ui.ctx(), |ui| {
+                let (r, _) = ui.allocate_exact_size(pop.size(), Sense::hover());
+                ui.painter().rect_filled(r, 10.0, t.bg_floating);
+                ui.painter()
+                    .rect_stroke(r, 10.0, Stroke::new(1.0_f32, t.border_subtle));
+                let track =
+                    Rect::from_center_size(pos2(r.center().x, r.top() + 72.0), vec2(6.0, 110.0));
+                let tr = ui
+                    .interact(
+                        track.expand2(vec2(18.0, 8.0)),
+                        egui::Id::new("spotify_volume_track"),
+                        Sense::click_and_drag(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                let level = |pos: egui::Pos2| {
+                    (((track.bottom() - pos.y) / track.height()).clamp(0.0, 1.0) * 100.0).round()
+                        as u8
+                };
+                if tr.dragged() || tr.is_pointer_button_down_on() {
+                    drag = tr.interact_pointer_pos().map(level).or(drag);
+                }
+                if tr.drag_stopped() || tr.clicked() {
+                    send = tr.interact_pointer_pos().map(level).or(drag);
+                    drag = None;
+                }
+                let v = send.or(drag).unwrap_or(volume);
+                let fill_h = track.height() * f32::from(v) / 100.0;
+                ui.painter()
+                    .rect_filled(track, 3.0, crate::style::overlay(0.2));
+                ui.painter().rect_filled(
+                    Rect::from_min_max(pos2(track.left(), track.bottom() - fill_h), track.max),
+                    3.0,
+                    GREEN,
+                );
+                ui.painter().circle_filled(
+                    pos2(track.center().x, track.bottom() - fill_h),
+                    8.0,
+                    Color32::WHITE,
+                );
+                ui.painter().text(
+                    pos2(r.center().x, r.bottom() - 16.0),
+                    Align2::CENTER_CENTER,
+                    format!("{v}%"),
+                    FontId::proportional(12.0),
+                    t.text_normal,
+                );
+            });
         self.spotify_panel.volume_drag = drag;
         // A press anywhere else closes it.
-        let outside = ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !button.contains(p)));
+        let outside = ui.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| !area.response.rect.contains(p) && !button.contains(p))
+        });
         if outside {
             self.spotify_panel.volume_open = false;
         }
@@ -351,32 +566,73 @@ impl RustCord {
     /// start it on this PC.
     fn spotify_idle_ui(&mut self, ui: &mut Ui, rect: Rect, t: &Theme) {
         let sp = &self.spotify_panel;
-        let logo = Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), vec2(24.0, 24.0));
-        egui::Image::new(super::add_server::tinted_svg("sp-logo", SPOTIFY, GREEN)).paint_at(ui, logo);
+        let logo =
+            Rect::from_center_size(pos2(rect.left() + 24.0, rect.center().y), vec2(24.0, 24.0));
+        egui::Image::new(super::add_server::tinted_svg("sp-logo", SPOTIFY, GREEN))
+            .paint_at(ui, logo);
         let (title, sub) = match (&sp.error, sp.asked) {
             (Some(e), _) => ("Spotify", e.clone()),
             (None, None) => ("Spotify", "Connecting…".to_string()),
             (None, Some(_)) => ("Nothing playing", "Play something in Spotify.".to_string()),
         };
-        let pc = sp.devices.iter().find(|d| d.kind.eq_ignore_ascii_case("computer")).cloned();
+        let pc = sp
+            .devices
+            .iter()
+            .find(|d| d.kind.eq_ignore_ascii_case("computer"))
+            .cloned();
         let button_w = if sp.error.is_none() { 92.0 } else { 0.0 };
-        let clip = ui.painter_at(Rect::from_min_max(pos2(logo.right() + 10.0, rect.top()), pos2(rect.right() - button_w - 12.0, rect.bottom())));
-        clip.text(pos2(logo.right() + 10.0, rect.center().y - 9.0), Align2::LEFT_CENTER, title, semibold(14.0), t.header_primary);
-        clip.text(pos2(logo.right() + 10.0, rect.center().y + 9.0), Align2::LEFT_CENTER, &sub, FontId::proportional(12.0), t.text_muted);
+        let clip = ui.painter_at(Rect::from_min_max(
+            pos2(logo.right() + 10.0, rect.top()),
+            pos2(rect.right() - button_w - 12.0, rect.bottom()),
+        ));
+        clip.text(
+            pos2(logo.right() + 10.0, rect.center().y - 9.0),
+            Align2::LEFT_CENTER,
+            title,
+            semibold(14.0),
+            t.header_primary,
+        );
+        clip.text(
+            pos2(logo.right() + 10.0, rect.center().y + 9.0),
+            Align2::LEFT_CENTER,
+            &sub,
+            FontId::proportional(12.0),
+            t.text_muted,
+        );
         if !sub.is_empty() && sub.len() > 40 {
-            ui.interact(rect, egui::Id::new("spotify_idle_tip"), Sense::hover()).on_hover_text(sub);
+            ui.interact(rect, egui::Id::new("spotify_idle_tip"), Sense::hover())
+                .on_hover_text(sub);
         }
         if sp.error.is_some() {
             return;
         }
-        let b = Rect::from_min_size(pos2(rect.right() - button_w - 8.0, rect.center().y - 14.0), vec2(button_w, 28.0));
-        let resp = ui.interact(b, egui::Id::new("spotify_idle_button"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        ui.painter().rect_filled(b, 6.0, if resp.hovered() { crate::style::overlay(0.2) } else { crate::style::overlay(0.12) });
+        let b = Rect::from_min_size(
+            pos2(rect.right() - button_w - 8.0, rect.center().y - 14.0),
+            vec2(button_w, 28.0),
+        );
+        let resp = ui
+            .interact(b, egui::Id::new("spotify_idle_button"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        ui.painter().rect_filled(
+            b,
+            6.0,
+            if resp.hovered() {
+                crate::style::overlay(0.2)
+            } else {
+                crate::style::overlay(0.12)
+            },
+        );
         let (label, tip) = match &pc {
             Some(d) => ("Use this PC", format!("Play on {}", d.name)),
             None => ("Playlists", "Your playlists".to_string()),
         };
-        ui.painter().text(b.center(), Align2::CENTER_CENTER, label, crate::style::medium(13.0), t.header_primary);
+        ui.painter().text(
+            b.center(),
+            Align2::CENTER_CENTER,
+            label,
+            crate::style::medium(13.0),
+            t.header_primary,
+        );
         if resp.on_hover_text(tip).clicked() {
             match pc {
                 Some(d) => self.spotify_do(Sp::Transfer(d.id)),
@@ -391,7 +647,8 @@ impl RustCord {
         sp.playlists_open = !sp.playlists_open;
         if sp.playlists_open && !matches!(sp.playlists, Some(Ok(_))) {
             sp.playlists = None;
-            self.backend.send(Command::Spotify(SpotifyRequest::Playlists));
+            self.backend
+                .send(Command::Spotify(SpotifyRequest::Playlists));
         }
     }
 
@@ -409,50 +666,101 @@ impl RustCord {
             _ => 24.0,
         };
         let height = 8.0 + 20.0 + 6.0 + rows + 8.0;
-        let at = pos2(panel.right() + 12.0, (panel.bottom() - height).max(ctx.screen_rect().top() + 40.0));
-        let area = egui::Area::new(egui::Id::new("spotify_playlists")).order(Order::Foreground).fixed_pos(at).show(ctx, |ui| {
-            egui::Frame::none().fill(t.bg_floating).rounding(8.0).stroke(Stroke::new(1.0_f32, t.border_subtle)).inner_margin(8.0).show(ui, |ui| {
-                ui.set_width(260.0);
-                ui.label(egui::RichText::new("Your playlists").font(semibold(14.0)).color(t.header_primary));
-                ui.add_space(6.0);
-                match &self.spotify_panel.playlists {
-                    None => {
-                        ui.spinner();
-                    }
-                    Some(Err(e)) => {
-                        ui.label(egui::RichText::new(e).size(13.0).color(t.danger));
-                    }
-                    Some(Ok(list)) if list.is_empty() => {
-                        ui.label(egui::RichText::new("No playlists on your Spotify.").size(13.0).color(t.text_muted));
-                    }
-                    Some(Ok(list)) => {
-                        ScrollArea::vertical().max_height(rows).min_scrolled_height(rows).show(ui, |ui| {
-                            for pl in list {
-                                let (r, resp) = ui.allocate_exact_size(vec2(260.0, 40.0), Sense::click());
-                                if resp.hovered() {
-                                    ui.painter().rect_filled(r, 4.0, crate::style::overlay(0.08));
-                                }
-                                let cover = Rect::from_min_size(pos2(r.left() + 4.0, r.top() + 4.0), vec2(32.0, 32.0));
-                                match &pl.image {
-                                    Some(url) => {
-                                        egui::Image::new(url.as_str()).rounding(4.0).paint_at(ui, cover);
-                                    }
-                                    None => {
-                                        ui.painter().rect_filled(cover, 4.0, crate::style::overlay(0.1));
-                                    }
-                                }
-                                let clip = ui.painter_at(Rect::from_min_max(pos2(cover.right() + 8.0, r.top()), r.max));
-                                clip.text(pos2(cover.right() + 8.0, r.center().y), Align2::LEFT_CENTER, &pl.name, crate::style::medium(14.0), t.text_normal);
-                                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                                    pick = Some(pl.uri.clone());
-                                }
+        let at = pos2(
+            panel.right() + 12.0,
+            (panel.bottom() - height).max(ctx.screen_rect().top() + 40.0),
+        );
+        let area = egui::Area::new(egui::Id::new("spotify_playlists"))
+            .order(Order::Foreground)
+            .fixed_pos(at)
+            .show(ctx, |ui| {
+                egui::Frame::none()
+                    .fill(t.bg_floating)
+                    .rounding(8.0)
+                    .stroke(Stroke::new(1.0_f32, t.border_subtle))
+                    .inner_margin(8.0)
+                    .show(ui, |ui| {
+                        ui.set_width(260.0);
+                        ui.label(
+                            egui::RichText::new("Your playlists")
+                                .font(semibold(14.0))
+                                .color(t.header_primary),
+                        );
+                        ui.add_space(6.0);
+                        match &self.spotify_panel.playlists {
+                            None => {
+                                ui.spinner();
                             }
-                        });
-                    }
-                }
+                            Some(Err(e)) => {
+                                ui.label(egui::RichText::new(e).size(13.0).color(t.danger));
+                            }
+                            Some(Ok(list)) if list.is_empty() => {
+                                ui.label(
+                                    egui::RichText::new("No playlists on your Spotify.")
+                                        .size(13.0)
+                                        .color(t.text_muted),
+                                );
+                            }
+                            Some(Ok(list)) => {
+                                ScrollArea::vertical()
+                                    .max_height(rows)
+                                    .min_scrolled_height(rows)
+                                    .show(ui, |ui| {
+                                        for pl in list {
+                                            let (r, resp) = ui.allocate_exact_size(
+                                                vec2(260.0, 40.0),
+                                                Sense::click(),
+                                            );
+                                            if resp.hovered() {
+                                                ui.painter().rect_filled(
+                                                    r,
+                                                    4.0,
+                                                    crate::style::overlay(0.08),
+                                                );
+                                            }
+                                            let cover = Rect::from_min_size(
+                                                pos2(r.left() + 4.0, r.top() + 4.0),
+                                                vec2(32.0, 32.0),
+                                            );
+                                            match &pl.image {
+                                                Some(url) => {
+                                                    egui::Image::new(url.as_str())
+                                                        .rounding(4.0)
+                                                        .paint_at(ui, cover);
+                                                }
+                                                None => {
+                                                    ui.painter().rect_filled(
+                                                        cover,
+                                                        4.0,
+                                                        crate::style::overlay(0.1),
+                                                    );
+                                                }
+                                            }
+                                            let clip = ui.painter_at(Rect::from_min_max(
+                                                pos2(cover.right() + 8.0, r.top()),
+                                                r.max,
+                                            ));
+                                            clip.text(
+                                                pos2(cover.right() + 8.0, r.center().y),
+                                                Align2::LEFT_CENTER,
+                                                &pl.name,
+                                                crate::style::medium(14.0),
+                                                t.text_normal,
+                                            );
+                                            if resp
+                                                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                                                .clicked()
+                                            {
+                                                pick = Some(pl.uri.clone());
+                                            }
+                                        }
+                                    });
+                            }
+                        }
+                    });
             });
-        });
-        close |= super::pressed_outside(ctx, area.response.rect) && !ctx.input(|i| i.pointer.interact_pos().is_some_and(|p| panel.contains(p)));
+        close |= super::pressed_outside(ctx, area.response.rect)
+            && !ctx.input(|i| i.pointer.interact_pos().is_some_and(|p| panel.contains(p)));
         if let Some(uri) = pick {
             self.spotify_do(Sp::PlayContext(uri));
             close = true;

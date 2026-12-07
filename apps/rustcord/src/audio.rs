@@ -12,7 +12,9 @@ pub fn is_audio(filename: &str, content_type: Option<&str>) -> bool {
         return true;
     }
     let f = filename.to_ascii_lowercase();
-    [".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"].iter().any(|e| f.ends_with(e))
+    [".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac"]
+        .iter()
+        .any(|e| f.ends_with(e))
 }
 
 /// Decode audio bytes. Symphonia can't always sniff a bare MP3 (no ID3 tag, which
@@ -24,7 +26,12 @@ fn decode(bytes: Arc<[u8]>) -> Result<Decoder<Cursor<Arc<[u8]>>>, String> {
     };
     let len = bytes.len() as u64;
     for hint in ["mp3", "ogg", "wav", "flac"] {
-        if let Ok(d) = Decoder::builder().with_data(Cursor::new(bytes.clone())).with_byte_len(len).with_hint(hint).build() {
+        if let Ok(d) = Decoder::builder()
+            .with_data(Cursor::new(bytes.clone()))
+            .with_byte_len(len)
+            .with_hint(hint)
+            .build()
+        {
             return Ok(d);
         }
     }
@@ -175,7 +182,11 @@ impl Cue {
 
     /// Where the downloaded sound is kept.
     fn file(self) -> Option<std::path::PathBuf> {
-        crate::accounts::project_dirs().map(|d| d.cache_dir().join("sounds").join(format!("{}.mp3", self.asset().0)))
+        crate::accounts::project_dirs().map(|d| {
+            d.cache_dir()
+                .join("sounds")
+                .join(format!("{}.mp3", self.asset().0))
+        })
     }
 }
 
@@ -196,13 +207,25 @@ impl AudioPlayer {
                 position: p.sink.get_pos(),
                 duration: p.duration,
             },
-            Some(p) => TrackState { playing: false, loading, position: Duration::ZERO, duration: p.duration },
-            None => TrackState { playing: false, loading, position: Duration::ZERO, duration: None },
+            Some(p) => TrackState {
+                playing: false,
+                loading,
+                position: Duration::ZERO,
+                duration: p.duration,
+            },
+            None => TrackState {
+                playing: false,
+                loading,
+                position: Duration::ZERO,
+                duration: None,
+            },
         }
     }
 
     pub fn is_playing(&self) -> bool {
-        self.current.as_ref().is_some_and(|p| !p.sink.empty() && !p.sink.is_paused())
+        self.current
+            .as_ref()
+            .is_some_and(|p| !p.sink.empty() && !p.sink.is_paused())
     }
 
     /// Start playing `url` from bytes. Errors are human-readable.
@@ -212,7 +235,8 @@ impl AudioPlayer {
             old.sink.stop();
         }
         if self.output.is_none() {
-            let mut out = DeviceSinkBuilder::open_default_sink().map_err(|e| format!("No audio output device: {e}"))?;
+            let mut out = DeviceSinkBuilder::open_default_sink()
+                .map_err(|e| format!("No audio output device: {e}"))?;
             out.log_on_drop(false);
             self.output = Some(out);
         }
@@ -222,7 +246,11 @@ impl AudioPlayer {
         let sink = Sink::connect_new(output.mixer());
         sink.set_volume(if self.muted { 0.0 } else { 1.0 });
         sink.append(decoder);
-        self.current = Some(Playing { url: url.to_string(), sink, duration });
+        self.current = Some(Playing {
+            url: url.to_string(),
+            sink,
+            duration,
+        });
         Ok(())
     }
 
@@ -232,7 +260,8 @@ impl AudioPlayer {
         S: Source + Send + 'static,
     {
         if self.output.is_none() {
-            let mut out = DeviceSinkBuilder::open_default_sink().map_err(|e| format!("No audio output device: {e}"))?;
+            let mut out = DeviceSinkBuilder::open_default_sink()
+                .map_err(|e| format!("No audio output device: {e}"))?;
             out.log_on_drop(false);
             self.output = Some(out);
         }
@@ -255,7 +284,11 @@ impl AudioPlayer {
 
     /// Play/pause. Returns `Some(url)` if the bytes still need downloading.
     pub fn toggle(&mut self, url: &str) -> Result<Option<String>, String> {
-        if let Some(p) = self.current.as_ref().filter(|p| p.url == url && !p.sink.empty()) {
+        if let Some(p) = self
+            .current
+            .as_ref()
+            .filter(|p| p.url == url && !p.sink.empty())
+        {
             if p.sink.is_paused() {
                 p.sink.play();
             } else {
@@ -301,7 +334,9 @@ impl AudioPlayer {
                 }
             }
         }
-        let Some(output) = self.output.as_ref() else { return };
+        let Some(output) = self.output.as_ref() else {
+            return;
+        };
         let bytes_for_opus = bytes.clone();
         match decode(bytes) {
             Ok(decoder) => {
@@ -313,15 +348,33 @@ impl AudioPlayer {
             // Ogg Opus (rodio has no Opus): decode it with the calls' libopus.
             Err(e) => match voice::decode_ogg_opus(&bytes_for_opus) {
                 Some((channels, pcm)) => {
-                    let (Some(ch), Some(rate)) = (std::num::NonZero::new(channels), std::num::NonZero::new(48_000)) else { return };
+                    let (Some(ch), Some(rate)) = (
+                        std::num::NonZero::new(channels),
+                        std::num::NonZero::new(48_000),
+                    ) else {
+                        return;
+                    };
                     let sink = Sink::connect_new(output.mixer());
                     sink.set_volume(volume.clamp(0.0, 2.0));
                     sink.append(rodio::buffer::SamplesBuffer::new(ch, rate, pcm));
                     sink.detach();
                 }
                 None => {
-                    let magic: String = bytes_for_opus.iter().take(12).map(|b| if b.is_ascii_graphic() { *b as char } else { '.' }).collect();
-                    log::warn!("soundboard: can't decode the sound ({} bytes, starts {magic:?}): {e}", bytes_for_opus.len());
+                    let magic: String = bytes_for_opus
+                        .iter()
+                        .take(12)
+                        .map(|b| {
+                            if b.is_ascii_graphic() {
+                                *b as char
+                            } else {
+                                '.'
+                            }
+                        })
+                        .collect();
+                    log::warn!(
+                        "soundboard: can't decode the sound ({} bytes, starts {magic:?}): {e}",
+                        bytes_for_opus.len()
+                    );
                 }
             },
         }
@@ -335,7 +388,11 @@ impl AudioPlayer {
             if self.cue_sounds.contains_key(name) {
                 continue;
             }
-            match cue.file().and_then(|p| std::fs::read(p).ok()).filter(|b| b.len() > 256) {
+            match cue
+                .file()
+                .and_then(|p| std::fs::read(p).ok())
+                .filter(|b| b.len() > 256)
+            {
                 Some(bytes) => {
                     self.cue_sounds.insert(name, Arc::from(bytes));
                 }
@@ -349,7 +406,10 @@ impl AudioPlayer {
     /// A sound arrived from Discord: use it from now on and keep it on disk.
     pub fn cue_downloaded(&mut self, cue: Cue, bytes: Arc<[u8]>) {
         if decode(bytes.clone()).is_err() {
-            log::warn!("voice cue: Discord's {} sound didn't decode; it stays silent", cue.asset().0);
+            log::warn!(
+                "voice cue: Discord's {} sound didn't decode; it stays silent",
+                cue.asset().0
+            );
             return;
         }
         if let Some(path) = cue.file() {
@@ -381,8 +441,17 @@ impl AudioPlayer {
     /// call's own audio, so a deafen cue is heard even though the call just went silent.
     /// Silent until Discord's file has been downloaded.
     pub fn cue(&mut self, cue: Cue, volume: f32) {
-        let Some(decoder) = self.cue_sounds.get(cue.asset().0).cloned().and_then(|bytes| decode(bytes).ok()) else { return };
-        let Some(output) = self.open_output() else { return };
+        let Some(decoder) = self
+            .cue_sounds
+            .get(cue.asset().0)
+            .cloned()
+            .and_then(|bytes| decode(bytes).ok())
+        else {
+            return;
+        };
+        let Some(output) = self.open_output() else {
+            return;
+        };
         let sink = Sink::connect_new(output.mixer());
         sink.set_volume(volume.clamp(0.0, 2.0));
         sink.append(decoder);
@@ -399,8 +468,17 @@ impl AudioPlayer {
             sink.stop();
         }
         let Some(cue) = cue else { return };
-        let Some(decoder) = self.cue_sounds.get(cue.asset().0).cloned().and_then(|bytes| decode(bytes).ok()) else { return };
-        let Some(output) = self.open_output() else { return };
+        let Some(decoder) = self
+            .cue_sounds
+            .get(cue.asset().0)
+            .cloned()
+            .and_then(|bytes| decode(bytes).ok())
+        else {
+            return;
+        };
+        let Some(output) = self.open_output() else {
+            return;
+        };
         let sink = Sink::connect_new(output.mixer());
         sink.set_volume(volume.clamp(0.0, 2.0));
         sink.append(decoder.repeat_infinite());
@@ -421,9 +499,17 @@ mod tests {
     fn every_sound_is_one_of_discords_files() {
         for cue in Cue::FILES {
             let hash = cue.asset().1;
-            assert!(hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()), "{cue:?}");
-            assert!(cue.url().starts_with("https://discord.com/assets/") && cue.url().ends_with(".mp3"));
-            assert_eq!(Cue::from_url(&cue.url()).map(|c| c.asset()), Some(cue.asset()));
+            assert!(
+                hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()),
+                "{cue:?}"
+            );
+            assert!(
+                cue.url().starts_with("https://discord.com/assets/") && cue.url().ends_with(".mp3")
+            );
+            assert_eq!(
+                Cue::from_url(&cue.url()).map(|c| c.asset()),
+                Some(cue.asset())
+            );
         }
         assert_eq!(Cue::FILES[..Cue::ALL.len()], Cue::ALL);
         assert_eq!(Cue::from_url(&Cue::Message.url()), Some(Cue::Message));

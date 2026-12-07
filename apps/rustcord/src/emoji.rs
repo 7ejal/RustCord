@@ -8,13 +8,14 @@ const TWEMOJI_BASE: &str = "https://cdn.jsdelivr.net/gh/jdecked/twemoji@17.0.2/a
 /// these: ♀ ♂ ⚕ ⚖ ✈ ❤ ⚧ ☠ ❄ ⛓ ↔ ↕ ➡ 🏳 🌫 🏋 🏌 🕵 ⛹ (unless a skin tone
 /// follows instead).
 const ZWJ_KEEPS_VS: &[u32] = &[
-    0x2640, 0x2642, 0x2695, 0x2696, 0x2708, 0x2764, 0x26A7, 0x2620, 0x2744, 0x26D3, 0x2194, 0x2195, 0x27A1, 0x1F3F3,
-    0x1F32B, 0x1F3CB, 0x1F3CC, 0x1F575, 0x26F9,
+    0x2640, 0x2642, 0x2695, 0x2696, 0x2708, 0x2764, 0x26A7, 0x2620, 0x2744, 0x26D3, 0x2194, 0x2195,
+    0x27A1, 0x1F3F3, 0x1F32B, 0x1F3CB, 0x1F3CC, 0x1F575, 0x26F9,
 ];
 
 /// Twemoji pictures that turned out not to exist (HTTP 404): a joined
 /// sequence nobody drew shows its first emoji instead of a broken image.
-static MISSING: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
+static MISSING: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
+    std::sync::Mutex::new(None);
 static ANY_MISSING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Note that an image URL doesn't exist (only Twemoji ones are kept).
@@ -23,7 +24,8 @@ pub fn mark_missing(url: &str) {
         return;
     }
     if let Ok(mut m) = MISSING.lock() {
-        m.get_or_insert_with(Default::default).insert(url.to_string());
+        m.get_or_insert_with(Default::default)
+            .insert(url.to_string());
         ANY_MISSING.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
@@ -63,17 +65,23 @@ pub fn install_text_emoji(ctx: &eframe::egui::Context) {
     // can't request the repaint that loads it: a helper thread does.
     let (wake, woken) = std::sync::mpsc::channel::<()>();
     let repaint = ctx.clone();
-    let _ = std::thread::Builder::new().name("rustcord-emoji-wake".into()).spawn(move || {
-        while woken.recv().is_ok() {
-            while woken.try_recv().is_ok() {}
-            repaint.request_repaint();
-        }
-    });
+    let _ = std::thread::Builder::new()
+        .name("rustcord-emoji-wake".into())
+        .spawn(move || {
+            while woken.recv().is_ok() {
+                while woken.try_recv().is_ok() {}
+                repaint.request_repaint();
+            }
+        });
     let wake = std::sync::Mutex::new(wake);
     eframe::egui::epaint::emoji::set_source(Box::new(move |seq| {
         let mut guard = TEXT_EMOJI.lock().ok()?;
         let state = guard.get_or_insert_with(Default::default);
-        if state.failed.get(seq).is_some_and(|at| at.elapsed() < RETRY_FAILED) {
+        if state
+            .failed
+            .get(seq)
+            .is_some_and(|at| at.elapsed() < RETRY_FAILED)
+        {
             return None;
         }
         let ready = state.ready.get(seq).copied();
@@ -109,7 +117,11 @@ pub fn pump_text_emoji(ctx: &eframe::egui::Context) {
     let mut pending = Vec::new();
     let mut failed = Vec::new();
     for seq in wanted {
-        match ctx.try_load_texture(&twemoji_url(&seq), eframe::egui::TextureOptions::LINEAR, SizeHint::default()) {
+        match ctx.try_load_texture(
+            &twemoji_url(&seq),
+            eframe::egui::TextureOptions::LINEAR,
+            SizeHint::default(),
+        ) {
             Ok(TexturePoll::Ready { texture }) => drop(ready.insert(seq, texture.id)),
             // Still downloading or decoding: ask again when the loader repaints.
             Ok(TexturePoll::Pending { .. }) => pending.push(seq),
@@ -120,9 +132,14 @@ pub fn pump_text_emoji(ctx: &eframe::egui::Context) {
     let state = g.get_or_insert_with(Default::default);
     let now = std::time::Instant::now();
     state.failed.retain(|_, at| at.elapsed() < RETRY_FAILED);
-    state.failed.extend(failed.into_iter().map(|seq| (seq, now)));
+    state
+        .failed
+        .extend(failed.into_iter().map(|seq| (seq, now)));
     // A picture that just arrived: draw the frame again with it.
-    if ready.iter().any(|(seq, id)| state.ready.get(seq) != Some(id)) {
+    if ready
+        .iter()
+        .any(|(seq, id)| state.ready.get(seq) != Some(id))
+    {
         ctx.request_repaint();
     }
     state.ready = ready;
@@ -138,7 +155,14 @@ fn search_terms(emoji: &str) -> Option<(&'static str, &'static str)> {
     static MAP: OnceLock<HashMap<String, (&'static str, &'static str)>> = OnceLock::new();
     // (Looked up without variation selectors: "👍" and "👍️" are one emoji.)
     let key = |s: &str| s.chars().filter(|c| *c != '\u{FE0F}').collect::<String>();
-    MAP.get_or_init(|| crate::emoji_data::SEARCH.iter().map(|(e, codes, words)| (key(e), (*codes, *words))).collect()).get(&key(emoji)).copied()
+    MAP.get_or_init(|| {
+        crate::emoji_data::SEARCH
+            .iter()
+            .map(|(e, codes, words)| (key(e), (*codes, *words)))
+            .collect()
+    })
+    .get(&key(emoji))
+    .copied()
 }
 
 /// How well a standard emoji answers a search, like Discord's picker: by
@@ -165,7 +189,11 @@ pub fn search_rank(emoji: &str, name: &str, query: &str) -> Option<u8> {
     }
     // Every word typed has to begin one of the emoji's words.
     let typed: Vec<&str> = query.split_whitespace().collect();
-    (!typed.is_empty() && typed.iter().all(|t| words.split(' ').any(|w| w.starts_with(t)))).then_some(4)
+    (!typed.is_empty()
+        && typed
+            .iter()
+            .all(|t| words.split(' ').any(|w| w.starts_with(t))))
+    .then_some(4)
 }
 
 /// The standard emoji for a shortcode typed out, by any of its names
@@ -182,7 +210,10 @@ pub fn by_any_name(name: &str) -> Option<&'static str> {
             }
         }
         // (An emoji's own name wins over another's alias.)
-        for (emoji, name) in crate::emoji_data::CATEGORIES.iter().flat_map(|(_, items)| items.iter()) {
+        for (emoji, name) in crate::emoji_data::CATEGORIES
+            .iter()
+            .flat_map(|(_, items)| items.iter())
+        {
             m.insert(*name, *emoji);
         }
         m
@@ -214,7 +245,12 @@ pub fn toned(emoji: &str, tone: u8) -> Option<&'static str> {
     }
     // (Looked up without variation selectors: "☝" and "☝️" are one emoji.)
     let key = |s: &str| s.chars().filter(|c| *c != '\u{FE0F}').collect::<String>();
-    let map = MAP.get_or_init(|| crate::emoji_data::SKIN_TONES.iter().map(|(base, tones)| (key(base), tones)).collect());
+    let map = MAP.get_or_init(|| {
+        crate::emoji_data::SKIN_TONES
+            .iter()
+            .map(|(base, tones)| (key(base), tones))
+            .collect()
+    });
     map.get(&key(emoji)).map(|tones| tones[tone as usize - 1])
 }
 
@@ -233,7 +269,9 @@ pub fn from_shortcode(name: &str) -> Option<String> {
     static MAP: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     let map = MAP.get_or_init(|| crate::shortcodes::SHORTCODES.iter().copied().collect());
     let hex = map.get(name.trim_matches(':'))?;
-    hex.split('-').map(|h| u32::from_str_radix(h, 16).ok().and_then(char::from_u32)).collect()
+    hex.split('-')
+        .map(|h| u32::from_str_radix(h, 16).ok().and_then(char::from_u32))
+        .collect()
 }
 
 /// The shortcode for an emoji (👍 → "thumbsup"), for tooltips like
@@ -242,11 +280,21 @@ pub fn shortcode_of(emoji: &str) -> Option<&'static str> {
     use std::collections::HashMap;
     use std::sync::OnceLock;
     static MAP: OnceLock<HashMap<String, &'static str>> = OnceLock::new();
-    let key = |s: &str| s.chars().filter(|c| *c as u32 != 0xFE0F).map(|c| format!("{:x}", c as u32)).collect::<Vec<_>>().join("-");
+    let key = |s: &str| {
+        s.chars()
+            .filter(|c| *c as u32 != 0xFE0F)
+            .map(|c| format!("{:x}", c as u32))
+            .collect::<Vec<_>>()
+            .join("-")
+    };
     let map = MAP.get_or_init(|| {
         let mut m = HashMap::new();
         for (name, hex) in crate::shortcodes::SHORTCODES.iter() {
-            let k: String = hex.split('-').filter(|h| *h != "fe0f").collect::<Vec<_>>().join("-");
+            let k: String = hex
+                .split('-')
+                .filter(|h| *h != "fe0f")
+                .collect::<Vec<_>>()
+                .join("-");
             // The first (alphabetical) name wins, except Discord's thumbs.
             let e = m.entry(k).or_insert(*name);
             if *name == "thumbsup" || *name == "thumbsdown" {
@@ -261,7 +309,11 @@ pub fn shortcode_of(emoji: &str) -> Option<&'static str> {
 /// Image for an emoji sequence: Discord's Twemoji, as in its own clients.
 pub fn twemoji_url(seq: &str) -> String {
     let url = twemoji_png(seq);
-    if ANY_MISSING.load(std::sync::atomic::Ordering::Relaxed) && MISSING.lock().is_ok_and(|m| m.as_ref().is_some_and(|m| m.contains(&url))) {
+    if ANY_MISSING.load(std::sync::atomic::Ordering::Relaxed)
+        && MISSING
+            .lock()
+            .is_ok_and(|m| m.as_ref().is_some_and(|m| m.contains(&url)))
+    {
         // (Up to the first joiner; failing that, the first character alone.)
         let head = seq.split('\u{200D}').next().unwrap_or(seq);
         let first: String = seq.chars().take(1).collect();
@@ -279,12 +331,18 @@ pub fn twemoji_url(seq: &str) -> String {
 /// selectors people's keyboards add or leave out (🤷‍♂ vs 🤷‍♂️) are dropped
 /// and put back the way Twemoji names its files.
 pub fn twemoji_png(seq: &str) -> String {
-    let cps: Vec<u32> = seq.chars().map(|c| c as u32).filter(|c| !matches!(c, 0xFE0F | 0xFE0E)).collect();
+    let cps: Vec<u32> = seq
+        .chars()
+        .map(|c| c as u32)
+        .filter(|c| !matches!(c, 0xFE0F | 0xFE0E))
+        .collect();
     let zwj = cps.contains(&0x200D);
     let mut code: Vec<String> = Vec::with_capacity(cps.len() + 2);
     for (i, c) in cps.iter().enumerate() {
         code.push(format!("{c:x}"));
-        let toned = cps.get(i + 1).is_some_and(|n| (0x1F3FB..=0x1F3FF).contains(n));
+        let toned = cps
+            .get(i + 1)
+            .is_some_and(|n| (0x1F3FB..=0x1F3FF).contains(n));
         if zwj && !toned && ZWJ_KEEPS_VS.contains(c) {
             code.push("fe0f".into());
         }
@@ -321,11 +379,16 @@ mod tests {
         assert!(twemoji_png("👨‍💻").ends_with("/1f468-200d-1f4bb.png"));
         // With or without the variation selector: the same file.
         assert!(twemoji_png("\u{1F937}\u{200D}\u{2642}").ends_with("/1f937-200d-2642-fe0f.png"));
-        assert!(twemoji_png("\u{1F937}\u{200D}\u{2642}\u{FE0F}").ends_with("/1f937-200d-2642-fe0f.png"));
+        assert!(
+            twemoji_png("\u{1F937}\u{200D}\u{2642}\u{FE0F}").ends_with("/1f937-200d-2642-fe0f.png")
+        );
         assert!(twemoji_png("\u{1F3F3}\u{200D}\u{1F308}").ends_with("/1f3f3-fe0f-200d-1f308.png"));
-        assert!(twemoji_png("\u{1F3CC}\u{1F3FD}\u{200D}\u{2642}\u{FE0F}").ends_with("/1f3cc-1f3fd-200d-2642-fe0f.png"));
-        assert!(twemoji_png("\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}").ends_with("/1f441-200d-1f5e8.png"));
-        assert!(twemoji_png("\u{1F469}\u{200D}\u{2764}\u{200D}\u{1F468}").ends_with("/1f469-200d-2764-fe0f-200d-1f468.png"));
+        assert!(twemoji_png("\u{1F3CC}\u{1F3FD}\u{200D}\u{2642}\u{FE0F}")
+            .ends_with("/1f3cc-1f3fd-200d-2642-fe0f.png"));
+        assert!(twemoji_png("\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}")
+            .ends_with("/1f441-200d-1f5e8.png"));
+        assert!(twemoji_png("\u{1F469}\u{200D}\u{2764}\u{200D}\u{1F468}")
+            .ends_with("/1f469-200d-2764-fe0f-200d-1f468.png"));
         assert!(twemoji_png("1\u{FE0F}\u{20E3}").ends_with("/31-20e3.png"));
     }
 

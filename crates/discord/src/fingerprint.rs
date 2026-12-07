@@ -67,28 +67,37 @@ static ZONE: RwLock<Option<String>> = RwLock::new(None);
 /// Discord's interface languages, in the order of web's language list (its
 /// `languages.json`, 2026-12-06): the order decides "es-MX" → es-419.
 const DISCORD_LOCALES: &[&str] = &[
-    "en-US", "en-GB", "zh-CN", "zh-TW", "cs", "da", "nl", "fr", "de", "el", "hu", "it", "ja", "ko", "pl", "pt-BR", "ru", "es-419", "es-ES", "sv-SE", "tr", "bg", "uk", "fi", "no",
-    "hr", "ro", "lt", "th", "vi", "hi",
+    "en-US", "en-GB", "zh-CN", "zh-TW", "cs", "da", "nl", "fr", "de", "el", "hu", "it", "ja", "ko",
+    "pl", "pt-BR", "ru", "es-419", "es-ES", "sv-SE", "tr", "bg", "uk", "fi", "no", "hr", "ro",
+    "lt", "th", "vi", "hi",
 ];
 
 /// A language tag as browsers write them ("pt-BR", "zh-Hant-TW", "es-419").
 fn language_tag(tag: &str) -> bool {
-    (2..=35).contains(&tag.len()) && tag.split('-').all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+    (2..=35).contains(&tag.len())
+        && tag
+            .split('-')
+            .all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
 /// Use the browser's languages, most wanted first (`navigator.languages`).
 /// Anything that isn't a list of language tags is ignored. Call before the
 /// session's first request: the identity must not change mid-session.
 pub fn set_languages(languages: &[String]) -> bool {
-    let ok = !languages.is_empty() && languages.len() <= 16 && languages.iter().all(|l| language_tag(l));
+    let ok =
+        !languages.is_empty() && languages.len() <= 16 && languages.iter().all(|l| language_tag(l));
     if ok {
-        *LANGUAGES.write().unwrap_or_else(std::sync::PoisonError::into_inner) = languages.to_vec();
+        *LANGUAGES
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = languages.to_vec();
     }
     ok
 }
 
 pub fn languages() -> Vec<String> {
-    let l = LANGUAGES.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let l = LANGUAGES
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if l.is_empty() {
         vec!["en-US".into(), "en".into()]
     } else {
@@ -107,23 +116,36 @@ pub fn accept_language() -> String {
     languages()
         .iter()
         .enumerate()
-        .map(|(i, l)| if i == 0 { l.clone() } else { format!("{l};q=0.{}", 10usize.saturating_sub(i).max(1)) })
+        .map(|(i, l)| {
+            if i == 0 {
+                l.clone()
+            } else {
+                format!("{l};q=0.{}", 10usize.saturating_sub(i).max(1))
+            }
+        })
         .collect::<Vec<_>>()
         .join(",")
 }
 
 /// Use the PC's time zone, an IANA name ("America/Sao_Paulo").
 pub fn set_timezone(zone: &str) -> bool {
-    let ok = (1..=64).contains(&zone.len()) && zone.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_-+".contains(&b));
+    let ok = (1..=64).contains(&zone.len())
+        && zone
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/_-+".contains(&b));
     if ok {
-        *ZONE.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(zone.to_owned());
+        *ZONE
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(zone.to_owned());
     }
     ok
 }
 
 /// `X-Discord-Timezone`; web leaves the header out when it has no zone.
 pub fn timezone() -> Option<String> {
-    ZONE.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    ZONE.read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
 }
 
 /// `X-Discord-Locale` until the account's own language is known: the
@@ -135,7 +157,12 @@ pub fn discord_locale() -> &'static str {
 }
 
 fn discord_locale_for(tag: &str) -> &'static str {
-    let known = |t: &str| DISCORD_LOCALES.iter().copied().find(|l| l.eq_ignore_ascii_case(t));
+    let known = |t: &str| {
+        DISCORD_LOCALES
+            .iter()
+            .copied()
+            .find(|l| l.eq_ignore_ascii_case(t))
+    };
     let parts: Vec<&str> = tag.split('-').collect();
     let alias = match (parts.len(), parts[0]) {
         (1, "es") => Some("es-ES"),
@@ -146,7 +173,12 @@ fn discord_locale_for(tag: &str) -> &'static str {
         .or_else(|| known(parts[0]))
         .or_else(|| alias.and_then(known))
         .or_else(|| (parts[0] == "zh" && parts.get(1) == Some(&"Hant")).then_some("zh-TW"))
-        .or_else(|| DISCORD_LOCALES.iter().copied().find(|l| l.split('-').next() == Some(parts[0])))
+        .or_else(|| {
+            DISCORD_LOCALES
+                .iter()
+                .copied()
+                .find(|l| l.split('-').next() == Some(parts[0]))
+        })
         .unwrap_or("en-US")
 }
 
@@ -154,7 +186,11 @@ fn discord_locale_for(tag: &str) -> &'static str {
 /// Windows) when it's newer than [`CHROME_MAJOR`]. Call at startup, before
 /// the first request: the identity must not change mid-session.
 pub fn set_chrome_version(version: &str) {
-    let major = version.split('.').next().and_then(|m| m.parse::<u32>().ok()).unwrap_or(0);
+    let major = version
+        .split('.')
+        .next()
+        .and_then(|m| m.parse::<u32>().ok())
+        .unwrap_or(0);
     // A major version every 4 weeks; anything far ahead is garbage.
     if major > CHROME_MAJOR && major < CHROME_MAJOR + 40 {
         LIVE_CHROME.store(major, Ordering::Relaxed);
@@ -292,9 +328,12 @@ pub async fn fetch_client_build_number() -> anyhow::Result<u64> {
         async move { anyhow::Ok(req.send().await?.error_for_status()?.text().await?) }
     };
     let html = get("https://discord.com/app".into()).await?;
-    let script = asset_path(&html, "sentry.").ok_or_else(|| anyhow::anyhow!("the app page names no build-info script"))?;
+    let script = asset_path(&html, "sentry.")
+        .ok_or_else(|| anyhow::anyhow!("the app page names no build-info script"))?;
     let js = get(format!("https://discord.com{script}")).await?;
-    build_number_in(&js).filter(|b| plausible_build(*b)).ok_or_else(|| anyhow::anyhow!("no build number in {script}"))
+    build_number_in(&js)
+        .filter(|b| plausible_build(*b))
+        .ok_or_else(|| anyhow::anyhow!("no build number in {script}"))
 }
 
 /// `/assets/<prefix><hash>.js` as the app page names it.
@@ -302,7 +341,9 @@ fn asset_path<'a>(html: &'a str, prefix: &str) -> Option<&'a str> {
     let start = html.find(&format!("\"/assets/{prefix}"))? + 1;
     let len = html[start..].find('"')?;
     let path = &html[start..start + len];
-    let clean = path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b));
+    let clean = path
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b));
     (clean && path.ends_with(".js")).then_some(path)
 }
 
@@ -323,7 +364,8 @@ mod tests {
     /// identity take turns.
     fn identity_turn() -> std::sync::MutexGuard<'static, ()> {
         static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        TURN.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        TURN.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     #[test]
@@ -335,7 +377,8 @@ mod tests {
         assert!(user_agent().contains(&browser_version()));
         assert_eq!(p["client_build_number"], client_build_number());
         // The header is the same object, base64.
-        let decoded: serde_json::Value = serde_json::from_slice(&STANDARD.decode(super_properties()).unwrap()).unwrap();
+        let decoded: serde_json::Value =
+            serde_json::from_slice(&STANDARD.decode(super_properties()).unwrap()).unwrap();
         assert_eq!(decoded, p);
         // Integrity fields are the web client's to send, not RustCord's to make up.
         for forged in ["has_client_mods", "launch_signature", "client_launch_id"] {
@@ -346,12 +389,22 @@ mod tests {
     #[test]
     fn the_build_number_is_read_from_the_app_page() {
         let html = r#"<script src="/assets/fast-connect.2acbe61f.js"></script><script defer src="/assets/sentry.f0c1db4720a1a128.js"></script>"#;
-        assert_eq!(asset_path(html, "sentry."), Some("/assets/sentry.f0c1db4720a1a128.js"));
-        assert_eq!(asset_path(r#"src="/assets/sentry.x.js?a=<b>""#, "sentry."), None);
+        assert_eq!(
+            asset_path(html, "sentry."),
+            Some("/assets/sentry.f0c1db4720a1a128.js")
+        );
+        assert_eq!(
+            asset_path(r#"src="/assets/sentry.x.js?a=<b>""#, "sentry."),
+            None
+        );
         let js = r#"allowUrls:[/discord\.com/,/betterdiscord:\/\//]}),a.NA("buildNumber","685495"),a.NA("builtAt",String("1796285950288"#;
         assert_eq!(build_number_in(js), Some(685_495));
         assert!(plausible_build(CLIENT_BUILD_NUMBER) && plausible_build(CLIENT_BUILD_NUMBER + 1));
-        assert!(!plausible_build(CLIENT_BUILD_NUMBER - 1) && !plausible_build(1) && !plausible_build(u64::MAX));
+        assert!(
+            !plausible_build(CLIENT_BUILD_NUMBER - 1)
+                && !plausible_build(1)
+                && !plausible_build(u64::MAX)
+        );
     }
 
     #[test]
@@ -369,15 +422,27 @@ mod tests {
         // Until the app sets them: en-US, and no zone (as web without one).
         assert_eq!(accept_language(), "en-US,en;q=0.9");
         assert_eq!((discord_locale(), timezone()), ("en-US", None));
-        assert!(!set_languages(&[]) && !set_languages(&["pt BR".into()]) && !set_timezone("Europe/../x y"));
+        assert!(
+            !set_languages(&[])
+                && !set_languages(&["pt BR".into()])
+                && !set_timezone("Europe/../x y")
+        );
         let langs: Vec<String> = ["pt-BR", "pt", "en-US", "en"].map(String::from).to_vec();
         assert!(set_languages(&langs) && set_timezone("America/Sao_Paulo"));
         assert_eq!(accept_language(), "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7");
         assert_eq!(properties()["system_locale"], "pt-BR");
-        assert_eq!((discord_locale(), timezone().as_deref()), ("pt-BR", Some("America/Sao_Paulo")));
+        assert_eq!(
+            (discord_locale(), timezone().as_deref()),
+            ("pt-BR", Some("America/Sao_Paulo"))
+        );
         // Back to the defaults for the other tests.
-        LANGUAGES.write().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
-        *ZONE.write().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        LANGUAGES
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+        *ZONE
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     #[test]

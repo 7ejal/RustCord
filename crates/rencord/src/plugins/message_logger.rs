@@ -27,13 +27,19 @@ impl MessageLogger {
 }
 
 impl Plugin for MessageLogger {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UPDATE.union(crate::hooks::HookMask::DELETE).union(crate::hooks::HookMask::MESSAGE_MENU).union(crate::hooks::HookMask::MESSAGE_ACTION) }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UPDATE
+            .union(crate::hooks::HookMask::DELETE)
+            .union(crate::hooks::HookMask::MESSAGE_MENU)
+            .union(crate::hooks::HookMask::MESSAGE_ACTION)
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
             id: "MessageLogger",
             name: "MessageLogger",
-            description: "Keeps deleted messages visible (in red) and logs the edit history of messages.",
+            description:
+                "Keeps deleted messages visible (in red) and logs the edit history of messages.",
             authors: &["RustCord"],
             vencord_equivalent: Some("MessageLogger"),
             default_enabled: true,
@@ -42,15 +48,64 @@ impl Plugin for MessageLogger {
 
     fn settings(&self) -> Vec<SettingDef> {
         vec![
-            SettingDef::select("deleteStyle", "Deleted message style", "How deleted messages are shown.", "text", DELETE_STYLES),
-            SettingDef::bool("logDeletes", "Log deleted messages", "Keep messages after they're deleted.", true),
-            SettingDef::bool("logEdits", "Log edits", "Remember the previous versions of edited messages.", true),
-            SettingDef::bool("inlineEdits", "Show edits inline", "Show old versions above the message. When off, hover \"(edited)\" to see them.", true),
-            SettingDef::bool("ignoreBots", "Ignore bots", "Don't log messages from bots.", false),
-            SettingDef::bool("ignoreSelf", "Ignore yourself", "Don't log your own messages.", false),
-            SettingDef::text("ignoreUsers", "Ignored users", "User IDs to ignore, comma separated.", "123456789012345678, …", false),
-            SettingDef::text("ignoreChannels", "Ignored channels", "Channel IDs to ignore, comma separated.", "", false),
-            SettingDef::text("ignoreGuilds", "Ignored servers", "Server IDs to ignore, comma separated.", "", false),
+            SettingDef::select(
+                "deleteStyle",
+                "Deleted message style",
+                "How deleted messages are shown.",
+                "text",
+                DELETE_STYLES,
+            ),
+            SettingDef::bool(
+                "logDeletes",
+                "Log deleted messages",
+                "Keep messages after they're deleted.",
+                true,
+            ),
+            SettingDef::bool(
+                "logEdits",
+                "Log edits",
+                "Remember the previous versions of edited messages.",
+                true,
+            ),
+            SettingDef::bool(
+                "inlineEdits",
+                "Show edits inline",
+                "Show old versions above the message. When off, hover \"(edited)\" to see them.",
+                true,
+            ),
+            SettingDef::bool(
+                "ignoreBots",
+                "Ignore bots",
+                "Don't log messages from bots.",
+                false,
+            ),
+            SettingDef::bool(
+                "ignoreSelf",
+                "Ignore yourself",
+                "Don't log your own messages.",
+                false,
+            ),
+            SettingDef::text(
+                "ignoreUsers",
+                "Ignored users",
+                "User IDs to ignore, comma separated.",
+                "123456789012345678, …",
+                false,
+            ),
+            SettingDef::text(
+                "ignoreChannels",
+                "Ignored channels",
+                "Channel IDs to ignore, comma separated.",
+                "",
+                false,
+            ),
+            SettingDef::text(
+                "ignoreGuilds",
+                "Ignored servers",
+                "Server IDs to ignore, comma separated.",
+                "",
+                false,
+            ),
         ]
     }
 
@@ -74,17 +129,28 @@ impl Plugin for MessageLogger {
         }
         new.meta.edit_history.push(PastEdit {
             content: old.content.clone(),
-            timestamp: old.edited_timestamp.clone().or_else(|| Some(old.timestamp.clone())),
+            timestamp: old
+                .edited_timestamp
+                .clone()
+                .or_else(|| Some(old.timestamp.clone())),
         });
     }
 
     fn message_actions(&self, _cx: &Cx, msg: &Message) -> Vec<MessageAction> {
         let mut actions = Vec::new();
         if msg.meta.deleted {
-            actions.push(MessageAction { id: "remove", label: "Remove deleted message".into(), danger: true });
+            actions.push(MessageAction {
+                id: "remove",
+                label: "Remove deleted message".into(),
+                danger: true,
+            });
         }
         if !msg.meta.edit_history.is_empty() {
-            actions.push(MessageAction { id: "clear-history", label: "Clear edit history".into(), danger: false });
+            actions.push(MessageAction {
+                id: "clear-history",
+                label: "Clear edit history".into(),
+                danger: false,
+            });
         }
         actions
     }
@@ -107,7 +173,12 @@ mod tests {
     use crate::{PluginSettings, SettingValue};
 
     fn msg(author: u64, content: &str) -> Message {
-        let mut m = Message { id: Id(1), channel_id: Id(2), content: content.into(), ..Default::default() };
+        let mut m = Message {
+            id: Id(1),
+            channel_id: Id(2),
+            content: content.into(),
+            ..Default::default()
+        };
         m.author.id = Id(author);
         m
     }
@@ -119,16 +190,25 @@ mod tests {
     #[test]
     fn keeps_deleted_messages() {
         let s = settings();
-        let cx = Cx { me: Some(Id(9)), settings: &s };
+        let cx = Cx {
+            me: Some(Id(9)),
+            settings: &s,
+        };
         let mut m = msg(5, "hello");
-        assert_eq!(MessageLogger.message_delete(&cx, &mut m), DeleteAction::Keep);
+        assert_eq!(
+            MessageLogger.message_delete(&cx, &mut m),
+            DeleteAction::Keep
+        );
         assert!(m.meta.deleted);
     }
 
     #[test]
     fn records_edit_history() {
         let s = settings();
-        let cx = Cx { me: Some(Id(9)), settings: &s };
+        let cx = Cx {
+            me: Some(Id(9)),
+            settings: &s,
+        };
         let old = msg(5, "teh");
         let mut new = old.clone();
         new.content = "the".into();
@@ -140,23 +220,43 @@ mod tests {
     #[test]
     fn respects_ignore_lists() {
         let mut s = settings();
-        s.set("ignoreUsers", SettingValue::Text("5, 6".into())).unwrap();
-        let cx = Cx { me: Some(Id(9)), settings: &s };
+        s.set("ignoreUsers", SettingValue::Text("5, 6".into()))
+            .unwrap();
+        let cx = Cx {
+            me: Some(Id(9)),
+            settings: &s,
+        };
         let mut m = msg(5, "hello");
-        assert_eq!(MessageLogger.message_delete(&cx, &mut m), DeleteAction::Remove);
+        assert_eq!(
+            MessageLogger.message_delete(&cx, &mut m),
+            DeleteAction::Remove
+        );
 
-        s.set("ignoreUsers", SettingValue::Text(String::new())).unwrap();
+        s.set("ignoreUsers", SettingValue::Text(String::new()))
+            .unwrap();
         s.set("ignoreSelf", SettingValue::Bool(true)).unwrap();
-        let cx = Cx { me: Some(Id(5)), settings: &s };
-        assert_eq!(MessageLogger.message_delete(&cx, &mut m), DeleteAction::Remove);
+        let cx = Cx {
+            me: Some(Id(5)),
+            settings: &s,
+        };
+        assert_eq!(
+            MessageLogger.message_delete(&cx, &mut m),
+            DeleteAction::Remove
+        );
     }
 
     #[test]
     fn pending_local_messages_are_removed() {
         let s = settings();
-        let cx = Cx { me: None, settings: &s };
+        let cx = Cx {
+            me: None,
+            settings: &s,
+        };
         let mut m = msg(5, "sending");
         m.meta.pending = true;
-        assert_eq!(MessageLogger.message_delete(&cx, &mut m), DeleteAction::Remove);
+        assert_eq!(
+            MessageLogger.message_delete(&cx, &mut m),
+            DeleteAction::Remove
+        );
     }
 }

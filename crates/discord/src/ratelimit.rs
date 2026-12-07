@@ -25,7 +25,8 @@ struct Route {
     reset_at: Instant,
 }
 
-static ROUTES: LazyLock<Mutex<HashMap<String, Route>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static ROUTES: LazyLock<Mutex<HashMap<String, Route>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 /// Until when every request waits (a global 429).
 static GLOBAL_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
 
@@ -56,12 +57,17 @@ pub fn route_key(method: &Method, path: &str) -> String {
 
 /// How long `route` must wait now; zero means go, and counts the request.
 fn reserve(route: &str, now: Instant) -> Duration {
-    let global = GLOBAL_UNTIL.lock().unwrap().map_or(Duration::ZERO, |t| t.saturating_duration_since(now));
+    let global = GLOBAL_UNTIL
+        .lock()
+        .unwrap()
+        .map_or(Duration::ZERO, |t| t.saturating_duration_since(now));
     if !global.is_zero() {
         return global;
     }
     let mut routes = ROUTES.lock().unwrap();
-    let Some(r) = routes.get_mut(route) else { return Duration::ZERO };
+    let Some(r) = routes.get_mut(route) else {
+        return Duration::ZERO;
+    };
     if r.reset_at <= now {
         // Its window is over; the next response says what the new one allows.
         routes.remove(route);
@@ -82,21 +88,32 @@ pub async fn acquire(route: &str) {
         if delay.is_zero() {
             return;
         }
-        log::info!("rate limit: holding {route} for {:.1}s", delay.as_secs_f64());
+        log::info!(
+            "rate limit: holding {route} for {:.1}s",
+            delay.as_secs_f64()
+        );
         tokio::time::sleep(delay.min(MAX_WAIT)).await;
     }
 }
 
 /// Remember what a response's headers say about its route.
 pub fn update(route: &str, headers: &HeaderMap) {
-    let num = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).and_then(|s| s.parse::<f64>().ok());
-    let (Some(remaining), Some(reset_after)) = (num("x-ratelimit-remaining"), num("x-ratelimit-reset-after")) else {
+    let num = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<f64>().ok())
+    };
+    let (Some(remaining), Some(reset_after)) =
+        (num("x-ratelimit-remaining"), num("x-ratelimit-reset-after"))
+    else {
         return;
     };
     if !remaining.is_finite() || !reset_after.is_finite() {
         return;
     }
-    let reset_at = Instant::now() + Duration::from_secs_f64(reset_after.clamp(0.0, MAX_WAIT.as_secs_f64()));
+    let reset_at =
+        Instant::now() + Duration::from_secs_f64(reset_after.clamp(0.0, MAX_WAIT.as_secs_f64()));
     let mut routes = ROUTES.lock().unwrap();
     // Routes whose window is over say nothing any more: drop them now and
     // then, so the map doesn't keep one per channel ever opened.
@@ -104,19 +121,36 @@ pub fn update(route: &str, headers: &HeaderMap) {
         let now = Instant::now();
         routes.retain(|_, r| r.reset_at > now);
     }
-    routes.insert(route.to_string(), Route { remaining: remaining as u32, reset_at });
+    routes.insert(
+        route.to_string(),
+        Route {
+            remaining: remaining as u32,
+            reset_at,
+        },
+    );
 }
 
 /// Discord answered 429: hold the route (or, for the global limit, every
 /// request) for `retry_after` seconds.
 pub fn limited(route: &str, retry_after: f64, global: bool) {
-    let retry_after = if retry_after.is_finite() { retry_after } else { MAX_WAIT.as_secs_f64() };
-    let until = Instant::now() + Duration::from_secs_f64(retry_after.clamp(0.0, MAX_WAIT.as_secs_f64()) + 0.05);
+    let retry_after = if retry_after.is_finite() {
+        retry_after
+    } else {
+        MAX_WAIT.as_secs_f64()
+    };
+    let until = Instant::now()
+        + Duration::from_secs_f64(retry_after.clamp(0.0, MAX_WAIT.as_secs_f64()) + 0.05);
     if global {
         let mut g = GLOBAL_UNTIL.lock().unwrap();
         *g = Some(g.map_or(until, |t| t.max(until)));
     } else {
-        ROUTES.lock().unwrap().insert(route.to_string(), Route { remaining: 0, reset_at: until });
+        ROUTES.lock().unwrap().insert(
+            route.to_string(),
+            Route {
+                remaining: 0,
+                reset_at: until,
+            },
+        );
     }
 }
 
@@ -131,7 +165,12 @@ struct Bucket {
 
 impl Bucket {
     fn new(capacity: f64, per_sec: f64) -> Self {
-        Self { tokens: capacity, capacity, per_sec, at: Instant::now() }
+        Self {
+            tokens: capacity,
+            capacity,
+            per_sec,
+            at: Instant::now(),
+        }
     }
 
     /// Take a token; how long to wait before using it.
@@ -175,16 +214,33 @@ mod tests {
 
     #[test]
     fn route_keys_keep_only_the_major_id() {
-        assert_eq!(route_key(&Method::GET, "/channels/123/messages?limit=50&before=9"), "GET/channels/123/messages");
-        assert_eq!(route_key(&Method::DELETE, "/channels/123/messages/456"), "DELETE/channels/123/messages/:id");
-        assert_eq!(route_key(&Method::GET, "/users/42/profile"), "GET/users/:id/profile");
-        assert_eq!(route_key(&Method::POST, "/channels/7/call/ring"), "POST/channels/7/call/ring");
+        assert_eq!(
+            route_key(&Method::GET, "/channels/123/messages?limit=50&before=9"),
+            "GET/channels/123/messages"
+        );
+        assert_eq!(
+            route_key(&Method::DELETE, "/channels/123/messages/456"),
+            "DELETE/channels/123/messages/:id"
+        );
+        assert_eq!(
+            route_key(&Method::GET, "/users/42/profile"),
+            "GET/users/:id/profile"
+        );
+        assert_eq!(
+            route_key(&Method::POST, "/channels/7/call/ring"),
+            "POST/channels/7/call/ring"
+        );
     }
 
     #[test]
     fn bucket_bursts_then_spaces_out() {
         let t0 = Instant::now();
-        let mut b = Bucket { tokens: 3.0, capacity: 3.0, per_sec: 0.5, at: t0 };
+        let mut b = Bucket {
+            tokens: 3.0,
+            capacity: 3.0,
+            per_sec: 0.5,
+            at: t0,
+        };
         for _ in 0..3 {
             assert!(b.take(t0).is_zero());
         }
@@ -197,7 +253,13 @@ mod tests {
     fn exhausted_route_waits_for_its_reset() {
         let route = "GET/test/exhausted";
         let now = Instant::now();
-        ROUTES.lock().unwrap().insert(route.into(), Route { remaining: 1, reset_at: now + Duration::from_secs(5) });
+        ROUTES.lock().unwrap().insert(
+            route.into(),
+            Route {
+                remaining: 1,
+                reset_at: now + Duration::from_secs(5),
+            },
+        );
         assert!(reserve(route, now).is_zero());
         assert_eq!(reserve(route, now), Duration::from_secs(5));
         assert!(reserve(route, now + Duration::from_secs(6)).is_zero());

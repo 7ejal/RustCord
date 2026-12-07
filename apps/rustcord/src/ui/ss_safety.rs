@@ -8,15 +8,16 @@
 //! server PATCHes, answers to calls, option cards and dialogs.
 
 use super::{
-    bold_font, btn, channel_combo, combo, empty_state, help, input, link, radio, section, switch_row, tag_guild, title, vid, vstr,
-    vu64, Act, Btn, Theme,
+    bold_font, btn, channel_combo, combo, empty_state, help, input, link, radio, section,
+    switch_row, tag_guild, title, vid, vstr, vu64, Act, Btn, Theme,
 };
 use crate::app::RustCord;
 use crate::style::{bold, icon, icon_font, overlay};
 use discord::model::{channel_kind, Id, User};
 use eframe::egui::{
-    self, epaint::Shadow, pos2, text::LayoutJob, vec2, Align, Align2, Color32, CursorIcon, FontId, Frame, Key, LayerId, Layout,
-    Margin, Order, Rect, Response, RichText, Rounding, Sense, Stroke, TextFormat, Ui, WidgetText,
+    self, epaint::Shadow, pos2, text::LayoutJob, vec2, Align, Align2, Color32, CursorIcon, FontId,
+    Frame, Key, LayerId, Layout, Margin, Order, Rect, Response, RichText, Rounding, Sense, Stroke,
+    TextFormat, Ui, WidgetText,
 };
 use reqwest::Method;
 use serde::Deserialize;
@@ -50,19 +51,33 @@ fn tag_guild_patch(g: Id) -> String {
 /// PATCH the server with `body`. The answer (the whole server) replaces
 /// the cached GET /guilds/{g}; see [`RustCord::poll_guild_patch`].
 pub(super) fn patch_guild(acts: &mut Vec<Act>, g: Id, body: Value) {
-    acts.push(run(move |app| app.api(&tag_guild_patch(g), Method::PATCH, format!("/guilds/{g}"), Some(body))));
+    acts.push(run(move |app| {
+        app.api(
+            &tag_guild_patch(g),
+            Method::PATCH,
+            format!("/guilds/{g}"),
+            Some(body),
+        )
+    }));
 }
 
 /// Is `feature` in a server object's `features`?
 pub(super) fn has_feature(v: &Value, feature: &str) -> bool {
-    v["features"].as_array().is_some_and(|a| a.iter().any(|f| f.as_str() == Some(feature)))
+    v["features"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|f| f.as_str() == Some(feature)))
 }
 
 /// The server's features with `on` added and `off` taken out. Discord
 /// wants the whole list back when one of them changes.
 pub(super) fn features_with(v: &Value, on: &[&str], off: &[&str]) -> Value {
-    let mut list: Vec<&str> =
-        v["features"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|f| !off.contains(f) && !on.contains(f)).collect();
+    let mut list: Vec<&str> = v["features"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|f| !off.contains(f) && !on.contains(f))
+        .collect();
     list.extend_from_slice(on);
     json!(list)
 }
@@ -74,11 +89,30 @@ pub(super) fn heading(ui: &mut Ui, t: &Theme, text: &str) {
 }
 
 /// A choice with a description under it (verification levels, join modes).
-pub(super) fn option_card(ui: &mut Ui, t: &Theme, label: &str, desc: &str, on: bool, enabled: bool) -> Response {
+pub(super) fn option_card(
+    ui: &mut Ui,
+    t: &Theme,
+    label: &str,
+    desc: &str,
+    on: bool,
+    enabled: bool,
+) -> Response {
     let w = ui.available_width();
     let dim = |c: Color32| if enabled { c } else { c.gamma_multiply(0.5) };
-    let desc = ui.painter().layout(desc.to_string(), FontId::proportional(13.0), dim(t.text_muted), (w - 60.0).max(80.0));
-    let (r, resp) = ui.allocate_exact_size(vec2(w, 46.0 + desc.size().y), if enabled { Sense::click() } else { Sense::hover() });
+    let desc = ui.painter().layout(
+        desc.to_string(),
+        FontId::proportional(13.0),
+        dim(t.text_muted),
+        (w - 60.0).max(80.0),
+    );
+    let (r, resp) = ui.allocate_exact_size(
+        vec2(w, 46.0 + desc.size().y),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     if ui.is_rect_visible(r) {
         let fill = if on {
             overlay(0.16)
@@ -89,12 +123,30 @@ pub(super) fn option_card(ui: &mut Ui, t: &Theme, label: &str, desc: &str, on: b
         };
         ui.painter().rect_filled(r, 8.0, fill);
         let c = pos2(r.left() + 22.0, r.top() + 22.0);
-        ui.painter().circle_stroke(c, 9.0, Stroke::new(2.0_f32, dim(if on { t.header_primary } else { t.interactive_normal })));
+        ui.painter().circle_stroke(
+            c,
+            9.0,
+            Stroke::new(
+                2.0_f32,
+                dim(if on {
+                    t.header_primary
+                } else {
+                    t.interactive_normal
+                }),
+            ),
+        );
         if on {
             ui.painter().circle_filled(c, 5.0, dim(t.header_primary));
         }
-        ui.painter().text(pos2(r.left() + 44.0, c.y), Align2::LEFT_CENTER, label, FontId::proportional(15.0), dim(t.header_primary));
-        ui.painter().galley(pos2(r.left() + 44.0, r.top() + 34.0), desc, t.text_muted);
+        ui.painter().text(
+            pos2(r.left() + 44.0, c.y),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(15.0),
+            dim(t.header_primary),
+        );
+        ui.painter()
+            .galley(pos2(r.left() + 44.0, r.top() + 34.0), desc, t.text_muted);
     }
     ui.add_space(8.0);
     if enabled {
@@ -127,45 +179,78 @@ pub(super) fn release_escape(ui: &Ui, key: &str) {
 /// Discord's centred dialog over the dimmed screen: `body` padded on top,
 /// `footer` right to left in the darker strip under it. Returns true when
 /// it asks to close (a click outside, or Escape).
-pub(super) fn dialog(ui: &Ui, t: &Theme, key: &str, width: f32, body: impl FnOnce(&mut Ui), footer: impl FnOnce(&mut Ui)) -> bool {
+pub(super) fn dialog(
+    ui: &Ui,
+    t: &Theme,
+    key: &str,
+    width: f32,
+    body: impl FnOnce(&mut Ui),
+    footer: impl FnOnce(&mut Ui),
+) -> bool {
     let ctx = ui.ctx().clone();
     let marker = egui::Id::new(("ss_dialog", key));
     hold_escape(&ctx, marker);
-    let mut close = ctx.input(|i| i.key_pressed(Key::Escape)) && ctx.memory(|m| m.is_popup_open(marker));
+    let mut close =
+        ctx.input(|i| i.key_pressed(Key::Escape)) && ctx.memory(|m| m.is_popup_open(marker));
     // Stay above the settings screen, but under a dropdown opened inside.
     if ctx.memory(|m| m.is_popup_open(marker)) {
         ctx.move_to_top(LayerId::new(Order::Foreground, marker.with("dim")));
         ctx.move_to_top(LayerId::new(Order::Foreground, marker));
     }
     let screen = ctx.screen_rect();
-    egui::Area::new(marker.with("dim")).order(Order::Foreground).fixed_pos(screen.min).constrain(false).show(&ctx, |ui| {
-        let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
-        ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(170));
-        close |= resp.clicked();
-    });
-    egui::Area::new(marker).order(Order::Foreground).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(&ctx, |ui| {
-        Frame::none()
-            .fill(t.bg_primary)
-            .rounding(12.0)
-            .stroke(Stroke::new(1.0_f32, t.border_subtle))
-            .shadow(Shadow { offset: vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(140) })
-            .show(ui, |ui| {
-                ui.set_width(width);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                Frame::none().inner_margin(Margin { left: 16.0, right: 16.0, top: 20.0, bottom: 20.0 }).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    body(ui);
+    egui::Area::new(marker.with("dim"))
+        .order(Order::Foreground)
+        .fixed_pos(screen.min)
+        .constrain(false)
+        .show(&ctx, |ui| {
+            let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+            ui.painter()
+                .rect_filled(r, 0.0, Color32::from_black_alpha(170));
+            close |= resp.clicked();
+        });
+    egui::Area::new(marker)
+        .order(Order::Foreground)
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(&ctx, |ui| {
+            Frame::none()
+                .fill(t.bg_primary)
+                .rounding(12.0)
+                .stroke(Stroke::new(1.0_f32, t.border_subtle))
+                .shadow(Shadow {
+                    offset: vec2(0.0, 8.0),
+                    blur: 24.0,
+                    spread: 0.0,
+                    color: Color32::from_black_alpha(140),
+                })
+                .show(ui, |ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    Frame::none()
+                        .inner_margin(Margin {
+                            left: 16.0,
+                            right: 16.0,
+                            top: 20.0,
+                            bottom: 20.0,
+                        })
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            body(ui);
+                        });
+                    Frame::none()
+                        .fill(t.bg_secondary)
+                        .rounding(Rounding {
+                            nw: 0.0,
+                            ne: 0.0,
+                            sw: 12.0,
+                            se: 12.0,
+                        })
+                        .inner_margin(Margin::symmetric(16.0, 14.0))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.with_layout(Layout::right_to_left(Align::Center), footer);
+                        });
                 });
-                Frame::none()
-                    .fill(t.bg_secondary)
-                    .rounding(Rounding { nw: 0.0, ne: 0.0, sw: 12.0, se: 12.0 })
-                    .inner_margin(Margin::symmetric(16.0, 14.0))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.with_layout(Layout::right_to_left(Align::Center), footer);
-                    });
-            });
-    });
+        });
     if close {
         release_escape(ui, key);
     }
@@ -175,7 +260,12 @@ pub(super) fn dialog(ui: &Ui, t: &Theme, key: &str, width: f32, body: impl FnOnc
 impl RustCord {
     /// Hand the answer under `tag`, once it's in, to `done` (after the
     /// frame, with `&mut RustCord`).
-    pub(super) fn on_answer(&self, acts: &mut Vec<Act>, tag: String, done: impl FnOnce(&mut RustCord, Result<Value, String>) + 'static) {
+    pub(super) fn on_answer(
+        &self,
+        acts: &mut Vec<Act>,
+        tag: String,
+        done: impl FnOnce(&mut RustCord, Result<Value, String>) + 'static,
+    ) {
         if self.api_result(&tag).is_some() {
             acts.push(run(move |app| {
                 if let Some(r) = app.api_take(&tag) {
@@ -216,7 +306,14 @@ impl RustCord {
     }
 
     /// "Sensitive content filters" (Safety Setup and AutoMod): saves on click.
-    pub(super) fn ss_content_filter(&self, ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, g: Id, v: &Value) {
+    pub(super) fn ss_content_filter(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        acts: &mut Vec<Act>,
+        g: Id,
+        v: &Value,
+    ) {
         heading(ui, t, "Sensitive content filters");
         help(
             ui,
@@ -226,7 +323,11 @@ impl RustCord {
         ui.add_space(12.0);
         let current = vu64(v, "explicit_content_filter");
         ui.add_enabled_ui(!self.guild_saving(g), |ui| {
-            for (n, label) in [(0u64, "Do not filter"), (1, "Filter messages from server members without roles"), (2, "Filter messages from all members")] {
+            for (n, label) in [
+                (0u64, "Do not filter"),
+                (1, "Filter messages from server members without roles"),
+                (2, "Filter messages from all members"),
+            ] {
                 if radio(ui, t, label, current == n) && current != n {
                     patch_guild(acts, g, json!({ "explicit_content_filter": n }));
                 }
@@ -237,7 +338,14 @@ impl RustCord {
     /// Activity Alerts and the Safety Notifications channel (Safety Setup and
     /// Community Overview). Discord: a non-Community server has alerts on
     /// with NON_COMMUNITY_RAID_ALERTS, a Community one unless RAID_ALERTS_DISABLED.
-    pub(super) fn ss_activity_alerts(&self, ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, g: Id, v: &Value) {
+    pub(super) fn ss_activity_alerts(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        acts: &mut Vec<Act>,
+        g: Id,
+        v: &Value,
+    ) {
         let channel = vid(v, "safety_alerts_channel_id");
         let on = alerts_on(v);
         let busy = self.guild_saving(g);
@@ -255,13 +363,31 @@ impl RustCord {
         section(ui, t, "SAFETY NOTIFICATIONS CHANNEL");
         let text = self.ss_guild_channels(g, |k| k == channel_kind::GUILD_TEXT);
         let mut pick = channel;
-        ui.add_enabled_ui(!busy, |ui| channel_combo(ui, t, "ss_safety_alerts_channel", &mut pick, &text, "Select a channel", false));
+        ui.add_enabled_ui(!busy, |ui| {
+            channel_combo(
+                ui,
+                t,
+                "ss_safety_alerts_channel",
+                &mut pick,
+                &text,
+                "Select a channel",
+                false,
+            )
+        });
         if pick != channel {
             // Picking a channel turns alerts on; clearing it turns them off.
-            patch_guild(acts, g, json!({ "safety_alerts_channel_id": super::opt_id(pick), "features": alerts_features(v, pick.is_some()) }));
+            patch_guild(
+                acts,
+                g,
+                json!({ "safety_alerts_channel_id": super::opt_id(pick), "features": alerts_features(v, pick.is_some()) }),
+            );
         }
         ui.add_space(8.0);
-        help(ui, t, "Anyone with access to this text channel will be able to see the notifications.");
+        help(
+            ui,
+            t,
+            "Anyone with access to this text channel will be able to see the notifications.",
+        );
     }
 }
 
@@ -287,10 +413,26 @@ fn alerts_features(v: &Value, on: bool) -> Value {
 /// Discord's verification levels: (level, name, what it asks of members).
 const VERIFICATION: &[(u64, &str, &str)] = &[
     (0, "None", "Unrestricted"),
-    (1, "Low", "Must have a verified email on their Discord account."),
-    (2, "Medium", "Must also be registered on Discord for longer than 5 minutes."),
-    (3, "High", "Must also be a member of this server for longer than 10 minutes."),
-    (4, "Highest", "Must have a verified phone on their Discord account."),
+    (
+        1,
+        "Low",
+        "Must have a verified email on their Discord account.",
+    ),
+    (
+        2,
+        "Medium",
+        "Must also be registered on Discord for longer than 5 minutes.",
+    ),
+    (
+        3,
+        "High",
+        "Must also be a member of this server for longer than 10 minutes.",
+    ),
+    (
+        4,
+        "Highest",
+        "Must have a verified phone on their Discord account.",
+    ),
 ];
 
 fn tag_mfa(g: Id) -> String {
@@ -308,7 +450,9 @@ impl RustCord {
         self.on_answer(acts, tag_mfa(g), move |app, r| app.ss_mfa_done(g, r));
         let (tag, path) = (tag_guild(g), format!("/guilds/{g}"));
         self.ss_want(acts, tag.clone(), path.clone());
-        let Some(v) = self.ss_loaded(ui, t, &tag, &path, acts) else { return };
+        let Some(v) = self.ss_loaded(ui, t, &tag, &path, acts) else {
+            return;
+        };
         let busy = self.guild_saving(g);
 
         heading(ui, t, "Verification Level");
@@ -359,7 +503,9 @@ impl RustCord {
         match r {
             Ok(v) => {
                 let level = v.as_u64().or_else(|| v["level"].as_u64());
-                if let (Some(level), Some(Ok(guild))) = (level, self.api_results.get_mut(&tag_guild(g))) {
+                if let (Some(level), Some(Ok(guild))) =
+                    (level, self.api_results.get_mut(&tag_guild(g)))
+                {
                     guild["mfa_level"] = json!(level);
                 }
             }
@@ -367,12 +513,17 @@ impl RustCord {
                 let lower = e.to_lowercase();
                 // Discord asks the owner to confirm with their 2FA code (60003),
                 // which only its own client can prompt for.
-                let text = if lower.contains("two factor") || lower.contains("two-factor") || lower.contains("mfa") || e.contains("60003") {
+                let text = if lower.contains("two factor")
+                    || lower.contains("two-factor")
+                    || lower.contains("mfa")
+                    || e.contains("60003")
+                {
                     format!("Discord wants your two-factor code to change this, which RustCord can't ask for yet. Change it on discord.com. ({e})")
                 } else {
                     format!("Couldn't change the 2FA requirement: {e}")
                 };
-                self.ctx.data_mut(|d| d.insert_temp(mfa_error_id(g), text.clone()));
+                self.ctx
+                    .data_mut(|d| d.insert_temp(mfa_error_id(g), text.clone()));
                 self.toast(text, true);
             }
         }
@@ -493,7 +644,9 @@ fn audit_path(g: Id, st: &AuditUi, before: Option<Id>) -> String {
 fn audit_reload(acts: &mut Vec<Act>, g: Id, st: &mut AuditUi) {
     st.appending = false;
     let path = audit_path(g, st, None);
-    acts.push(run(move |app| app.api(&tag_audit_page(g), Method::GET, path, None)));
+    acts.push(run(move |app| {
+        app.api(&tag_audit_page(g), Method::GET, path, None)
+    }));
 }
 
 impl RustCord {
@@ -501,7 +654,9 @@ impl RustCord {
         title(ui, t, "Audit Log");
         let sid = audit_id(g);
         let mut st: AuditUi = ui.data(|d| d.get_temp(sid)).unwrap_or_default();
-        self.on_answer(acts, tag_audit_page(g), move |app, r| app.ss_audit_page_in(g, r));
+        self.on_answer(acts, tag_audit_page(g), move |app, r| {
+            app.ss_audit_page_in(g, r)
+        });
         if first_frame(ui, "audit", g) {
             st.open.clear();
             audit_reload(acts, g, &mut st);
@@ -516,8 +671,13 @@ impl RustCord {
         let mut st: AuditUi = self.ctx.data(|d| d.get_temp(sid)).unwrap_or_default();
         match r {
             Ok(v) => {
-                st.more = v["audit_log_entries"].as_array().is_some_and(|a| a.len() >= AUDIT_PAGE);
-                let users = self.api_results.entry(tag_audit_users(g)).or_insert_with(|| Ok(json!([])));
+                st.more = v["audit_log_entries"]
+                    .as_array()
+                    .is_some_and(|a| a.len() >= AUDIT_PAGE);
+                let users = self
+                    .api_results
+                    .entry(tag_audit_users(g))
+                    .or_insert_with(|| Ok(json!([])));
                 if let Ok(Value::Array(known)) = users {
                     for u in v["users"].as_array().into_iter().flatten() {
                         if !known.iter().any(|k| k["id"] == u["id"]) {
@@ -532,7 +692,9 @@ impl RustCord {
                     }
                 }
             }
-            Err(e) if st.appending => self.toast(format!("Couldn't load more of the audit log: {e}"), true),
+            Err(e) if st.appending => {
+                self.toast(format!("Couldn't load more of the audit log: {e}"), true)
+            }
             Err(e) => {
                 self.api_results.insert(tag_audit(g), Err(e));
             }
@@ -557,13 +719,19 @@ impl RustCord {
                     None => "All Users".to_string(),
                 };
                 combo(ui, "ss_audit_user", 220.0, WidgetText::from(shown), |ui| {
-                    if ui.selectable_label(st.user.is_none(), "All Users").clicked() {
+                    if ui
+                        .selectable_label(st.user.is_none(), "All Users")
+                        .clicked()
+                    {
                         st.user = None;
                         changed = true;
                     }
                     for u in users {
                         let Some(id) = vid(u, "id") else { continue };
-                        if ui.selectable_label(st.user == Some(id), user_label(u)).clicked() {
+                        if ui
+                            .selectable_label(st.user == Some(id), user_label(u))
+                            .clicked()
+                        {
                             st.user = Some(id);
                             changed = true;
                         }
@@ -572,19 +740,31 @@ impl RustCord {
             });
             ui.vertical(|ui| {
                 section(ui, t, "FILTER BY ACTION");
-                let shown = st.action.and_then(|a| ACTIONS.iter().find(|(n, _)| *n == a)).map_or("All Actions", |(_, l)| *l);
-                combo(ui, "ss_audit_action", 220.0, WidgetText::from(shown), |ui| {
-                    if ui.selectable_label(st.action.is_none(), "All Actions").clicked() {
-                        st.action = None;
-                        changed = true;
-                    }
-                    for &(n, label) in ACTIONS {
-                        if ui.selectable_label(st.action == Some(n), label).clicked() {
-                            st.action = Some(n);
+                let shown = st
+                    .action
+                    .and_then(|a| ACTIONS.iter().find(|(n, _)| *n == a))
+                    .map_or("All Actions", |(_, l)| *l);
+                combo(
+                    ui,
+                    "ss_audit_action",
+                    220.0,
+                    WidgetText::from(shown),
+                    |ui| {
+                        if ui
+                            .selectable_label(st.action.is_none(), "All Actions")
+                            .clicked()
+                        {
+                            st.action = None;
                             changed = true;
                         }
-                    }
-                });
+                        for &(n, label) in ACTIONS {
+                            if ui.selectable_label(st.action == Some(n), label).clicked() {
+                                st.action = Some(n);
+                                changed = true;
+                            }
+                        }
+                    },
+                );
             });
         });
         if changed {
@@ -604,7 +784,9 @@ impl RustCord {
         let log = match self.api_result(&tag_audit(g)) {
             Some(Ok(v)) => v,
             Some(Err(e)) => {
-                ui.label(RichText::new(format!("Couldn't load the audit log: {e}")).color(t.danger));
+                ui.label(
+                    RichText::new(format!("Couldn't load the audit log: {e}")).color(t.danger),
+                );
                 ui.add_space(8.0);
                 if btn(ui, t, Btn::Secondary, "Try Again", true).clicked() {
                     audit_reload(acts, g, st);
@@ -613,9 +795,17 @@ impl RustCord {
             }
             None => return,
         };
-        let entries: &[Value] = log["audit_log_entries"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+        let entries: &[Value] = log["audit_log_entries"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
         if entries.is_empty() {
-            empty_state(ui, t, "No Logs Yet", "Once moderators begin moderating, you can moderate the moderation here.");
+            empty_state(
+                ui,
+                t,
+                "No Logs Yet",
+                "Once moderators begin moderating, you can moderate the moderation here.",
+            );
             return;
         }
         for e in entries {
@@ -629,38 +819,90 @@ impl RustCord {
                 let last = entries.last().and_then(|e| vid(e, "id"));
                 st.appending = true;
                 let path = audit_path(g, st, last);
-                acts.push(run(move |app| app.api(&tag_audit_page(g), Method::GET, path, None)));
+                acts.push(run(move |app| {
+                    app.api(&tag_audit_page(g), Method::GET, path, None)
+                }));
             }
         }
     }
 
     /// One entry: who did what and when; click to see the changes and reason.
-    fn ss_audit_row(&self, ui: &mut Ui, t: &Theme, g: Id, log: &Value, e: &Value, st: &mut AuditUi) {
+    fn ss_audit_row(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        g: Id,
+        log: &Value,
+        e: &Value,
+        st: &mut AuditUi,
+    ) {
         let id = vid(e, "id").unwrap_or_default();
         let open = st.open.contains(&id);
         // A voice channel status (192) comes in the options, not as a change.
-        let status = Some(vstr(&e["options"], "status")).filter(|s| vu64(e, "action_type") == 192 && !s.is_empty());
-        let details = e["changes"].as_array().is_some_and(|c| !c.is_empty()) || !vstr(e, "reason").is_empty() || status.is_some();
+        let status = Some(vstr(&e["options"], "status"))
+            .filter(|s| vu64(e, "action_type") == 192 && !s.is_empty());
+        let details = e["changes"].as_array().is_some_and(|c| !c.is_empty())
+            || !vstr(e, "reason").is_empty()
+            || status.is_some();
         let w = ui.available_width();
-        let (row, resp) = ui.allocate_exact_size(vec2(w, 60.0), if details { Sense::click() } else { Sense::hover() });
+        let (row, resp) = ui.allocate_exact_size(
+            vec2(w, 60.0),
+            if details {
+                Sense::click()
+            } else {
+                Sense::hover()
+            },
+        );
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         if ui.is_rect_visible(row) {
-            let rounding = if open { Rounding { nw: 8.0, ne: 8.0, sw: 0.0, se: 0.0 } } else { Rounding::same(8.0) };
-            ui.painter().rect_filled(row, rounding, if details && resp.hovered() { t.bg_hover } else { t.bg_secondary });
+            let rounding = if open {
+                Rounding {
+                    nw: 8.0,
+                    ne: 8.0,
+                    sw: 0.0,
+                    se: 0.0,
+                }
+            } else {
+                Rounding::same(8.0)
+            };
+            ui.painter().rect_filled(
+                row,
+                rounding,
+                if details && resp.hovered() {
+                    t.bg_hover
+                } else {
+                    t.bg_secondary
+                },
+            );
             // Green for things made, yellow for changes, red for removals.
             let tone = match action_tone(vu64(e, "action_type")) {
                 0 => Color32::from_rgb(0x23, 0xa5, 0x5a),
                 1 => Color32::from_rgb(0xf0, 0xb2, 0x32),
                 _ => t.danger,
             };
-            ui.painter().rect_filled(Rect::from_min_size(row.min, vec2(4.0, row.height())), Rounding { nw: 8.0, sw: if open { 0.0 } else { 8.0 }, ne: 0.0, se: 0.0 }, tone);
+            ui.painter().rect_filled(
+                Rect::from_min_size(row.min, vec2(4.0, row.height())),
+                Rounding {
+                    nw: 8.0,
+                    sw: if open { 0.0 } else { 8.0 },
+                    ne: 0.0,
+                    se: 0.0,
+                },
+                tone,
+            );
 
             // AutoMod's own actions read "AutoMod blocked a message by …".
-            let actor = vid(e, "user_id").filter(|_| !(143..=145).contains(&vu64(e, "action_type")));
-            let av = Rect::from_center_size(pos2(row.left() + 32.0, row.center().y), vec2(32.0, 32.0));
-            let user = actor.and_then(|a| find(log, "users", a)).and_then(|u| User::deserialize(u).ok());
+            let actor =
+                vid(e, "user_id").filter(|_| !(143..=145).contains(&vu64(e, "action_type")));
+            let av =
+                Rect::from_center_size(pos2(row.left() + 32.0, row.center().y), vec2(32.0, 32.0));
+            let user = actor
+                .and_then(|a| find(log, "users", a))
+                .and_then(|u| User::deserialize(u).ok());
             let actor_name = match actor {
-                Some(a) => self.ss_user_name(log["users"].as_array().map(Vec::as_slice).unwrap_or(&[]), a),
+                Some(a) => {
+                    self.ss_user_name(log["users"].as_array().map(Vec::as_slice).unwrap_or(&[]), a)
+                }
                 None if (143..=145).contains(&vu64(e, "action_type")) => "AutoMod".to_string(),
                 None => "Someone".to_string(),
             };
@@ -671,19 +913,51 @@ impl RustCord {
             let text_left = av.right() + 12.0;
             let mut job = LayoutJob::default();
             for (text, strong) in &parts {
-                let (font, color) = if *strong { (bold_font(15.0), t.header_primary) } else { (FontId::proportional(15.0), t.text_normal) };
-                job.append(text, 0.0, TextFormat { font_id: font, color, ..Default::default() });
+                let (font, color) = if *strong {
+                    (bold_font(15.0), t.header_primary)
+                } else {
+                    (FontId::proportional(15.0), t.text_normal)
+                };
+                job.append(
+                    text,
+                    0.0,
+                    TextFormat {
+                        font_id: font,
+                        color,
+                        ..Default::default()
+                    },
+                );
             }
             job.wrap.max_width = row.right() - 48.0 - text_left;
             job.wrap.max_rows = 1;
             job.wrap.break_anywhere = true;
             let galley = ui.painter().layout_job(job);
-            ui.painter().galley(pos2(text_left, row.center().y - 19.0), galley, t.text_normal);
+            ui.painter().galley(
+                pos2(text_left, row.center().y - 19.0),
+                galley,
+                t.text_normal,
+            );
             let when = when_label(id.timestamp_ms());
-            ui.painter().text(pos2(text_left, row.center().y + 11.0), Align2::LEFT_CENTER, when, FontId::proportional(12.0), t.text_muted);
+            ui.painter().text(
+                pos2(text_left, row.center().y + 11.0),
+                Align2::LEFT_CENTER,
+                when,
+                FontId::proportional(12.0),
+                t.text_muted,
+            );
             if details {
-                let glyph = if open { icon::CHEVRON_DOWN } else { icon::CHEVRON };
-                ui.painter().text(pos2(row.right() - 22.0, row.center().y), Align2::CENTER_CENTER, glyph, icon_font(12.0), t.interactive_normal);
+                let glyph = if open {
+                    icon::CHEVRON_DOWN
+                } else {
+                    icon::CHEVRON
+                };
+                ui.painter().text(
+                    pos2(row.right() - 22.0, row.center().y),
+                    Align2::CENTER_CENTER,
+                    glyph,
+                    icon_font(12.0),
+                    t.interactive_normal,
+                );
             }
         }
         if details && resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
@@ -694,40 +968,61 @@ impl RustCord {
             }
         }
         if open {
-            Frame::none().fill(t.bg_tertiary).rounding(Rounding { nw: 0.0, ne: 0.0, sw: 8.0, se: 8.0 }).inner_margin(Margin::symmetric(16.0, 12.0)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 6.0;
-                if let Some(s) = status {
-                    // Discord: "Set to chilling".
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(RichText::new("Set to").size(14.0).color(t.text_normal));
-                        ui.label(bold(s).size(14.0).color(t.header_primary));
-                    });
-                }
-                for c in e["changes"].as_array().into_iter().flatten() {
-                    let key = vstr(c, "key");
-                    let (old, new) = (c.get("old_value"), c.get("new_value"));
-                    let text = match key {
-                        "$add" => format!("Added roles: {}", show_value(new.unwrap_or(&Value::Null))),
-                        "$remove" => format!("Removed roles: {}", show_value(new.unwrap_or(&Value::Null))),
-                        _ => match (old, new) {
-                            (Some(o), Some(n)) => format!("{}: {} → {}", key_label(key), show_value(o), show_value(n)),
-                            (None, Some(n)) => format!("{}: {}", key_label(key), show_value(n)),
-                            (Some(o), None) => format!("{}: {} → none", key_label(key), show_value(o)),
-                            (None, None) => key_label(key),
-                        },
-                    };
-                    ui.label(RichText::new(text).size(14.0).color(t.text_normal));
-                }
-                let reason = vstr(e, "reason");
-                if !reason.is_empty() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(bold("Reason:").size(14.0).color(t.header_primary));
-                        ui.label(RichText::new(reason).size(14.0).color(t.text_normal));
-                    });
-                }
-            });
+            Frame::none()
+                .fill(t.bg_tertiary)
+                .rounding(Rounding {
+                    nw: 0.0,
+                    ne: 0.0,
+                    sw: 8.0,
+                    se: 8.0,
+                })
+                .inner_margin(Margin::symmetric(16.0, 12.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    if let Some(s) = status {
+                        // Discord: "Set to chilling".
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.label(RichText::new("Set to").size(14.0).color(t.text_normal));
+                            ui.label(bold(s).size(14.0).color(t.header_primary));
+                        });
+                    }
+                    for c in e["changes"].as_array().into_iter().flatten() {
+                        let key = vstr(c, "key");
+                        let (old, new) = (c.get("old_value"), c.get("new_value"));
+                        let text = match key {
+                            "$add" => {
+                                format!("Added roles: {}", show_value(new.unwrap_or(&Value::Null)))
+                            }
+                            "$remove" => format!(
+                                "Removed roles: {}",
+                                show_value(new.unwrap_or(&Value::Null))
+                            ),
+                            _ => match (old, new) {
+                                (Some(o), Some(n)) => format!(
+                                    "{}: {} → {}",
+                                    key_label(key),
+                                    show_value(o),
+                                    show_value(n)
+                                ),
+                                (None, Some(n)) => format!("{}: {}", key_label(key), show_value(n)),
+                                (Some(o), None) => {
+                                    format!("{}: {} → none", key_label(key), show_value(o))
+                                }
+                                (None, None) => key_label(key),
+                            },
+                        };
+                        ui.label(RichText::new(text).size(14.0).color(t.text_normal));
+                    }
+                    let reason = vstr(e, "reason");
+                    if !reason.is_empty() {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(bold("Reason:").size(14.0).color(t.header_primary));
+                            ui.label(RichText::new(reason).size(14.0).color(t.text_normal));
+                        });
+                    }
+                });
         }
         ui.add_space(8.0);
     }
@@ -737,7 +1032,10 @@ impl RustCord {
         if let Some(u) = users.iter().find(|u| vid(u, "id") == Some(id)) {
             return user_label(u).to_string();
         }
-        self.store.users.get(&id).map_or_else(|| "Unknown User".to_string(), |u| u.username.clone())
+        self.store
+            .users
+            .get(&id)
+            .map_or_else(|| "Unknown User".to_string(), |u| u.username.clone())
     }
 
     /// What an entry says after the name of who did it: " banned ", "spammer".
@@ -746,7 +1044,9 @@ impl RustCord {
         let target = vid(e, "target_id");
         let o = &e["options"];
         let users = log["users"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-        let user = |id: Option<Id>| id.map_or_else(|| "someone".to_string(), |id| self.ss_user_name(users, id));
+        let user = |id: Option<Id>| {
+            id.map_or_else(|| "someone".to_string(), |id| self.ss_user_name(users, id))
+        };
         let target_user = || user(target);
         let channel = |id: Option<Id>| self.ss_channel_ref(id, e);
         let role = || {
@@ -755,15 +1055,24 @@ impl RustCord {
                 .or_else(|| changed_name(e).map(String::from))
                 .unwrap_or_else(|| "a deleted role".into())
         };
-        let listed = |list: &str| target.and_then(|id| find(log, list, id)).map(|v| vstr(v, "name").to_string()).filter(|n| !n.is_empty());
-        let named = |fallback: &str| changed_name(e).map_or_else(|| fallback.to_string(), String::from);
+        let listed = |list: &str| {
+            target
+                .and_then(|id| find(log, list, id))
+                .map(|v| vstr(v, "name").to_string())
+                .filter(|n| !n.is_empty())
+        };
+        let named =
+            |fallback: &str| changed_name(e).map_or_else(|| fallback.to_string(), String::from);
         let count = vu64(o, "count");
         let s = Says::default();
         match kind {
             1 => s.say(" updated the server"),
             10 => {
-                let ty = change(e, "type").and_then(|c| c["new_value"].as_u64()).unwrap_or(0) as u8;
-                s.say(format!(" created a {} ", channel_kind_word(ty))).name(channel(target))
+                let ty = change(e, "type")
+                    .and_then(|c| c["new_value"].as_u64())
+                    .unwrap_or(0) as u8;
+                s.say(format!(" created a {} ", channel_kind_word(ty)))
+                    .name(channel(target))
             }
             11 => s.say(" updated the channel ").name(channel(target)),
             // Discord: "removed rustcord-voice-test".
@@ -781,66 +1090,161 @@ impl RustCord {
                 s.say(verb).name(who).say(prep).name(channel(target))
             }
             20 => s.say(" kicked ").name(target_user()),
-            21 => s.say(format!(" pruned {} members for {} days of inactivity", vu64(o, "members_removed"), vu64(o, "delete_member_days"))),
+            21 => s.say(format!(
+                " pruned {} members for {} days of inactivity",
+                vu64(o, "members_removed"),
+                vu64(o, "delete_member_days")
+            )),
             22 => s.say(" banned ").name(target_user()),
             23 => s.say(" revoked the ban for ").name(target_user()),
             24 => self.ss_member_update(e, target, vid(e, "user_id"), target_user()),
             25 => s.say(" updated roles for ").name(target_user()),
-            26 => s.say(format!(" moved {} to ", plural(count, "member"))).name(channel(vid(o, "channel_id"))),
-            27 => s.say(format!(" disconnected {} from voice", plural(count, "member"))),
+            26 => s
+                .say(format!(" moved {} to ", plural(count, "member")))
+                .name(channel(vid(o, "channel_id"))),
+            27 => s.say(format!(
+                " disconnected {} from voice",
+                plural(count, "member")
+            )),
             28 => s.say(" added ").name(target_user()).say(" to the server"),
             30 => s.say(" created the role ").name(role()),
             31 => s.say(" updated the role ").name(role()),
             32 => s.say(" deleted the role ").name(role()),
             40..=42 => {
-                let code = change(e, "code").and_then(|c| c["new_value"].as_str().or(c["old_value"].as_str())).unwrap_or("").to_string();
-                let verb = [" created an invite ", " updated the invite ", " deleted the invite "][(kind - 40) as usize];
+                let code = change(e, "code")
+                    .and_then(|c| c["new_value"].as_str().or(c["old_value"].as_str()))
+                    .unwrap_or("")
+                    .to_string();
+                let verb = [
+                    " created an invite ",
+                    " updated the invite ",
+                    " deleted the invite ",
+                ][(kind - 40) as usize];
                 s.say(verb).name(code)
             }
             50..=52 => {
-                let verb = [" created the webhook ", " updated the webhook ", " deleted the webhook "][(kind - 50) as usize];
-                s.say(verb).name(listed("webhooks").unwrap_or_else(|| named("a webhook")))
+                let verb = [
+                    " created the webhook ",
+                    " updated the webhook ",
+                    " deleted the webhook ",
+                ][(kind - 50) as usize];
+                s.say(verb)
+                    .name(listed("webhooks").unwrap_or_else(|| named("a webhook")))
             }
             60..=62 => {
-                let verb = [" created the emoji ", " updated the emoji ", " deleted the emoji "][(kind - 60) as usize];
-                let emoji = self.store.guilds.get(&g).and_then(|gs| gs.guild.emojis.iter().find(|x| x.id.is_some() && x.id == target)).and_then(|x| x.name.clone());
-                s.say(verb).name(changed_name(e).map(String::from).or(emoji).unwrap_or_else(|| "an emoji".into()))
+                let verb = [
+                    " created the emoji ",
+                    " updated the emoji ",
+                    " deleted the emoji ",
+                ][(kind - 60) as usize];
+                let emoji = self
+                    .store
+                    .guilds
+                    .get(&g)
+                    .and_then(|gs| {
+                        gs.guild
+                            .emojis
+                            .iter()
+                            .find(|x| x.id.is_some() && x.id == target)
+                    })
+                    .and_then(|x| x.name.clone());
+                s.say(verb).name(
+                    changed_name(e)
+                        .map(String::from)
+                        .or(emoji)
+                        .unwrap_or_else(|| "an emoji".into()),
+                )
             }
             72 => {
-                let what = if count > 1 { format!(" deleted {count} messages by ") } else { " deleted a message by ".into() };
-                s.say(what).name(target_user()).say(" in ").name(channel(vid(o, "channel_id")))
+                let what = if count > 1 {
+                    format!(" deleted {count} messages by ")
+                } else {
+                    " deleted a message by ".into()
+                };
+                s.say(what)
+                    .name(target_user())
+                    .say(" in ")
+                    .name(channel(vid(o, "channel_id")))
             }
-            73 => s.say(format!(" deleted {} in ", plural(count, "message"))).name(channel(target)),
-            74 => s.say(" pinned a message by ").name(target_user()).say(" in ").name(channel(vid(o, "channel_id"))),
-            75 => s.say(" unpinned a message by ").name(target_user()).say(" in ").name(channel(vid(o, "channel_id"))),
-            80 => s.say(" added an integration for ").name(listed("integrations").unwrap_or_else(|| named("an app"))),
-            81 => s.say(" updated the integration ").name(listed("integrations").unwrap_or_else(|| named("an app"))),
-            82 => s.say(" removed the integration ").name(listed("integrations").unwrap_or_else(|| named("an app"))),
+            73 => s
+                .say(format!(" deleted {} in ", plural(count, "message")))
+                .name(channel(target)),
+            74 => s
+                .say(" pinned a message by ")
+                .name(target_user())
+                .say(" in ")
+                .name(channel(vid(o, "channel_id"))),
+            75 => s
+                .say(" unpinned a message by ")
+                .name(target_user())
+                .say(" in ")
+                .name(channel(vid(o, "channel_id"))),
+            80 => s
+                .say(" added an integration for ")
+                .name(listed("integrations").unwrap_or_else(|| named("an app"))),
+            81 => s
+                .say(" updated the integration ")
+                .name(listed("integrations").unwrap_or_else(|| named("an app"))),
+            82 => s
+                .say(" removed the integration ")
+                .name(listed("integrations").unwrap_or_else(|| named("an app"))),
             83..=85 => {
-                let topic = change(e, "topic").and_then(|c| c["new_value"].as_str().or(c["old_value"].as_str())).unwrap_or("a stage").to_string();
-                let verb = [" started the stage ", " updated the stage ", " ended the stage "][(kind - 83) as usize];
+                let topic = change(e, "topic")
+                    .and_then(|c| c["new_value"].as_str().or(c["old_value"].as_str()))
+                    .unwrap_or("a stage")
+                    .to_string();
+                let verb = [
+                    " started the stage ",
+                    " updated the stage ",
+                    " ended the stage ",
+                ][(kind - 83) as usize];
                 s.say(verb).name(topic)
             }
             90..=92 => {
-                let verb = [" created the sticker ", " updated the sticker ", " deleted the sticker "][(kind - 90) as usize];
+                let verb = [
+                    " created the sticker ",
+                    " updated the sticker ",
+                    " deleted the sticker ",
+                ][(kind - 90) as usize];
                 s.say(verb).name(named("a sticker"))
             }
             100..=102 => {
-                let verb = [" created the event ", " updated the event ", " deleted the event "][(kind - 100) as usize];
-                s.say(verb).name(listed("guild_scheduled_events").unwrap_or_else(|| named("an event")))
+                let verb = [
+                    " created the event ",
+                    " updated the event ",
+                    " deleted the event ",
+                ][(kind - 100) as usize];
+                s.say(verb)
+                    .name(listed("guild_scheduled_events").unwrap_or_else(|| named("an event")))
             }
             110..=112 => {
-                let verb = [" created a thread ", " updated the thread ", " deleted the thread "][(kind - 110) as usize];
-                let name = listed("threads").or_else(|| changed_name(e).map(String::from)).unwrap_or_else(|| channel(target));
+                let verb = [
+                    " created a thread ",
+                    " updated the thread ",
+                    " deleted the thread ",
+                ][(kind - 110) as usize];
+                let name = listed("threads")
+                    .or_else(|| changed_name(e).map(String::from))
+                    .unwrap_or_else(|| channel(target));
                 s.say(verb).name(name)
             }
-            121 => s.say(" updated command permissions for ").name(listed("integrations").unwrap_or_else(|| "an app".into())),
+            121 => s
+                .say(" updated command permissions for ")
+                .name(listed("integrations").unwrap_or_else(|| "an app".into())),
             130..=132 => {
-                let verb = [" uploaded the sound ", " updated the sound ", " deleted the sound "][(kind - 130) as usize];
+                let verb = [
+                    " uploaded the sound ",
+                    " updated the sound ",
+                    " deleted the sound ",
+                ][(kind - 130) as usize];
                 s.say(verb).name(named("a sound"))
             }
             140..=142 => {
-                let verb = [" created the AutoMod rule ", " updated the AutoMod rule ", " deleted the AutoMod rule "][(kind - 140) as usize];
+                let verb = [
+                    " created the AutoMod rule ",
+                    " updated the AutoMod rule ",
+                    " deleted the AutoMod rule ",
+                ][(kind - 140) as usize];
                 s.say(verb).name(named("a rule"))
             }
             143..=145 => {
@@ -867,23 +1271,47 @@ impl RustCord {
     }
 
     /// MEMBER_UPDATE: a timeout, a nickname, a server mute / deafen.
-    fn ss_member_update(&self, e: &Value, target: Option<Id>, actor: Option<Id>, name: String) -> Says {
+    fn ss_member_update(
+        &self,
+        e: &Value,
+        target: Option<Id>,
+        actor: Option<Id>,
+        name: String,
+    ) -> Says {
         let s = Says::default();
         if let Some(c) = change(e, "communication_disabled_until") {
-            return match c["new_value"].as_str().and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok()) {
+            return match c["new_value"]
+                .as_str()
+                .and_then(|v| chrono::DateTime::parse_from_rfc3339(v).ok())
+            {
                 Some(until) => {
                     let at = vid(e, "id").map_or(0, |id| id.timestamp_ms() as i64 / 1000);
-                    s.say(" timed out ").name(name).say(format!(" for {}", span_words(until.timestamp() - at)))
+                    s.say(" timed out ")
+                        .name(name)
+                        .say(format!(" for {}", span_words(until.timestamp() - at)))
                 }
                 None => s.say(" removed the time out from ").name(name),
             };
         }
         if change(e, "nick").is_some() {
-            return if target.is_some() && target == actor { s.say(" changed their nickname") } else { s.say(" changed the nickname of ").name(name) };
+            return if target.is_some() && target == actor {
+                s.say(" changed their nickname")
+            } else {
+                s.say(" changed the nickname of ").name(name)
+            };
         }
-        for (key, on, off) in [("mute", " server muted ", " server unmuted "), ("deaf", " server deafened ", " server undeafened ")] {
+        for (key, on, off) in [
+            ("mute", " server muted ", " server unmuted "),
+            ("deaf", " server deafened ", " server undeafened "),
+        ] {
             if let Some(c) = change(e, key) {
-                return s.say(if c["new_value"].as_bool() == Some(true) { on } else { off }).name(name);
+                return s
+                    .say(if c["new_value"].as_bool() == Some(true) {
+                        on
+                    } else {
+                        off
+                    })
+                    .name(name);
             }
         }
         s.say(" updated ").name(name)
@@ -895,11 +1323,22 @@ impl RustCord {
         let (name, kind) = match id.and_then(|id| self.store.channels.get(&id)) {
             Some(c) => (crate::store::Store::channel_label(c), c.kind),
             None => match changed_name(e) {
-                Some(n) => (n.to_string(), change(e, "type").and_then(|c| c["new_value"].as_u64().or(c["old_value"].as_u64())).unwrap_or(0) as u8),
+                Some(n) => (
+                    n.to_string(),
+                    change(e, "type")
+                        .and_then(|c| c["new_value"].as_u64().or(c["old_value"].as_u64()))
+                        .unwrap_or(0) as u8,
+                ),
                 None => return "a deleted channel".into(),
             },
         };
-        let hash = matches!(kind, channel_kind::GUILD_TEXT | channel_kind::GUILD_ANNOUNCEMENT | channel_kind::GUILD_FORUM | channel_kind::GUILD_MEDIA);
+        let hash = matches!(
+            kind,
+            channel_kind::GUILD_TEXT
+                | channel_kind::GUILD_ANNOUNCEMENT
+                | channel_kind::GUILD_FORUM
+                | channel_kind::GUILD_MEDIA
+        );
         if hash {
             format!("#{name}")
         } else {
@@ -925,7 +1364,9 @@ impl Says {
 
 /// Add a "Load More" page to what's loaded.
 fn merge_log(main: &mut Value, more: Value) {
-    let (Some(main), Value::Object(more)) = (main.as_object_mut(), more) else { return };
+    let (Some(main), Value::Object(more)) = (main.as_object_mut(), more) else {
+        return;
+    };
     for (key, v) in more {
         if let Value::Array(extra) = v {
             if let Some(Value::Array(list)) = main.get_mut(&key) {
@@ -939,7 +1380,10 @@ fn merge_log(main: &mut Value, more: Value) {
 
 /// The item with `id` in one of the response's lists ("users", "webhooks", …).
 fn find<'a>(log: &'a Value, list: &str, id: Id) -> Option<&'a Value> {
-    log[list].as_array()?.iter().find(|v| vid(v, "id") == Some(id))
+    log[list]
+        .as_array()?
+        .iter()
+        .find(|v| vid(v, "id") == Some(id))
 }
 
 /// Discord's audit log names people by username ("ferris").
@@ -954,7 +1398,9 @@ fn change<'a>(e: &'a Value, key: &str) -> Option<&'a Value> {
 
 /// The name an entry gave (or took away from) its target.
 fn changed_name(e: &Value) -> Option<&str> {
-    change(e, "name").and_then(|c| c["new_value"].as_str().or(c["old_value"].as_str())).filter(|n| !n.is_empty())
+    change(e, "name")
+        .and_then(|c| c["new_value"].as_str().or(c["old_value"].as_str()))
+        .filter(|n| !n.is_empty())
 }
 
 fn channel_kind_word(kind: u8) -> &'static str {
@@ -972,8 +1418,11 @@ fn channel_kind_word(kind: u8) -> &'static str {
 /// 0 made, 1 changed, 2 removed or punished (the colour of a row's edge).
 fn action_tone(kind: u64) -> u8 {
     match kind {
-        10 | 13 | 23 | 28 | 30 | 40 | 50 | 60 | 74 | 80 | 83 | 90 | 100 | 110 | 130 | 140 | 192 => 0,
-        12 | 15 | 20 | 21 | 22 | 27 | 32 | 42 | 52 | 62 | 72 | 73 | 82 | 85 | 92 | 102 | 112 | 132 | 142 | 143 | 145 | 193 => 2,
+        10 | 13 | 23 | 28 | 30 | 40 | 50 | 60 | 74 | 80 | 83 | 90 | 100 | 110 | 130 | 140 | 192 => {
+            0
+        }
+        12 | 15 | 20 | 21 | 22 | 27 | 32 | 42 | 52 | 62 | 72 | 73 | 82 | 85 | 92 | 102 | 112
+        | 132 | 142 | 143 | 145 | 193 => 2,
         _ => 1,
     }
 }
@@ -1007,7 +1456,9 @@ fn span_words(secs: i64) -> String {
 /// "Today at 19:50", "Yesterday at …", "Last Friday at …", else "09/11/2026",
 /// like Discord's audit log.
 fn when_label(ms: u64) -> String {
-    let Some(at) = chrono::DateTime::from_timestamp((ms / 1000) as i64, 0) else { return String::new() };
+    let Some(at) = chrono::DateTime::from_timestamp((ms / 1000) as i64, 0) else {
+        return String::new();
+    };
     let local = at.with_timezone(&chrono::Local);
     let days = (chrono::Local::now().date_naive() - local.date_naive()).num_days();
     let time = local.format(super::super::time_fmt());
@@ -1037,7 +1488,11 @@ fn show_value(v: &Value) -> String {
         Value::Number(n) => n.to_string(),
         Value::String(s) if s.is_empty() => "none".to_string(),
         Value::String(s) => s.clone(),
-        Value::Array(a) if a.iter().all(|x| x.get("name").is_some()) => a.iter().map(|x| vstr(x, "name")).collect::<Vec<_>>().join(", "),
+        Value::Array(a) if a.iter().all(|x| x.get("name").is_some()) => a
+            .iter()
+            .map(|x| vstr(x, "name"))
+            .collect::<Vec<_>>()
+            .join(", "),
         other => other.to_string(),
     };
     if text.chars().count() > 160 {
@@ -1061,7 +1516,14 @@ const AUTOMOD_CARDS: &[(u8, &str, &str)] = &[
 const MAX_KEYWORD_RULES: usize = 6;
 
 /// Timeout lengths Discord offers: (seconds, label).
-const TIMEOUTS: &[(u32, &str)] = &[(60, "60 secs"), (300, "5 mins"), (600, "10 mins"), (3600, "1 hour"), (86_400, "1 day"), (604_800, "1 week")];
+const TIMEOUTS: &[(u32, &str)] = &[
+    (60, "60 secs"),
+    (300, "5 mins"),
+    (600, "10 mins"),
+    (3600, "1 hour"),
+    (86_400, "1 day"),
+    (604_800, "1 week"),
+];
 
 /// Keyword presets: (id, name).
 const PRESETS: [(u8, &str); 3] = [(1, "Profanity"), (2, "Sexual Content"), (3, "Slurs")];
@@ -1119,16 +1581,37 @@ impl RuleDraft {
 
     fn from_rule(v: &Value) -> Self {
         let m = &v["trigger_metadata"];
-        let strs = |key: &str| m[key].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>();
-        let ids = |key: &str| v[key].as_array().into_iter().flatten().filter_map(Id::from_value).collect::<Vec<_>>();
-        let presets: Vec<u64> = m["presets"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+        let strs = |key: &str| {
+            m[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+        };
+        let ids = |key: &str| {
+            v[key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Id::from_value)
+                .collect::<Vec<_>>()
+        };
+        let presets: Vec<u64> = m["presets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+            .collect();
         let mut d = Self::new(vu64(v, "trigger_type") as u8, vstr(v, "name").to_string());
         d.id = vid(v, "id");
         d.enabled = v["enabled"].as_bool().unwrap_or(true);
         if let Some(n) = m["mention_total_limit"].as_u64() {
             d.mention_limit = n.to_string();
         }
-        d.raid_protection = m["mention_raid_protection_enabled"].as_bool().unwrap_or(false);
+        d.raid_protection = m["mention_raid_protection_enabled"]
+            .as_bool()
+            .unwrap_or(false);
         d.keywords = strs("keyword_filter").join(", ");
         d.regex = strs("regex_patterns").join("\n");
         d.allow = strs("allow_list").join(", ");
@@ -1164,25 +1647,43 @@ impl RuleDraft {
 
     /// The body Discord wants, or what's missing.
     fn body(&self) -> Result<Value, &'static str> {
-        let list = |s: &str| s.split(',').map(str::trim).filter(|w| !w.is_empty()).map(String::from).collect::<Vec<_>>();
+        let list = |s: &str| {
+            s.split(',')
+                .map(str::trim)
+                .filter(|w| !w.is_empty())
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
         let meta = match self.trigger {
             1 => {
                 let words = list(&self.keywords);
-                let regex: Vec<&str> = self.regex.lines().map(str::trim).filter(|r| !r.is_empty()).collect();
+                let regex: Vec<&str> = self
+                    .regex
+                    .lines()
+                    .map(str::trim)
+                    .filter(|r| !r.is_empty())
+                    .collect();
                 if words.is_empty() && regex.is_empty() {
                     return Err("Add at least one word or pattern to block.");
                 }
                 json!({ "keyword_filter": words, "regex_patterns": regex, "allow_list": list(&self.allow) })
             }
             4 => {
-                let presets: Vec<u8> = PRESETS.iter().zip(self.presets).filter(|(_, on)| *on).map(|((p, _), _)| *p).collect();
+                let presets: Vec<u8> = PRESETS
+                    .iter()
+                    .zip(self.presets)
+                    .filter(|(_, on)| *on)
+                    .map(|((p, _), _)| *p)
+                    .collect();
                 if presets.is_empty() {
                     return Err("Pick at least one list of words.");
                 }
                 json!({ "presets": presets, "allow_list": list(&self.allow) })
             }
             5 => match self.mention_limit.trim().parse::<u32>() {
-                Ok(n) if (1..=50).contains(&n) => json!({ "mention_total_limit": n, "mention_raid_protection_enabled": self.raid_protection }),
+                Ok(n) if (1..=50).contains(&n) => {
+                    json!({ "mention_total_limit": n, "mention_raid_protection_enabled": self.raid_protection })
+                }
                 _ => return Err("The mention limit must be between 1 and 50."),
             },
             _ => json!({}),
@@ -1190,14 +1691,21 @@ impl RuleDraft {
         let mut actions = Vec::new();
         if self.block {
             let msg = self.message.trim();
-            actions.push(if msg.is_empty() { json!({ "type": 1, "metadata": {} }) } else { json!({ "type": 1, "metadata": { "custom_message": msg } }) });
+            actions.push(if msg.is_empty() {
+                json!({ "type": 1, "metadata": {} })
+            } else {
+                json!({ "type": 1, "metadata": { "custom_message": msg } })
+            });
         }
         if self.alert {
-            let Some(c) = self.alert_channel else { return Err("Pick a channel to send alerts to.") };
+            let Some(c) = self.alert_channel else {
+                return Err("Pick a channel to send alerts to.");
+            };
             actions.push(json!({ "type": 2, "metadata": { "channel_id": c.to_string() } }));
         }
         if self.timeout && self.can_timeout() {
-            actions.push(json!({ "type": 3, "metadata": { "duration_seconds": self.timeout_secs } }));
+            actions
+                .push(json!({ "type": 3, "metadata": { "duration_seconds": self.timeout_secs } }));
         }
         if actions.is_empty() {
             return Err("Pick at least one response.");
@@ -1296,7 +1804,10 @@ impl RustCord {
 
     /// Saved or deleted rules: update the list and close the editor.
     fn ss_automod_answers(&self, acts: &mut Vec<Act>, g: Id, st: &AutoUi) {
-        let close = move |app: &mut RustCord| app.ctx.data_mut(|d| d.insert_temp(automod_id(g), AutoUi::default()));
+        let close = move |app: &mut RustCord| {
+            app.ctx
+                .data_mut(|d| d.insert_temp(automod_id(g), AutoUi::default()))
+        };
         self.on_answer(acts, tag_automod_save(g), move |app, r| match r {
             Ok(v) => {
                 app.ss_list_upsert(&tag_automod(g), &v);
@@ -1318,63 +1829,101 @@ impl RustCord {
 
     /// One of Discord's four cards, with its rules and the editor when open.
     #[allow(clippy::too_many_arguments)]
-    fn ss_automod_card(&self, ui: &mut Ui, t: &Theme, acts: &mut Vec<Act>, g: Id, st: &mut AutoUi, rules: &[Value], trigger: u8, name: &str, desc: &str) {
-        let mine: Vec<&Value> = rules.iter().filter(|r| vu64(r, "trigger_type") == trigger as u64).collect();
-        let editing_new = st.edit.as_ref().is_some_and(|d| d.trigger == trigger && d.id.is_none());
-        Frame::none().fill(t.bg_secondary).rounding(8.0).inner_margin(Margin::same(16.0)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal_top(|ui| {
-                let w = (ui.available_width() - 110.0).max(120.0);
-                ui.vertical(|ui| {
-                    ui.set_width(w);
-                    ui.label(bold(name).size(16.0).color(t.header_primary));
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(desc).size(14.0).color(t.text_muted));
+    fn ss_automod_card(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        acts: &mut Vec<Act>,
+        g: Id,
+        st: &mut AutoUi,
+        rules: &[Value],
+        trigger: u8,
+        name: &str,
+        desc: &str,
+    ) {
+        let mine: Vec<&Value> = rules
+            .iter()
+            .filter(|r| vu64(r, "trigger_type") == trigger as u64)
+            .collect();
+        let editing_new = st
+            .edit
+            .as_ref()
+            .is_some_and(|d| d.trigger == trigger && d.id.is_none());
+        Frame::none()
+            .fill(t.bg_secondary)
+            .rounding(8.0)
+            .inner_margin(Margin::same(16.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_top(|ui| {
+                    let w = (ui.available_width() - 110.0).max(120.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(w);
+                        ui.label(bold(name).size(16.0).color(t.header_primary));
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(desc).size(14.0).color(t.text_muted));
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        // Custom words take several rules; the others one each.
+                        let (label, kind, open) = match (trigger, mine.first()) {
+                            (1, _) => ("Create", Btn::Primary, mine.len() < MAX_KEYWORD_RULES),
+                            (_, Some(_)) => ("Edit", Btn::Secondary, true),
+                            (_, None) => ("Set Up", Btn::Primary, true),
+                        };
+                        let idle = st.edit.is_none();
+                        if btn(ui, t, kind, label, open && idle).clicked() {
+                            st.confirm_delete = false;
+                            st.edit = Some(match (trigger, mine.first()) {
+                                (1, _) => RuleDraft::new(
+                                    1,
+                                    if mine.is_empty() {
+                                        name.to_string()
+                                    } else {
+                                        format!("{name} {}", mine.len() + 1)
+                                    },
+                                ),
+                                (_, Some(r)) => RuleDraft::from_rule(r),
+                                (_, None) => RuleDraft::new(trigger, name.to_string()),
+                            });
+                        }
+                    });
                 });
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    // Custom words take several rules; the others one each.
-                    let (label, kind, open) = match (trigger, mine.first()) {
-                        (1, _) => ("Create", Btn::Primary, mine.len() < MAX_KEYWORD_RULES),
-                        (_, Some(_)) => ("Edit", Btn::Secondary, true),
-                        (_, None) => ("Set Up", Btn::Primary, true),
-                    };
-                    let idle = st.edit.is_none();
-                    if btn(ui, t, kind, label, open && idle).clicked() {
-                        st.confirm_delete = false;
-                        st.edit = Some(match (trigger, mine.first()) {
-                            (1, _) => RuleDraft::new(1, if mine.is_empty() { name.to_string() } else { format!("{name} {}", mine.len() + 1) }),
-                            (_, Some(r)) => RuleDraft::from_rule(r),
-                            (_, None) => RuleDraft::new(trigger, name.to_string()),
-                        });
+                for r in &mine {
+                    let id = vid(r, "id");
+                    let editing = st
+                        .edit
+                        .as_ref()
+                        .is_some_and(|d| d.id.is_some() && d.id == id);
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if trigger == 1 {
+                            ui.label(bold(vstr(r, "name")).size(14.0).color(t.header_primary));
+                        }
+                        ui.label(
+                            RichText::new(rule_summary(r))
+                                .size(13.0)
+                                .color(t.text_muted),
+                        );
+                        if trigger == 1 {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if !editing
+                                    && link(ui, "Edit", t.text_link).clicked()
+                                    && st.edit.is_none()
+                                {
+                                    st.confirm_delete = false;
+                                    st.edit = Some(RuleDraft::from_rule(r));
+                                }
+                            });
+                        }
+                    });
+                    if editing {
+                        self.ss_rule_editor(ui, t, acts, g, st);
                     }
-                });
-            });
-            for r in &mine {
-                let id = vid(r, "id");
-                let editing = st.edit.as_ref().is_some_and(|d| d.id.is_some() && d.id == id);
-                ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    if trigger == 1 {
-                        ui.label(bold(vstr(r, "name")).size(14.0).color(t.header_primary));
-                    }
-                    ui.label(RichText::new(rule_summary(r)).size(13.0).color(t.text_muted));
-                    if trigger == 1 {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if !editing && link(ui, "Edit", t.text_link).clicked() && st.edit.is_none() {
-                                st.confirm_delete = false;
-                                st.edit = Some(RuleDraft::from_rule(r));
-                            }
-                        });
-                    }
-                });
-                if editing {
+                }
+                if editing_new {
                     self.ss_rule_editor(ui, t, acts, g, st);
                 }
-            }
-            if editing_new {
-                self.ss_rule_editor(ui, t, acts, g, st);
-            }
-        });
+            });
     }
 
     /// The open rule's settings, Save / Cancel / Delete Rule.
@@ -1388,18 +1937,46 @@ impl RustCord {
 
         if d.trigger == 1 {
             section(ui, t, "RULE NAME");
-            input(ui, t, egui::Id::new(("ss_rule_name", key)), &mut d.name, "", 1, 100, w);
+            input(
+                ui,
+                t,
+                egui::Id::new(("ss_rule_name", key)),
+                &mut d.name,
+                "",
+                1,
+                100,
+                w,
+            );
             ui.add_space(16.0);
         }
         match d.trigger {
             5 => {
                 section(ui, t, "MENTION LIMIT");
-                help(ui, t, "The number of unique role and user mentions allowed in a message (up to 50).");
+                help(
+                    ui,
+                    t,
+                    "The number of unique role and user mentions allowed in a message (up to 50).",
+                );
                 ui.add_space(8.0);
-                input(ui, t, egui::Id::new(("ss_rule_mentions", key)), &mut d.mention_limit, "20", 1, 2, 120.0);
+                input(
+                    ui,
+                    t,
+                    egui::Id::new(("ss_rule_mentions", key)),
+                    &mut d.mention_limit,
+                    "20",
+                    1,
+                    2,
+                    120.0,
+                );
                 d.mention_limit.retain(|c| c.is_ascii_digit());
                 ui.add_space(12.0);
-                switch_row(ui, t, "Mention raid protection", Some("Restrict members who send unusually many mentions across messages."), &mut d.raid_protection);
+                switch_row(
+                    ui,
+                    t,
+                    "Mention raid protection",
+                    Some("Restrict members who send unusually many mentions across messages."),
+                    &mut d.raid_protection,
+                );
             }
             4 => {
                 section(ui, t, "WORD LISTS");
@@ -1411,82 +1988,192 @@ impl RustCord {
                 section(ui, t, "BLOCK WORDS");
                 help(ui, t, "Separate words with commas. Use * at the start or end of a word to match parts of words.");
                 ui.add_space(8.0);
-                input(ui, t, egui::Id::new(("ss_rule_words", key)), &mut d.keywords, "e.g. spoiler, *bad*", 3, 60_000, w);
+                input(
+                    ui,
+                    t,
+                    egui::Id::new(("ss_rule_words", key)),
+                    &mut d.keywords,
+                    "e.g. spoiler, *bad*",
+                    3,
+                    60_000,
+                    w,
+                );
                 ui.add_space(12.0);
                 section(ui, t, "REGEX PATTERNS");
                 help(ui, t, "One pattern per line (up to 10).");
                 ui.add_space(8.0);
-                input(ui, t, egui::Id::new(("ss_rule_regex", key)), &mut d.regex, "", 3, 2_700, w);
+                input(
+                    ui,
+                    t,
+                    egui::Id::new(("ss_rule_regex", key)),
+                    &mut d.regex,
+                    "",
+                    3,
+                    2_700,
+                    w,
+                );
             }
-            _ => help(ui, t, "Discord detects the spam: there's nothing to set up."),
+            _ => help(
+                ui,
+                t,
+                "Discord detects the spam: there's nothing to set up.",
+            ),
         }
         if matches!(d.trigger, 1 | 4) {
             ui.add_space(12.0);
             section(ui, t, "ALLOW WORDS OR PHRASES");
             help(ui, t, "Separate with commas. These never trigger the rule.");
             ui.add_space(8.0);
-            input(ui, t, egui::Id::new(("ss_rule_allow", key)), &mut d.allow, "", 2, 60_000, w);
+            input(
+                ui,
+                t,
+                egui::Id::new(("ss_rule_allow", key)),
+                &mut d.allow,
+                "",
+                2,
+                60_000,
+                w,
+            );
         }
 
         super::thin_rule(ui, t);
         section(ui, t, "RESPONSES");
-        switch_row(ui, t, "Block message", Some("Stops the message from being sent. Members see a notice in the channel."), &mut d.block);
+        switch_row(
+            ui,
+            t,
+            "Block message",
+            Some("Stops the message from being sent. Members see a notice in the channel."),
+            &mut d.block,
+        );
         if d.block {
-            input(ui, t, egui::Id::new(("ss_rule_message", key)), &mut d.message, "Custom message (optional)", 1, 150, w);
+            input(
+                ui,
+                t,
+                egui::Id::new(("ss_rule_message", key)),
+                &mut d.message,
+                "Custom message (optional)",
+                1,
+                150,
+                w,
+            );
             ui.add_space(12.0);
         }
-        switch_row(ui, t, "Send alert", Some("Sends an alert with the flagged message to a channel."), &mut d.alert);
+        switch_row(
+            ui,
+            t,
+            "Send alert",
+            Some("Sends an alert with the flagged message to a channel."),
+            &mut d.alert,
+        );
         if d.alert {
             let text = self.ss_guild_channels(g, |k| k == channel_kind::GUILD_TEXT);
-            channel_combo(ui, t, "ss_rule_alert_channel", &mut d.alert_channel, &text, "Select a channel", false);
+            channel_combo(
+                ui,
+                t,
+                "ss_rule_alert_channel",
+                &mut d.alert_channel,
+                &text,
+                "Select a channel",
+                false,
+            );
             ui.add_space(12.0);
         }
         if d.can_timeout() {
-            switch_row(ui, t, "Time out member", Some("Keeps the member from chatting or joining voice for a while."), &mut d.timeout);
+            switch_row(
+                ui,
+                t,
+                "Time out member",
+                Some("Keeps the member from chatting or joining voice for a while."),
+                &mut d.timeout,
+            );
             if d.timeout {
-                let shown = TIMEOUTS.iter().find(|(s, _)| *s == d.timeout_secs).map_or_else(|| span_words(d.timeout_secs as i64), |(_, l)| l.to_string());
-                combo(ui, "ss_rule_timeout", 200.0, WidgetText::from(shown), |ui| {
-                    for &(secs, label) in TIMEOUTS {
-                        if ui.selectable_label(d.timeout_secs == secs, label).clicked() {
-                            d.timeout_secs = secs;
+                let shown = TIMEOUTS
+                    .iter()
+                    .find(|(s, _)| *s == d.timeout_secs)
+                    .map_or_else(|| span_words(d.timeout_secs as i64), |(_, l)| l.to_string());
+                combo(
+                    ui,
+                    "ss_rule_timeout",
+                    200.0,
+                    WidgetText::from(shown),
+                    |ui| {
+                        for &(secs, label) in TIMEOUTS {
+                            if ui.selectable_label(d.timeout_secs == secs, label).clicked() {
+                                d.timeout_secs = secs;
+                            }
                         }
-                    }
-                });
+                    },
+                );
                 ui.add_space(12.0);
             }
         }
 
         super::thin_rule(ui, t);
         section(ui, t, "EXEMPT ROLES");
-        let mut roles: Vec<&discord::model::Role> =
-            self.store.guilds.get(&g).map(|gs| gs.guild.roles.iter().filter(|r| r.id != g && !r.managed).collect()).unwrap_or_default();
+        let mut roles: Vec<&discord::model::Role> = self
+            .store
+            .guilds
+            .get(&g)
+            .map(|gs| {
+                gs.guild
+                    .roles
+                    .iter()
+                    .filter(|r| r.id != g && !r.managed)
+                    .collect()
+            })
+            .unwrap_or_default();
         roles.sort_by_key(|r| std::cmp::Reverse(r.position));
-        let role_name = |id: Id| roles.iter().find(|r| r.id == id).map_or_else(|| "deleted role".to_string(), |r| r.name.clone());
+        let role_name = |id: Id| {
+            roles
+                .iter()
+                .find(|r| r.id == id)
+                .map_or_else(|| "deleted role".to_string(), |r| r.name.clone())
+        };
         id_chips(ui, t, &mut d.exempt_roles, role_name);
         let mut add = None;
-        combo(ui, "ss_rule_add_role", 220.0, WidgetText::from("Add a role"), |ui| {
-            for r in roles.iter().filter(|r| !d.exempt_roles.contains(&r.id)) {
-                if ui.selectable_label(false, &r.name).clicked() {
-                    add = Some(r.id);
+        combo(
+            ui,
+            "ss_rule_add_role",
+            220.0,
+            WidgetText::from("Add a role"),
+            |ui| {
+                for r in roles.iter().filter(|r| !d.exempt_roles.contains(&r.id)) {
+                    if ui.selectable_label(false, &r.name).clicked() {
+                        add = Some(r.id);
+                    }
                 }
-            }
-        });
+            },
+        );
         if let Some(id) = add.filter(|_| d.exempt_roles.len() < 20) {
             d.exempt_roles.push(id);
         }
         ui.add_space(12.0);
         section(ui, t, "EXEMPT CHANNELS");
         let channels = self.ss_guild_channels(g, |k| !channel_kind::is_thread(k));
-        let channel_name = |id: Id| channels.iter().find(|c| c.id == id).map_or_else(|| "deleted channel".to_string(), |c| c.name.clone());
+        let channel_name = |id: Id| {
+            channels
+                .iter()
+                .find(|c| c.id == id)
+                .map_or_else(|| "deleted channel".to_string(), |c| c.name.clone())
+        };
         id_chips(ui, t, &mut d.exempt_channels, channel_name);
         let mut add = None;
-        combo(ui, "ss_rule_add_channel", 220.0, WidgetText::from("Add a channel"), |ui| {
-            for c in channels.iter().filter(|c| !d.exempt_channels.contains(&c.id)) {
-                if ui.selectable_label(false, &c.name).clicked() {
-                    add = Some(c.id);
+        combo(
+            ui,
+            "ss_rule_add_channel",
+            220.0,
+            WidgetText::from("Add a channel"),
+            |ui| {
+                for c in channels
+                    .iter()
+                    .filter(|c| !d.exempt_channels.contains(&c.id))
+                {
+                    if ui.selectable_label(false, &c.name).clicked() {
+                        add = Some(c.id);
+                    }
                 }
-            }
-        });
+            },
+        );
         if let Some(id) = add.filter(|_| d.exempt_channels.len() < 50) {
             d.exempt_channels.push(id);
         }
@@ -1496,9 +2183,20 @@ impl RustCord {
         ui.horizontal(|ui| {
             if let Some(id) = d.id {
                 if st.confirm_delete {
-                    ui.label(RichText::new("Delete this rule?").size(14.0).color(t.text_normal));
+                    ui.label(
+                        RichText::new("Delete this rule?")
+                            .size(14.0)
+                            .color(t.text_normal),
+                    );
                     if btn(ui, t, Btn::Danger, "Delete", !saving).clicked() {
-                        acts.push(run(move |app| app.api(&tag_automod_delete(g), Method::DELETE, format!("/guilds/{g}/auto-moderation/rules/{id}"), None)));
+                        acts.push(run(move |app| {
+                            app.api(
+                                &tag_automod_delete(g),
+                                Method::DELETE,
+                                format!("/guilds/{g}/auto-moderation/rules/{id}"),
+                                None,
+                            )
+                        }));
                     }
                     if link(ui, "Keep", t.text_normal).clicked() {
                         st.confirm_delete = false;
@@ -1508,14 +2206,29 @@ impl RustCord {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if btn(ui, t, Btn::Primary, if saving { "Saving…" } else { "Save" }, !saving).clicked() {
+                if btn(
+                    ui,
+                    t,
+                    Btn::Primary,
+                    if saving { "Saving…" } else { "Save" },
+                    !saving,
+                )
+                .clicked()
+                {
                     match d.body() {
                         Ok(body) => {
                             let (method, path) = match d.id {
-                                Some(id) => (Method::PATCH, format!("/guilds/{g}/auto-moderation/rules/{id}")),
-                                None => (Method::POST, format!("/guilds/{g}/auto-moderation/rules")),
+                                Some(id) => (
+                                    Method::PATCH,
+                                    format!("/guilds/{g}/auto-moderation/rules/{id}"),
+                                ),
+                                None => {
+                                    (Method::POST, format!("/guilds/{g}/auto-moderation/rules"))
+                                }
                             };
-                            acts.push(run(move |app| app.api(&tag_automod_save(g), method, path, Some(body))));
+                            acts.push(run(move |app| {
+                                app.api(&tag_automod_save(g), method, path, Some(body))
+                            }));
                         }
                         Err(why) => acts.push(Act::Note(why)),
                     }
@@ -1542,16 +2255,35 @@ fn id_chips(ui: &mut Ui, t: &Theme, ids: &mut Vec<Id>, name: impl Fn(Id) -> Stri
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
         for &id in ids.iter() {
-            Frame::none().fill(overlay(0.12)).rounding(6.0).inner_margin(Margin { left: 8.0, right: 4.0, top: 3.0, bottom: 3.0 }).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                ui.label(RichText::new(name(id)).size(13.0).color(t.text_normal));
-                let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
-                let color = if resp.hovered() { t.interactive_hover } else { t.interactive_normal };
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(9.0), color);
-                if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
-                    remove = Some(id);
-                }
-            });
+            Frame::none()
+                .fill(overlay(0.12))
+                .rounding(6.0)
+                .inner_margin(Margin {
+                    left: 8.0,
+                    right: 4.0,
+                    top: 3.0,
+                    bottom: 3.0,
+                })
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(RichText::new(name(id)).size(13.0).color(t.text_normal));
+                    let (r, resp) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+                    let color = if resp.hovered() {
+                        t.interactive_hover
+                    } else {
+                        t.interactive_normal
+                    };
+                    ui.painter().text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        icon::CLOSE,
+                        icon_font(9.0),
+                        color,
+                    );
+                    if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                        remove = Some(id);
+                    }
+                });
         }
     });
     if let Some(id) = remove {
@@ -1568,9 +2300,14 @@ mod tests {
     fn features_swap_one_and_keep_the_rest() {
         let v = json!({ "features": ["NEWS", "COMMUNITY", "RAID_ALERTS_DISABLED"] });
         assert_eq!(alerts_features(&v, true), json!(["NEWS", "COMMUNITY"]));
-        assert_eq!(features_with(&v, &["NEWS"], &["COMMUNITY"]), json!(["RAID_ALERTS_DISABLED", "NEWS"]));
+        assert_eq!(
+            features_with(&v, &["NEWS"], &["COMMUNITY"]),
+            json!(["RAID_ALERTS_DISABLED", "NEWS"])
+        );
         assert!(!alerts_on(&v));
-        assert!(alerts_on(&json!({ "features": ["NON_COMMUNITY_RAID_ALERTS"] })));
+        assert!(alerts_on(
+            &json!({ "features": ["NON_COMMUNITY_RAID_ALERTS"] })
+        ));
     }
 
     #[test]
@@ -1585,8 +2322,14 @@ mod tests {
 
     #[test]
     fn keys_become_labels() {
-        assert_eq!(key_label("default_message_notifications"), "Default message notifications");
-        assert_eq!(show_value(&json!([{ "name": "Mods" }, { "name": "VIP" }])), "Mods, VIP");
+        assert_eq!(
+            key_label("default_message_notifications"),
+            "Default message notifications"
+        );
+        assert_eq!(
+            show_value(&json!([{ "name": "Mods" }, { "name": "VIP" }])),
+            "Mods, VIP"
+        );
     }
 
     #[test]
@@ -1595,7 +2338,10 @@ mod tests {
         assert!(d.body().is_err());
         d.keywords = "spoiler, *bad* ,".into();
         let body = d.body().unwrap();
-        assert_eq!(body["trigger_metadata"]["keyword_filter"], json!(["spoiler", "*bad*"]));
+        assert_eq!(
+            body["trigger_metadata"]["keyword_filter"],
+            json!(["spoiler", "*bad*"])
+        );
         assert_eq!(body["trigger_type"], json!(1));
         d.id = Some(Id(5));
         d.block = false;

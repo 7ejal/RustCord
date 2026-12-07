@@ -103,7 +103,11 @@ pub fn icon(name: &str, color: Color32) -> Option<egui::ImageSource<'static>> {
             let (_, paths) = ICONS.iter().find(|(n, _)| *n == name)?;
             let mut svg = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#{r:02x}{g:02x}{b:02x}\">");
             for (even_odd, d) in paths.iter() {
-                let rule = if *even_odd { " fill-rule=\"evenodd\" clip-rule=\"evenodd\"" } else { "" };
+                let rule = if *even_odd {
+                    " fill-rule=\"evenodd\" clip-rule=\"evenodd\""
+                } else {
+                    ""
+                };
                 svg.push_str(&format!("<path{rule} d=\"{d}\"/>"));
             }
             svg.push_str("</svg>");
@@ -114,5 +118,8 @@ pub fn icon(name: &str, color: Color32) -> Option<egui::ImageSource<'static>> {
             bytes
         }
     };
-    Some(egui::ImageSource::Bytes { uri: format!("bytes://settings-{key}.svg").into(), bytes: Bytes::Shared(bytes) })
+    Some(egui::ImageSource::Bytes {
+        uri: format!("bytes://settings-{key}.svg").into(),
+        bytes: Bytes::Shared(bytes),
+    })
 }

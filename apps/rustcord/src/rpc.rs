@@ -22,7 +22,11 @@ const MAX_FRAME: usize = 64 * 1024;
 #[derive(Debug, Clone)]
 pub enum RpcEvent {
     /// A program set (Some) or cleared (None) its activity.
-    Activity { socket: u64, client_id: String, activity: Option<Value> },
+    Activity {
+        socket: u64,
+        client_id: String,
+        activity: Option<Value>,
+    },
     /// It disconnected (its activity goes with it).
     Closed { socket: u64 },
 }
@@ -134,14 +138,21 @@ async fn read_frame<S: tokio::io::AsyncRead + Unpin>(s: &mut S) -> std::io::Resu
     let op = u32::from_le_bytes([head[0], head[1], head[2], head[3]]);
     let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
     if len > MAX_FRAME {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "frame too big"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "frame too big",
+        ));
     }
     let mut body = vec![0u8; len];
     s.read_exact(&mut body).await?;
     Ok((op, serde_json::from_slice(&body).unwrap_or(Value::Null)))
 }
 
-async fn write_frame<S: tokio::io::AsyncWrite + Unpin>(s: &mut S, op: u32, payload: &Value) -> std::io::Result<()> {
+async fn write_frame<S: tokio::io::AsyncWrite + Unpin>(
+    s: &mut S,
+    op: u32,
+    payload: &Value,
+) -> std::io::Result<()> {
     use tokio::io::AsyncWriteExt;
     let body = payload.to_string().into_bytes();
     let mut frame = Vec::with_capacity(8 + body.len());
@@ -163,9 +174,17 @@ where
         let reply = match op {
             // Handshake: {"v": 1, "client_id": "…"}
             0 => {
-                let id = payload["client_id"].as_str().filter(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_digit())).map(String::from);
+                let id = payload["client_id"]
+                    .as_str()
+                    .filter(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_digit()))
+                    .map(String::from);
                 let Some(id) = id else {
-                    let _ = write_frame(&mut s, 2, &json!({ "code": 4000, "message": "Invalid Client ID" })).await;
+                    let _ = write_frame(
+                        &mut s,
+                        2,
+                        &json!({ "code": 4000, "message": "Invalid Client ID" }),
+                    )
+                    .await;
                     break;
                 };
                 log::info!("rpc: program connected (application {id})");
@@ -209,12 +228,23 @@ fn ready(user: Value) -> Value {
 }
 
 /// Answer one command (SET_ACTIVITY does the work; SUBSCRIBE is acknowledged).
-fn command(cmd: &str, payload: &Value, nonce: Value, socket: u64, client_id: &str, on_event: &impl Fn(RpcEvent)) -> Value {
+fn command(
+    cmd: &str,
+    payload: &Value,
+    nonce: Value,
+    socket: u64,
+    client_id: &str,
+    on_event: &impl Fn(RpcEvent),
+) -> Value {
     match cmd {
         "SET_ACTIVITY" => {
             let activity = payload["args"]["activity"].clone();
             let activity = (activity.is_object()).then_some(activity);
-            on_event(RpcEvent::Activity { socket, client_id: client_id.to_string(), activity: activity.clone() });
+            on_event(RpcEvent::Activity {
+                socket,
+                client_id: client_id.to_string(),
+                activity: activity.clone(),
+            });
             let mut data = activity.unwrap_or(Value::Null);
             if data.is_object() {
                 data["application_id"] = json!(client_id);
@@ -222,8 +252,12 @@ fn command(cmd: &str, payload: &Value, nonce: Value, socket: u64, client_id: &st
             }
             json!({ "cmd": "SET_ACTIVITY", "data": data, "evt": Value::Null, "nonce": nonce })
         }
-        "SUBSCRIBE" | "UNSUBSCRIBE" => json!({ "cmd": cmd, "data": { "evt": payload["evt"] }, "evt": Value::Null, "nonce": nonce }),
-        _ => json!({ "cmd": cmd, "evt": "ERROR", "data": { "code": 1000, "message": "RustCord only supports Rich Presence" }, "nonce": nonce }),
+        "SUBSCRIBE" | "UNSUBSCRIBE" => {
+            json!({ "cmd": cmd, "data": { "evt": payload["evt"] }, "evt": Value::Null, "nonce": nonce })
+        }
+        _ => {
+            json!({ "cmd": cmd, "evt": "ERROR", "data": { "code": 1000, "message": "RustCord only supports Rich Presence" }, "nonce": nonce })
+        }
     }
 }
 
@@ -245,9 +279,23 @@ const IMAGE_KEYS: [&str; 2] = ["large_image", "small_image"];
 /// presences carry the asset's ID or an `mp:` external-asset path. `assets`
 /// maps both: key → ID (this application's) and URL → `mp:…`. A picture
 /// that is in neither is left out, as Discord's client does.
-pub fn to_gateway(client_id: &str, name: &str, a: &Value, assets: &HashMap<String, String>) -> Value {
+pub fn to_gateway(
+    client_id: &str,
+    name: &str,
+    a: &Value,
+    assets: &HashMap<String, String>,
+) -> Value {
     let mut out = json!({ "application_id": client_id, "name": name, "type": activity_type(a) });
-    for k in ["details", "state", "party", "secrets", "instance", "details_url", "state_url", "status_display_type"] {
+    for k in [
+        "details",
+        "state",
+        "party",
+        "secrets",
+        "instance",
+        "details_url",
+        "state_url",
+        "status_display_type",
+    ] {
         if !a[k].is_null() {
             out[k] = a[k].clone();
         }
@@ -276,12 +324,18 @@ pub fn to_gateway(client_id: &str, name: &str, a: &Value, assets: &HashMap<Strin
         for (k, v) in src {
             if !IMAGE_KEYS.contains(&k.as_str()) {
                 // Hover texts, and the links the pictures open.
-                if matches!(k.as_str(), "large_text" | "small_text" | "large_url" | "small_url") && v.is_string() {
+                if matches!(
+                    k.as_str(),
+                    "large_text" | "small_text" | "large_url" | "small_url"
+                ) && v.is_string()
+                {
                     dst.insert(k.clone(), v.clone());
                 }
                 continue;
             }
-            let Some(key) = v.as_str().filter(|s| !s.is_empty()) else { continue };
+            let Some(key) = v.as_str().filter(|s| !s.is_empty()) else {
+                continue;
+            };
             // Already what the gateway takes: an asset ID or a media-proxy path.
             let ready = key.starts_with("mp:") || key.chars().all(|c| c.is_ascii_digit());
             match (ready, assets.get(key)) {
@@ -295,8 +349,18 @@ pub fn to_gateway(client_id: &str, name: &str, a: &Value, assets: &HashMap<Strin
         }
     }
     if let Some(buttons) = a["buttons"].as_array().filter(|b| !b.is_empty()) {
-        let labels: Vec<Value> = buttons.iter().filter_map(|b| b["label"].as_str()).take(2).map(|s| json!(s)).collect();
-        let urls: Vec<Value> = buttons.iter().filter_map(|b| b["url"].as_str()).take(2).map(|s| json!(s)).collect();
+        let labels: Vec<Value> = buttons
+            .iter()
+            .filter_map(|b| b["label"].as_str())
+            .take(2)
+            .map(|s| json!(s))
+            .collect();
+        let urls: Vec<Value> = buttons
+            .iter()
+            .filter_map(|b| b["url"].as_str())
+            .take(2)
+            .map(|s| json!(s))
+            .collect();
         if !labels.is_empty() && labels.len() == urls.len() {
             out["buttons"] = Value::Array(labels);
             out["metadata"] = json!({ "button_urls": urls });
@@ -307,7 +371,12 @@ pub fn to_gateway(client_id: &str, name: &str, a: &Value, assets: &HashMap<Strin
 
 /// Image URLs an activity uses (they need converting to external assets).
 pub fn image_urls(a: &Value) -> Vec<String> {
-    IMAGE_KEYS.iter().filter_map(|k| a["assets"][k].as_str()).filter(|s| s.starts_with("http")).map(String::from).collect()
+    IMAGE_KEYS
+        .iter()
+        .filter_map(|k| a["assets"][k].as_str())
+        .filter(|s| s.starts_with("http"))
+        .map(String::from)
+        .collect()
 }
 
 /// Does the activity name a picture by its key (to look up among the
@@ -316,20 +385,38 @@ pub fn names_asset_keys(a: &Value) -> bool {
     IMAGE_KEYS
         .iter()
         .filter_map(|k| a["assets"][k].as_str())
-        .any(|s| !s.is_empty() && !s.starts_with("http") && !s.starts_with("mp:") && !s.chars().all(|c| c.is_ascii_digit()))
+        .any(|s| {
+            !s.is_empty()
+                && !s.starts_with("http")
+                && !s.starts_with("mp:")
+                && !s.chars().all(|c| c.is_ascii_digit())
+        })
 }
 
 /// An application's uploaded pictures (`GET /oauth2/applications/{id}/assets`)
 /// as key → asset ID.
 pub fn asset_ids(list: &Value) -> HashMap<String, String> {
-    list.as_array().into_iter().flatten().filter_map(|a| Some((a["name"].as_str()?.to_string(), a["id"].as_str()?.to_string()))).collect()
+    list.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| {
+            Some((
+                a["name"].as_str()?.to_string(),
+                a["id"].as_str()?.to_string(),
+            ))
+        })
+        .collect()
 }
 
 /// "Listening to Spotify", as Discord's own client builds it from Spotify's "currently
 /// playing" object: the track, its artists, the album art, when it started and ends.
 /// `None` when nothing is playing (or it isn't a track: podcasts aren't shown).
 pub fn spotify_activity(playing: &Value, user: u64, now_ms: u64) -> Option<Value> {
-    if playing["is_playing"].as_bool() != Some(true) || playing["currently_playing_type"].as_str().is_some_and(|t| t != "track") {
+    if playing["is_playing"].as_bool() != Some(true)
+        || playing["currently_playing_type"]
+            .as_str()
+            .is_some_and(|t| t != "track")
+    {
         return None;
     }
     let item = &playing["item"];
@@ -337,14 +424,28 @@ pub fn spotify_activity(playing: &Value, user: u64, now_ms: u64) -> Option<Value
     let name = item["name"].as_str()?;
     let duration = item["duration_ms"].as_u64()?;
     let start = now_ms.saturating_sub(playing["progress_ms"].as_u64().unwrap_or(0));
-    let artists: Vec<&str> = item["artists"].as_array().into_iter().flatten().filter_map(|a| a["name"].as_str()).collect();
-    let artist_ids: Vec<&str> = item["artists"].as_array().into_iter().flatten().filter_map(|a| a["id"].as_str()).collect();
+    let artists: Vec<&str> = item["artists"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a["name"].as_str())
+        .collect();
+    let artist_ids: Vec<&str> = item["artists"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a["id"].as_str())
+        .collect();
     let mut assets = json!({});
     if let Some(album) = item["album"]["name"].as_str() {
         assets["large_text"] = json!(album);
     }
     // Album art: Discord names it by Spotify's image id.
-    if let Some(art) = item["album"]["images"][0]["url"].as_str().and_then(|u| u.rsplit('/').next()).filter(|a| !a.is_empty()) {
+    if let Some(art) = item["album"]["images"][0]["url"]
+        .as_str()
+        .and_then(|u| u.rsplit('/').next())
+        .filter(|a| !a.is_empty())
+    {
         assets["large_image"] = json!(format!("spotify:{art}"));
     }
     let mut activity = json!({
@@ -372,7 +473,10 @@ pub fn spotify_same(a: Option<&Value>, b: Option<&Value>) -> bool {
         (None, None) => true,
         (Some(a), Some(b)) => {
             a["sync_id"] == b["sync_id"]
-                && a["timestamps"]["start"].as_u64().zip(b["timestamps"]["start"].as_u64()).is_some_and(|(x, y)| x.abs_diff(y) < 3000)
+                && a["timestamps"]["start"]
+                    .as_u64()
+                    .zip(b["timestamps"]["start"].as_u64())
+                    .is_some_and(|(x, y)| x.abs_diff(y) < 3000)
         }
         _ => false,
     }
@@ -412,7 +516,10 @@ mod tests {
         assert_eq!(a["name"], "Spotify");
         assert_eq!(a["details"], "Song");
         assert_eq!(a["state"], "One; Two");
-        assert_eq!(a["assets"]["large_image"], "spotify:ab67616d0000b273deadbeef");
+        assert_eq!(
+            a["assets"]["large_image"],
+            "spotify:ab67616d0000b273deadbeef"
+        );
         assert_eq!(a["assets"]["large_text"], "Album");
         assert_eq!(a["timestamps"]["start"], 970_000);
         assert_eq!(a["timestamps"]["end"], 1_170_000);
@@ -444,8 +551,13 @@ mod tests {
             "instance": true,
         });
         assert!(names_asset_keys(&a));
-        let mut assets = asset_ids(&json!([{ "id": "555", "type": 1, "name": "map_icon" }, { "id": "556", "type": 1, "name": "other" }]));
-        assets.insert("https://example.com/a.png".to_string(), "mp:external/abc".to_string());
+        let mut assets = asset_ids(
+            &json!([{ "id": "555", "type": 1, "name": "map_icon" }, { "id": "556", "type": 1, "name": "other" }]),
+        );
+        assets.insert(
+            "https://example.com/a.png".to_string(),
+            "mp:external/abc".to_string(),
+        );
         let g = to_gateway("123", "Some Game", &a, &assets);
         assert_eq!(g["name"], "Some Game");
         assert_eq!(g["application_id"], "123");
@@ -456,14 +568,25 @@ mod tests {
         assert_eq!(g["assets"]["large_text"], "Map");
         assert_eq!(g["assets"]["large_url"], "https://example.com/map");
         // A key the application never uploaded is left out; IDs pass through.
-        let bare = to_gateway("123", "Some Game", &json!({ "assets": { "large_image": "nope", "small_image": "987654321" } }), &assets);
+        let bare = to_gateway(
+            "123",
+            "Some Game",
+            &json!({ "assets": { "large_image": "nope", "small_image": "987654321" } }),
+            &assets,
+        );
         assert!(bare["assets"]["large_image"].is_null());
         assert_eq!(bare["assets"]["small_image"], "987654321");
         assert_eq!(g["assets"]["small_image"], "mp:external/abc");
         assert_eq!(g["buttons"], json!(["Watch"]));
-        assert_eq!(g["metadata"]["button_urls"], json!(["https://example.com/w"]));
+        assert_eq!(
+            g["metadata"]["button_urls"],
+            json!(["https://example.com/w"])
+        );
         assert_eq!(g["flags"], 1);
-        assert_eq!(image_urls(&a), vec!["https://example.com/a.png".to_string()]);
+        assert_eq!(
+            image_urls(&a),
+            vec!["https://example.com/a.png".to_string()]
+        );
     }
 
     #[test]
@@ -473,7 +596,13 @@ mod tests {
         let p = compose(&base, &[game.clone()]);
         assert_eq!(p["activities"].as_array().unwrap().len(), 2);
         let inv = json!({ "status": "invisible", "since": 0, "activities": [], "afk": false });
-        assert_eq!(compose(&inv, &[game])["activities"].as_array().unwrap().len(), 0);
+        assert_eq!(
+            compose(&inv, &[game])["activities"]
+                .as_array()
+                .unwrap()
+                .len(),
+            0
+        );
     }
 
     #[tokio::test]
@@ -483,7 +612,9 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let s2 = seen.clone();
         let task = tokio::spawn(handle(server, 7, user, move |e| s2.lock().unwrap().push(e)));
-        write_frame(&mut client, 0, &json!({ "v": 1, "client_id": "42" })).await.unwrap();
+        write_frame(&mut client, 0, &json!({ "v": 1, "client_id": "42" }))
+            .await
+            .unwrap();
         let (op, ready) = read_frame(&mut client).await.unwrap();
         assert_eq!(op, 1);
         assert_eq!(ready["evt"], "READY");
@@ -492,13 +623,21 @@ mod tests {
         let (_, reply) = read_frame(&mut client).await.unwrap();
         assert_eq!(reply["nonce"], "n1");
         assert_eq!(reply["data"]["application_id"], "42");
-        write_frame(&mut client, 1, &json!({ "cmd": "AUTHORIZE", "args": {}, "nonce": "n2" })).await.unwrap();
+        write_frame(
+            &mut client,
+            1,
+            &json!({ "cmd": "AUTHORIZE", "args": {}, "nonce": "n2" }),
+        )
+        .await
+        .unwrap();
         let (_, err) = read_frame(&mut client).await.unwrap();
         assert_eq!(err["evt"], "ERROR");
         drop(client);
         task.await.unwrap();
         let seen = seen.lock().unwrap();
-        assert!(matches!(&seen[0], RpcEvent::Activity { socket: 7, client_id, activity: Some(_) } if client_id == "42"));
+        assert!(
+            matches!(&seen[0], RpcEvent::Activity { socket: 7, client_id, activity: Some(_) } if client_id == "42")
+        );
         assert!(matches!(seen.last(), Some(RpcEvent::Closed { socket: 7 })));
     }
 }

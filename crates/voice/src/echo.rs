@@ -54,7 +54,9 @@ impl Canceller {
         for hop in frame.chunks_exact(HOP) {
             // Nothing changes the played audio, so its copy is discarded. (Only an invalid
             // stream format fails, and this one is fixed.)
-            let _ = self.apm.process_render_f32(&[hop], &mut [&mut self.scratch]);
+            let _ = self
+                .apm
+                .process_render_f32(&[hop], &mut [&mut self.scratch]);
         }
     }
     /// 20 ms of microphone, with the echo taken out in place.
@@ -85,7 +87,8 @@ pub(crate) fn test_call(seconds: usize, delay_ms: usize) -> (Vec<f32>, Vec<f32>)
         .map(|n| {
             let y = noise() + 2.0 * radius * angle.cos() * y1 - radius * radius * y2;
             (y2, y1) = (y1, y);
-            let syllables = 0.5 + 0.5 * (n as f32 * 2.0 * std::f32::consts::PI * 4.0 / 48_000.0).sin();
+            let syllables =
+                0.5 + 0.5 * (n as f32 * 2.0 * std::f32::consts::PI * 4.0 / 48_000.0).sin();
             y * 0.02 * syllables * syllables
         })
         .collect();
@@ -113,8 +116,11 @@ mod tests {
     fn removes_the_echo_and_keeps_your_voice() {
         // Four seconds of the far end talking, then one of you talking alone (a 1 kHz tone).
         let (far, echo) = test_call(5, 80);
-        let voice = |n: usize| 0.05 * (2.0 * std::f32::consts::PI * 1_000.0 * n as f32 / 48_000.0).sin();
-        let mic: Vec<f32> = (0..far.len()).map(|n| if n < 4 * 48_000 { echo[n] } else { voice(n) }).collect();
+        let voice =
+            |n: usize| 0.05 * (2.0 * std::f32::consts::PI * 1_000.0 * n as f32 / 48_000.0).sin();
+        let mic: Vec<f32> = (0..far.len())
+            .map(|n| if n < 4 * 48_000 { echo[n] } else { voice(n) })
+            .collect();
         let mut canceller = Canceller::default();
         let mut out = Vec::with_capacity(mic.len());
         for k in 0..far.len() / 960 {

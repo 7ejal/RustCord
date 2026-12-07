@@ -11,8 +11,9 @@ use crate::style::{icon, icon_font, overlay, Theme};
 use chrono::{DateTime, Local, NaiveDate, TimeZone, Timelike, Utc};
 use discord::model::{channel_kind, permissions, Guild, Id, Role, User};
 use eframe::egui::{
-    self, pos2, vec2, Align2, CentralPanel, Color32, ComboBox, FontId, Frame, Key, Margin, Order, Pos2, Rect, Response,
-    RichText, Rounding, ScrollArea, Sense, Shadow, Stroke, TextEdit, TopBottomPanel, Ui,
+    self, pos2, vec2, Align2, CentralPanel, Color32, ComboBox, FontId, Frame, Key, Margin, Order,
+    Pos2, Rect, Response, RichText, Rounding, ScrollArea, Sense, Shadow, Stroke, TextEdit,
+    TopBottomPanel, Ui,
 };
 use reqwest::Method;
 use serde::Deserialize;
@@ -143,7 +144,10 @@ impl EventDraft {
 
     /// POST /guilds/{id}/scheduled-events body.
     fn body(&self) -> Option<Value> {
-        let iso = |t: DateTime<Local>| t.with_timezone(&Utc).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let iso = |t: DateTime<Local>| {
+            t.with_timezone(&Utc)
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+        };
         let mut body = json!({
             "name": self.name.trim(),
             "privacy_level": 2,
@@ -249,20 +253,33 @@ pub(super) fn rgb(c: u32) -> Color32 {
 }
 
 fn shadow() -> Shadow {
-    Shadow { offset: vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(140) }
+    Shadow {
+        offset: vec2(0.0, 8.0),
+        blur: 24.0,
+        spread: 0.0,
+        color: Color32::from_black_alpha(140),
+    }
 }
 
 fn parse_time(s: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(s).ok().map(|d| d.with_timezone(&Utc))
+    DateTime::parse_from_rfc3339(s)
+        .ok()
+        .map(|d| d.with_timezone(&Utc))
 }
 
 fn local_at(date: NaiveDate, minutes: u32) -> Option<DateTime<Local>> {
-    date.and_hms_opt(minutes / 60, minutes % 60, 0).and_then(|n| Local.from_local_datetime(&n).earliest())
+    date.and_hms_opt(minutes / 60, minutes % 60, 0)
+        .and_then(|n| Local.from_local_datetime(&n).earliest())
 }
 
 fn clock(minutes: u32) -> String {
     let t = chrono::NaiveTime::from_hms_opt(minutes / 60, minutes % 60, 0).unwrap_or_default();
-    t.format(if super::hour24() { "%H:%M" } else { "%-I:%M %p" }).to_string()
+    t.format(if super::hour24() {
+        "%H:%M"
+    } else {
+        "%-I:%M %p"
+    })
+    .to_string()
 }
 
 /// Discord's Members table times: "17 hrs ago", "4 months ago".
@@ -290,17 +307,28 @@ fn event_when(start: DateTime<Utc>) -> String {
     } else {
         l.format("%a %-d %b").to_string()
     };
-    format!("{day} at {}", l.format(if super::hour24() { "%H:%M" } else { "%-I:%M %p" }))
+    format!(
+        "{day} at {}",
+        l.format(if super::hour24() {
+            "%H:%M"
+        } else {
+            "%-I:%M %p"
+        })
+    )
 }
 
 pub(super) fn has_feature(g: &Guild, f: &str) -> bool {
-    g.features.as_ref().is_some_and(|v| v.iter().any(|x| x == f))
+    g.features
+        .as_ref()
+        .is_some_and(|v| v.iter().any(|x| x == f))
 }
 
 /// Boost level and count (the level from Discord when it says, else from the count).
 pub(super) fn boost_level(g: &Guild) -> (u8, u32) {
     let boosts = g.premium_subscription_count.unwrap_or(0);
-    let tier = g.premium_tier.unwrap_or_else(|| LEVELS.iter().filter(|n| boosts >= **n).count() as u8);
+    let tier = g
+        .premium_tier
+        .unwrap_or_else(|| LEVELS.iter().filter(|n| boosts >= **n).count() as u8);
     (tier.min(3), boosts)
 }
 
@@ -313,10 +341,20 @@ fn can_see_members(perms: u64) -> bool {
 /// eligible for creator monetization and you could set a shop up. (A server
 /// without either has no row, even for its owner.)
 fn shows_shop(g: &Guild, perms: u64) -> bool {
-    ["CREATOR_STORE_PAGE", "PRODUCTS_AVAILABLE_FOR_PURCHASE", "ROLE_SUBSCRIPTIONS_AVAILABLE_FOR_PURCHASE"]
+    [
+        "CREATOR_STORE_PAGE",
+        "PRODUCTS_AVAILABLE_FOR_PURCHASE",
+        "ROLE_SUBSCRIPTIONS_AVAILABLE_FOR_PURCHASE",
+    ]
+    .iter()
+    .any(|f| has_feature(g, f))
+        || ([
+            "CREATOR_MONETIZABLE",
+            "CREATOR_MONETIZABLE_PROVISIONAL",
+            "ROLE_SUBSCRIPTIONS_ENABLED",
+        ]
         .iter()
         .any(|f| has_feature(g, f))
-        || (["CREATOR_MONETIZABLE", "CREATOR_MONETIZABLE_PROVISIONAL", "ROLE_SUBSCRIPTIONS_ENABLED"].iter().any(|f| has_feature(g, f))
             && perms & permissions::MANAGE_GUILD != 0)
 }
 
@@ -328,7 +366,12 @@ fn events_tag(gid: Id) -> String {
 fn gradient_rrect(painter: &egui::Painter, rect: Rect, r: f32, left: Color32, right: Color32) {
     let mut outline = Vec::new();
     egui::epaint::tessellator::path::rounded_rectangle(&mut outline, rect, Rounding::same(r));
-    let color = |x: f32| left.lerp_to_gamma(right, ((x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0));
+    let color = |x: f32| {
+        left.lerp_to_gamma(
+            right,
+            ((x - rect.left()) / rect.width().max(1.0)).clamp(0.0, 1.0),
+        )
+    };
     let mut mesh = egui::Mesh::default();
     mesh.colored_vertex(rect.center(), color(rect.center().x));
     for p in &outline {
@@ -353,23 +396,65 @@ fn hexagon(c: Pos2, r: f32) -> Vec<Pos2> {
 /// Discord's Server Boost gem: a hexagon outline with a solid core.
 pub(super) fn paint_boost_gem(p: &egui::Painter, c: Pos2, size: f32, color: Color32) {
     let r = size / 2.0;
-    p.add(egui::Shape::closed_line(hexagon(c, r), Stroke::new((size / 9.0).max(1.4), color)));
-    p.add(egui::Shape::convex_polygon(hexagon(c, r * 0.42), color, Stroke::NONE));
+    p.add(egui::Shape::closed_line(
+        hexagon(c, r),
+        Stroke::new((size / 9.0).max(1.4), color),
+    ));
+    p.add(egui::Shape::convex_polygon(
+        hexagon(c, r * 0.42),
+        color,
+        Stroke::NONE,
+    ));
 }
 
 /// A 4-point sparkle.
 fn paint_sparkle(p: &egui::Painter, c: Pos2, r: f32, color: Color32) {
     let k = r * 0.28;
-    let pts = vec![c + vec2(0.0, -r), c + vec2(k, -k), c + vec2(r, 0.0), c + vec2(k, k), c + vec2(0.0, r), c + vec2(-k, k), c + vec2(-r, 0.0), c + vec2(-k, -k)];
+    let pts = vec![
+        c + vec2(0.0, -r),
+        c + vec2(k, -k),
+        c + vec2(r, 0.0),
+        c + vec2(k, k),
+        c + vec2(0.0, r),
+        c + vec2(-k, k),
+        c + vec2(-r, 0.0),
+        c + vec2(-k, -k),
+    ];
     p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
 }
 
 /// A flat rounded button. Returns its response.
-fn button(ui: &mut Ui, label: &str, fill: Color32, fg: Color32, size: egui::Vec2, enabled: bool) -> Response {
-    let (r, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
-    let fill = if !enabled { fill.gamma_multiply(0.5) } else if resp.hovered() { fill.lerp_to_gamma(Color32::BLACK, 0.12) } else { fill };
+fn button(
+    ui: &mut Ui,
+    label: &str,
+    fill: Color32,
+    fg: Color32,
+    size: egui::Vec2,
+    enabled: bool,
+) -> Response {
+    let (r, resp) = ui.allocate_exact_size(
+        size,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    let fill = if !enabled {
+        fill.gamma_multiply(0.5)
+    } else if resp.hovered() {
+        fill.lerp_to_gamma(Color32::BLACK, 0.12)
+    } else {
+        fill
+    };
     ui.painter().rect_filled(r, 8.0, fill);
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, label, strong(14.0), if enabled { fg } else { fg.gamma_multiply(0.6) });
+    ui.painter().text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        label,
+        strong(14.0),
+        if enabled { fg } else { fg.gamma_multiply(0.6) },
+    );
     if enabled {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -393,7 +478,15 @@ fn input_look(ui: &mut Ui, t: &Theme) {
 }
 
 /// A dark, rounded text input like Discord's forms.
-fn form_input(ui: &mut Ui, t: &Theme, text: &mut String, hint: &str, max: usize, id: egui::Id, multiline: bool) -> Response {
+fn form_input(
+    ui: &mut Ui,
+    t: &Theme,
+    text: &mut String,
+    hint: &str,
+    max: usize,
+    id: egui::Id,
+    multiline: bool,
+) -> Response {
     let out = Frame::none()
         .fill(t.input_bg)
         .rounding(8.0)
@@ -401,7 +494,11 @@ fn form_input(ui: &mut Ui, t: &Theme, text: &mut String, hint: &str, max: usize,
         .inner_margin(Margin::symmetric(10.0, 9.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let edit = if multiline { TextEdit::multiline(text).desired_rows(4) } else { TextEdit::singleline(text) };
+            let edit = if multiline {
+                TextEdit::multiline(text).desired_rows(4)
+            } else {
+                TextEdit::singleline(text)
+            };
             ui.add(
                 edit.id(id)
                     .frame(false)
@@ -413,7 +510,8 @@ fn form_input(ui: &mut Ui, t: &Theme, text: &mut String, hint: &str, max: usize,
             )
         });
     if out.inner.has_focus() {
-        ui.painter().rect_stroke(out.response.rect, 8.0, Stroke::new(1.0_f32, BRAND));
+        ui.painter()
+            .rect_stroke(out.response.rect, 8.0, Stroke::new(1.0_f32, BRAND));
     }
     out.inner
 }
@@ -421,7 +519,11 @@ fn form_input(ui: &mut Ui, t: &Theme, text: &mut String, hint: &str, max: usize,
 fn field_label(ui: &mut Ui, t: &Theme, text: &str, required: bool) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        ui.label(RichText::new(text).font(strong(13.0)).color(t.header_secondary));
+        ui.label(
+            RichText::new(text)
+                .font(strong(13.0))
+                .color(t.header_secondary),
+        );
         if required {
             ui.label(RichText::new("*").font(strong(13.0)).color(t.danger));
         }
@@ -430,23 +532,48 @@ fn field_label(ui: &mut Ui, t: &Theme, text: &str, required: bool) {
 }
 
 /// The 48px page header: icon, title, bottom border.
-fn page_header(ui: &mut Ui, t: &Theme, id: &str, title: &str, glyph: Option<&str>, right: impl FnOnce(&mut Ui)) {
+fn page_header(
+    ui: &mut Ui,
+    t: &Theme,
+    id: &str,
+    title: &str,
+    glyph: Option<&str>,
+    right: impl FnOnce(&mut Ui),
+) {
     TopBottomPanel::top(egui::Id::new(id))
         .exact_height(super::HEADER)
-        .frame(Frame::none().fill(t.page(t.bg_primary)).inner_margin(Margin::symmetric(16.0, 0.0)))
+        .frame(
+            Frame::none()
+                .fill(t.page(t.bg_primary))
+                .inner_margin(Margin::symmetric(16.0, 0.0)),
+        )
         .show_inside(ui, |ui| {
             let full = ui.max_rect().expand2(vec2(16.0, 0.0));
-            ui.painter().hline(full.x_range(), full.bottom() - 0.5, Stroke::new(1.0_f32, t.border_subtle));
+            ui.painter().hline(
+                full.x_range(),
+                full.bottom() - 0.5,
+                Stroke::new(1.0_f32, t.border_subtle),
+            );
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let (r, _) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::hover());
                 match glyph {
                     Some(g) => {
-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, g, icon_font(19.0), t.text_muted);
+                        ui.painter().text(
+                            r.center(),
+                            Align2::CENTER_CENTER,
+                            g,
+                            icon_font(19.0),
+                            t.text_muted,
+                        );
                     }
                     None => paint_boost_gem(ui.painter(), r.center(), 18.0, t.text_muted),
                 }
-                ui.label(RichText::new(title).font(strong(16.0)).color(t.header_primary));
+                ui.label(
+                    RichText::new(title)
+                        .font(strong(16.0))
+                        .color(t.header_primary),
+                );
                 right(ui);
             });
         });
@@ -469,21 +596,38 @@ pub(super) fn paint_sidebar_banner(ui: &Ui, area: Rect, url: &str, scroll: f32) 
         return;
     }
     let shift = (scroll * 90.0 / 88.0).clamp(0.0, 90.0);
-    let rect = Rect::from_min_size(pos2(area.left(), area.top() - shift), vec2(area.width(), BANNER_H));
+    let rect = Rect::from_min_size(
+        pos2(area.left(), area.top() - shift),
+        vec2(area.width(), BANNER_H),
+    );
     let img = egui::Image::new(url.to_string());
-    if let Ok(egui::load::TexturePoll::Ready { texture }) = img.load_for_size(ui.ctx(), rect.size()) {
+    if let Ok(egui::load::TexturePoll::Ready { texture }) = img.load_for_size(ui.ctx(), rect.size())
+    {
         // object-fit: cover.
         let (tw, th) = (texture.size.x.max(1.0), texture.size.y.max(1.0));
         let scale = (rect.width() / tw).max(rect.height() / th);
-        let (vw, vh) = ((rect.width() / scale / tw).min(1.0), (rect.height() / scale / th).min(1.0));
-        let uv = Rect::from_min_max(pos2((1.0 - vw) / 2.0, (1.0 - vh) / 2.0), pos2((1.0 + vw) / 2.0, (1.0 + vh) / 2.0));
+        let (vw, vh) = (
+            (rect.width() / scale / tw).min(1.0),
+            (rect.height() / scale / th).min(1.0),
+        );
+        let uv = Rect::from_min_max(
+            pos2((1.0 - vw) / 2.0, (1.0 - vh) / 2.0),
+            pos2((1.0 + vw) / 2.0, (1.0 + vh) / 2.0),
+        );
         // What shows of it: inside the column, under its rounded top-left corner.
         let shown = rect.intersect(area);
         if shown.height() <= 0.5 {
             return;
         }
         let mut outline = Vec::new();
-        egui::epaint::tessellator::path::rounded_rectangle(&mut outline, shown, Rounding { nw: 8.0, ..Rounding::ZERO });
+        egui::epaint::tessellator::path::rounded_rectangle(
+            &mut outline,
+            shown,
+            Rounding {
+                nw: 8.0,
+                ..Rounding::ZERO
+            },
+        );
         let tint = Color32::WHITE.gamma_multiply(opacity);
         let uv_at = |p: egui::Pos2| {
             pos2(
@@ -492,15 +636,25 @@ pub(super) fn paint_sidebar_banner(ui: &Ui, area: Rect, url: &str, scroll: f32) 
             )
         };
         let mut mesh = egui::Mesh::with_texture(texture.id);
-        mesh.vertices.push(egui::epaint::Vertex { pos: shown.center(), uv: uv_at(shown.center()), color: tint });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: shown.center(),
+            uv: uv_at(shown.center()),
+            color: tint,
+        });
         for q in &outline {
-            mesh.vertices.push(egui::epaint::Vertex { pos: *q, uv: uv_at(*q), color: tint });
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: *q,
+                uv: uv_at(*q),
+                color: tint,
+            });
         }
         let n = outline.len() as u32;
         for i in 0..n {
             mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
         }
-        ui.painter().with_clip_rect(area.intersect(ui.clip_rect())).add(egui::Shape::mesh(mesh));
+        ui.painter()
+            .with_clip_rect(area.intersect(ui.clip_rect()))
+            .add(egui::Shape::mesh(mesh));
     }
 }
 
@@ -518,7 +672,11 @@ pub(super) fn paint_header_shadow(painter: &egui::Painter, header: Rect, opacity
     let n = 48u32;
     // Inner ring at full strength, outer ring clear: a blurred edge.
     for ring in 0..2 {
-        let (sx, sy, c) = if ring == 0 { (rx - blur, ry - blur, core) } else { (rx + blur, ry + blur, Color32::TRANSPARENT) };
+        let (sx, sy, c) = if ring == 0 {
+            (rx - blur, ry - blur, core)
+        } else {
+            (rx + blur, ry + blur, Color32::TRANSPARENT)
+        };
         for i in 0..n {
             let a = i as f32 / n as f32 * std::f32::consts::TAU;
             mesh.colored_vertex(center + vec2(a.cos() * sx, a.sin() * sy), c);
@@ -541,8 +699,16 @@ pub(super) fn paint_header_shadow(painter: &egui::Painter, header: Rect, opacity
 /// leading edge fading to 10 %) inset 2 px, 12 px semibold labels and a chevron.
 fn paint_boost_bar(ui: &Ui, bar: Rect, goal: u32, boosts: u32, hovered: bool, t: &Theme) {
     let p = ui.painter();
-    let label = if boosts >= goal { "Boost Goal \u{1F389}" } else { "Boost Goal" };
-    let right = if boosts >= goal { format!("{boosts} Boosts") } else { format!("{boosts}/{goal} Boosts") };
+    let label = if boosts >= goal {
+        "Boost Goal \u{1F389}"
+    } else {
+        "Boost Goal"
+    };
+    let right = if boosts >= goal {
+        format!("{boosts} Boosts")
+    } else {
+        format!("{boosts}/{goal} Boosts")
+    };
     let frac = (boosts as f32 / goal.max(1) as f32).clamp(0.0, 1.0);
     let h = bar.height();
     if !super::paint_theme_surface(ui.ctx(), p, bar, h / 2.0, super::surface::PANEL, t) {
@@ -553,23 +719,63 @@ fn paint_boost_bar(ui: &Ui, bar: Rect, goal: u32, boosts: u32, hovered: bool, t:
     }
     if frac > 0.0 {
         let inner = bar.shrink(2.0);
-        let fill = Rect::from_min_size(inner.min, vec2((inner.width() * frac).max(inner.height()).min(inner.width()), inner.height()));
+        let fill = Rect::from_min_size(
+            inner.min,
+            vec2(
+                (inner.width() * frac)
+                    .max(inner.height())
+                    .min(inner.width()),
+                inner.height(),
+            ),
+        );
         let pink = |a: f32| crate::style::rgba(255, 76, 210, (a * 255.0) as u8);
         gradient_rrect(p, fill, fill.height() / 2.0, pink(0.1), pink(0.4));
     }
     let text = t.text_normal;
-    super::paint_text_emoji(ui, p, pos2(bar.left() + 8.0, bar.center().y), label, strong(12.0), text);
-    p.text(pos2(bar.right() - 14.0, bar.center().y), Align2::CENTER_CENTER, icon::CHEVRON, icon_font(9.0), text);
-    p.text(pos2(bar.right() - 22.0, bar.center().y), Align2::RIGHT_CENTER, right, strong(12.0), text);
+    super::paint_text_emoji(
+        ui,
+        p,
+        pos2(bar.left() + 8.0, bar.center().y),
+        label,
+        strong(12.0),
+        text,
+    );
+    p.text(
+        pos2(bar.right() - 14.0, bar.center().y),
+        Align2::CENTER_CENTER,
+        icon::CHEVRON,
+        icon_font(9.0),
+        text,
+    );
+    p.text(
+        pos2(bar.right() - 22.0, bar.center().y),
+        Align2::RIGHT_CENTER,
+        right,
+        strong(12.0),
+        text,
+    );
 }
 
 /// One fixed row under the banner (Events, Server Shop, …).
-fn header_row(ui: &mut Ui, t: &Theme, glyph: Option<&str>, label: &str, selected: bool) -> Response {
+fn header_row(
+    ui: &mut Ui,
+    t: &Theme,
+    glyph: Option<&str>,
+    label: &str,
+    selected: bool,
+) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
-    let inner = Rect::from_min_max(pos2(rect.left() + 8.0, rect.top() + 1.0), pos2(rect.right() - 8.0, rect.bottom() - 1.0));
+    let inner = Rect::from_min_max(
+        pos2(rect.left() + 8.0, rect.top() + 1.0),
+        pos2(rect.right() - 8.0, rect.bottom() - 1.0),
+    );
     // Same metrics as a channel row (Discord: 20 px icon 8 px in, 16 px medium at 36 px).
     if selected || resp.hovered() {
-        ui.painter().rect_filled(inner, 8.0, if selected { t.bg_selected } else { t.bg_hover });
+        ui.painter().rect_filled(
+            inner,
+            8.0,
+            if selected { t.bg_selected } else { t.bg_hover },
+        );
     }
     let fg = if selected {
         t.interactive_active
@@ -581,12 +787,23 @@ fn header_row(ui: &mut Ui, t: &Theme, glyph: Option<&str>, label: &str, selected
     let c = pos2(inner.left() + 18.0, inner.center().y);
     match glyph {
         Some(g) => {
-            ui.painter().text(c, Align2::CENTER_CENTER, g, icon_font(20.0), fg);
+            ui.painter()
+                .text(c, Align2::CENTER_CENTER, g, icon_font(20.0), fg);
         }
         None => paint_boost_gem(ui.painter(), c, 20.0, fg),
     }
-    let font = if selected { strong(16.0) } else { crate::style::medium(16.0) };
-    ui.painter().text(pos2(inner.left() + 36.0, inner.center().y), Align2::LEFT_CENTER, label, font, fg);
+    let font = if selected {
+        strong(16.0)
+    } else {
+        crate::style::medium(16.0)
+    };
+    ui.painter().text(
+        pos2(inner.left() + 36.0, inner.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        font,
+        fg,
+    );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -600,14 +817,27 @@ fn parse_events(v: &Value, store: &Store) -> Vec<EventCard> {
             let status = e["status"].as_u64().unwrap_or(1);
             let start = e["scheduled_start_time"].as_str().and_then(parse_time);
             let kind = e["entity_type"].as_u64().unwrap_or(0);
-            let channel = Id::from_value(&e["channel_id"]).and_then(|c| store.channels.get(&c)).map(Store::channel_label);
+            let channel = Id::from_value(&e["channel_id"])
+                .and_then(|c| store.channels.get(&c))
+                .map(Store::channel_label);
             let (place_glyph, place) = match kind {
                 1 => (icon::MIC, channel.unwrap_or_else(|| "Stage channel".into())),
-                2 => (icon::SPEAK, channel.unwrap_or_else(|| "Voice channel".into())),
-                _ => (G_PIN, e["entity_metadata"]["location"].as_str().unwrap_or_default().to_string()),
+                2 => (
+                    icon::SPEAK,
+                    channel.unwrap_or_else(|| "Voice channel".into()),
+                ),
+                _ => (
+                    G_PIN,
+                    e["entity_metadata"]["location"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
+                ),
             };
             let image = match (Id::from_value(&e["id"]), e["image"].as_str()) {
-                (Some(id), Some(h)) => Some(format!("https://cdn.discordapp.com/guild-events/{id}/{h}.png?size=512")),
+                (Some(id), Some(h)) => Some(format!(
+                    "https://cdn.discordapp.com/guild-events/{id}/{h}.png?size=512"
+                )),
                 _ => None,
             };
             let card = EventCard {
@@ -646,18 +876,56 @@ fn event_card(ui: &mut Ui, t: &Theme, e: &EventCard, width: f32) {
             // When, and how many are interested.
             let (r, _) = ui.allocate_exact_size(vec2(width - 32.0, 20.0), Sense::hover());
             if e.live {
-                ui.painter().circle_filled(pos2(r.left() + 5.0, r.center().y), 4.0, GREEN);
-                ui.painter().text(pos2(r.left() + 16.0, r.center().y), Align2::LEFT_CENTER, "Happening now", strong(13.0), GREEN);
+                ui.painter()
+                    .circle_filled(pos2(r.left() + 5.0, r.center().y), 4.0, GREEN);
+                ui.painter().text(
+                    pos2(r.left() + 16.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    "Happening now",
+                    strong(13.0),
+                    GREEN,
+                );
             } else {
-                ui.painter().text(pos2(r.left() + 7.0, r.center().y), Align2::CENTER_CENTER, G_CALENDAR, icon_font(13.0), t.text_muted);
-                ui.painter().text(pos2(r.left() + 20.0, r.center().y), Align2::LEFT_CENTER, &e.when, strong(13.0), t.text_muted);
+                ui.painter().text(
+                    pos2(r.left() + 7.0, r.center().y),
+                    Align2::CENTER_CENTER,
+                    G_CALENDAR,
+                    icon_font(13.0),
+                    t.text_muted,
+                );
+                ui.painter().text(
+                    pos2(r.left() + 20.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    &e.when,
+                    strong(13.0),
+                    t.text_muted,
+                );
             }
             if let Some(n) = e.interested {
-                let g = ui.painter().text(pos2(r.right(), r.center().y), Align2::RIGHT_CENTER, n.to_string(), strong(13.0), t.text_muted);
-                ui.painter().text(pos2(g.left() - 10.0, r.center().y), Align2::CENTER_CENTER, icon::PEOPLE, icon_font(13.0), t.text_muted);
+                let g = ui.painter().text(
+                    pos2(r.right(), r.center().y),
+                    Align2::RIGHT_CENTER,
+                    n.to_string(),
+                    strong(13.0),
+                    t.text_muted,
+                );
+                ui.painter().text(
+                    pos2(g.left() - 10.0, r.center().y),
+                    Align2::CENTER_CENTER,
+                    icon::PEOPLE,
+                    icon_font(13.0),
+                    t.text_muted,
+                );
             }
             ui.add_space(8.0);
-            ui.add(egui::Label::new(RichText::new(&e.name).font(strong(18.0)).color(t.header_primary)).wrap());
+            ui.add(
+                egui::Label::new(
+                    RichText::new(&e.name)
+                        .font(strong(18.0))
+                        .color(t.header_primary),
+                )
+                .wrap(),
+            );
             if !e.description.trim().is_empty() {
                 ui.add_space(6.0);
                 let text: String = if e.description.chars().count() > 320 {
@@ -665,17 +933,35 @@ fn event_card(ui: &mut Ui, t: &Theme, e: &EventCard, width: f32) {
                 } else {
                     e.description.clone()
                 };
-                ui.add(egui::Label::new(RichText::new(text).size(14.0).color(t.text_normal)).wrap());
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(14.0).color(t.text_normal)).wrap(),
+                );
             }
             if !e.place.is_empty() {
                 ui.add_space(12.0);
                 let y = ui.cursor().top();
-                ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0_f32, t.border_subtle));
+                ui.painter().hline(
+                    ui.max_rect().x_range(),
+                    y,
+                    Stroke::new(1.0_f32, t.border_subtle),
+                );
                 ui.add_space(10.0);
                 let (r, _) = ui.allocate_exact_size(vec2(width - 32.0, 20.0), Sense::hover());
-                ui.painter().text(pos2(r.left() + 8.0, r.center().y), Align2::CENTER_CENTER, e.place_glyph, icon_font(14.0), t.interactive_normal);
+                ui.painter().text(
+                    pos2(r.left() + 8.0, r.center().y),
+                    Align2::CENTER_CENTER,
+                    e.place_glyph,
+                    icon_font(14.0),
+                    t.interactive_normal,
+                );
                 let painter = ui.painter_at(r);
-                painter.text(pos2(r.left() + 22.0, r.center().y), Align2::LEFT_CENTER, &e.place, FontId::proportional(14.0), t.interactive_normal);
+                painter.text(
+                    pos2(r.left() + 22.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    &e.place,
+                    FontId::proportional(14.0),
+                    t.interactive_normal,
+                );
             }
         });
 }
@@ -710,13 +996,21 @@ fn parse_member_rows(v: &Value) -> Vec<MemberRow> {
         .flatten()
         .filter_map(|m| {
             let mem = &m["member"];
-            let user = User::deserialize(&mem["user"]).ok().filter(|u| u.id.0 != 0)?;
+            let user = User::deserialize(&mem["user"])
+                .ok()
+                .filter(|u| u.id.0 != 0)?;
             Some(MemberRow {
                 user,
                 nick: mem["nick"].as_str().map(String::from),
-                roles: mem["roles"].as_array().map(|a| a.iter().filter_map(Id::from_value).collect()).unwrap_or_default(),
+                roles: mem["roles"]
+                    .as_array()
+                    .map(|a| a.iter().filter_map(Id::from_value).collect())
+                    .unwrap_or_default(),
                 joined: mem["joined_at"].as_str().and_then(parse_time),
-                invite: m["source_invite_code"].as_str().filter(|s| !s.is_empty()).map(String::from),
+                invite: m["source_invite_code"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(String::from),
                 source: m["join_source_type"].as_u64(),
             })
         })
@@ -759,16 +1053,22 @@ fn price_text(cents: u64, currency: &str) -> String {
 }
 
 fn parse_products(v: &Value) -> Vec<Product> {
-    let list = v.as_array().or_else(|| v["listings"].as_array()).or_else(|| v["products"].as_array());
+    let list = v
+        .as_array()
+        .or_else(|| v["listings"].as_array())
+        .or_else(|| v["products"].as_array());
     list.into_iter()
         .flatten()
         .filter(|p| p["published"].as_bool() != Some(false) || p.get("published").is_none())
         .map(|p| {
-            let cents = p["price_tier"].as_u64().or_else(|| p["price"]["amount"].as_u64());
+            let cents = p["price_tier"]
+                .as_u64()
+                .or_else(|| p["price"]["amount"].as_u64());
             Product {
                 name: p["name"].as_str().unwrap_or("Product").to_string(),
                 description: p["description"].as_str().unwrap_or_default().to_string(),
-                price: cents.map(|c| price_text(c, p["price"]["currency"].as_str().unwrap_or("usd"))),
+                price: cents
+                    .map(|c| price_text(c, p["price"]["currency"].as_str().unwrap_or("usd"))),
                 role: Id::from_value(&p["role_id"]).is_some(),
             }
         })
@@ -779,25 +1079,38 @@ fn parse_products(v: &Value) -> Vec<Product> {
 /// it always sits right above it (a press on the dim raises the dim) while
 /// its own drop-downs can still open on top. Returns whether the dim was
 /// clicked.
-pub(super) fn modal_frame(ctx: &egui::Context, t: &Theme, id: &str, width: f32, body: impl FnOnce(&mut Ui)) -> bool {
+pub(super) fn modal_frame(
+    ctx: &egui::Context,
+    t: &Theme,
+    id: &str,
+    width: f32,
+    body: impl FnOnce(&mut Ui),
+) -> bool {
     let screen = ctx.screen_rect();
-    let dim = egui::Area::new(egui::Id::new((id, "dim"))).order(Order::Foreground).fixed_pos(screen.min).show(ctx, |ui| {
-        let (_, r) = ui.allocate_exact_size(screen.size(), Sense::click());
-        ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha(170));
-        r.clicked()
-    });
-    let area = egui::Area::new(egui::Id::new(id)).order(Order::Foreground).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
-        Frame::none()
-            .fill(t.surface_high)
-            .rounding(12.0)
-            .stroke(Stroke::new(1.0_f32, t.border_subtle))
-            .shadow(shadow())
-            .show(ui, |ui| {
-                ui.set_width(width);
-                ui.spacing_mut().item_spacing.y = 0.0;
-                body(ui);
-            });
-    });
+    let dim = egui::Area::new(egui::Id::new((id, "dim")))
+        .order(Order::Foreground)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| {
+            let (_, r) = ui.allocate_exact_size(screen.size(), Sense::click());
+            ui.painter()
+                .rect_filled(screen, 0.0, Color32::from_black_alpha(170));
+            r.clicked()
+        });
+    let area = egui::Area::new(egui::Id::new(id))
+        .order(Order::Foreground)
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(ctx, |ui| {
+            Frame::none()
+                .fill(t.surface_high)
+                .rounding(12.0)
+                .stroke(Stroke::new(1.0_f32, t.border_subtle))
+                .shadow(shadow())
+                .show(ui, |ui| {
+                    ui.set_width(width);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    body(ui);
+                });
+        });
     ctx.set_sublayer(dim.response.layer_id, area.response.layer_id);
     dim.inner
 }
@@ -809,7 +1122,17 @@ pub(super) fn close_button(ui: &mut Ui, t: &Theme, at: Pos2, id: &str) -> bool {
     if xr.hovered() {
         ui.painter().rect_filled(x, 6.0, t.bg_hover);
     }
-    ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(14.0), if xr.hovered() { t.header_primary } else { t.interactive_normal });
+    ui.painter().text(
+        x.center(),
+        Align2::CENTER_CENTER,
+        icon::CLOSE,
+        icon_font(14.0),
+        if xr.hovered() {
+            t.header_primary
+        } else {
+            t.interactive_normal
+        },
+    );
     xr.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
@@ -831,10 +1154,17 @@ impl RustCord {
         if self.guild_pages.open.is_some() && !self.guild_page_active() {
             self.guild_pages.open = None;
         }
-        if self.guild_pages.members.is_some() && !matches!(self.guild_pages.open, Some((_, GuildPage::Members, _))) {
+        if self.guild_pages.members.is_some()
+            && !matches!(self.guild_pages.open, Some((_, GuildPage::Members, _)))
+        {
             self.guild_pages.members = None;
         }
-        if self.guild_pages.events.as_ref().is_some_and(|e| Some(e.guild) != self.current_guild) {
+        if self
+            .guild_pages
+            .events
+            .as_ref()
+            .is_some_and(|e| Some(e.guild) != self.current_guild)
+        {
             self.guild_pages.events = None;
         }
     }
@@ -864,17 +1194,28 @@ impl RustCord {
     pub fn open_events(&mut self, guild: Id, create: bool) {
         let can_create = self.store.has_perm(guild, MANAGE_EVENTS | CREATE_EVENTS);
         let draft = (create && can_create).then(|| self.new_event_draft(guild));
-        self.guild_pages.events = Some(EventsPopup { guild, opened_frame: self.ctx.cumulative_pass_nr(), create: draft });
+        self.guild_pages.events = Some(EventsPopup {
+            guild,
+            opened_frame: self.ctx.cumulative_pass_nr(),
+            create: draft,
+        });
         self.server_menu = None;
         let tag = events_tag(guild);
         if !self.api_busy(&tag) {
-            self.api(&tag, Method::GET, format!("/guilds/{guild}/scheduled-events?with_user_count=true"), None);
+            self.api(
+                &tag,
+                Method::GET,
+                format!("/guilds/{guild}/scheduled-events?with_user_count=true"),
+                None,
+            );
         }
     }
 
     /// Voice and stage channels you can see in a server: (id, kind, name).
     fn event_channels(&self, guild: Id) -> Vec<(Id, u8, String)> {
-        let Some(g) = self.store.guilds.get(&guild) else { return Vec::new() };
+        let Some(g) = self.store.guilds.get(&guild) else {
+            return Vec::new();
+        };
         let mut list: Vec<(i32, Id, u8, String)> = g
             .channels
             .iter()
@@ -887,7 +1228,11 @@ impl RustCord {
     }
 
     fn new_event_draft(&self, guild: Id) -> EventDraft {
-        let voice = self.event_channels(guild).into_iter().find(|c| c.1 == channel_kind::GUILD_VOICE).map(|c| c.0);
+        let voice = self
+            .event_channels(guild)
+            .into_iter()
+            .find(|c| c.1 == channel_kind::GUILD_VOICE)
+            .map(|c| c.0);
         match voice {
             Some(v) => EventDraft::new(2, Some(v)),
             None => EventDraft::new(3, None),
@@ -898,15 +1243,25 @@ impl RustCord {
     pub(super) fn sidebar_banner(&self, gid: Id) -> Option<String> {
         let g = &self.store.guilds.get(&gid)?.guild;
         let hash = g.banner.as_deref()?;
-        let allowed = has_feature(g, "BANNER") || has_feature(g, "ANIMATED_BANNER") || g.premium_tier.unwrap_or(0) >= 2;
+        let allowed = has_feature(g, "BANNER")
+            || has_feature(g, "ANIMATED_BANNER")
+            || g.premium_tier.unwrap_or(0) >= 2;
         // Static even when animated: a playing banner would redraw all the time.
         allowed.then(|| format!("https://cdn.discordapp.com/banners/{gid}/{hash}.png?size=480"))
     }
 
     /// Top of a server's channel list: the rest of the banner, the Boost Goal
     /// bar and the Events / Server Shop / Members / Server Boosts rows.
-    pub(super) fn guild_list_header(&mut self, ui: &mut Ui, gid: Id, t: &Theme, banner: Option<&str>) {
-        let Some(gs) = self.store.guilds.get(&gid) else { return };
+    pub(super) fn guild_list_header(
+        &mut self,
+        ui: &mut Ui,
+        gid: Id,
+        t: &Theme,
+        banner: Option<&str>,
+    ) {
+        let Some(gs) = self.store.guilds.get(&gid) else {
+            return;
+        };
         let (_, boosts) = boost_level(&gs.guild);
         let goal = super::boosts::boost_goal(&gs.guild);
         let bar = gs.guild.premium_progress_bar_enabled.unwrap_or(false);
@@ -927,45 +1282,102 @@ impl RustCord {
         let mut open: Option<Option<GuildPage>> = None;
         if bar {
             // Discord: a 26 px pill 12 px in from both sides, then a divider.
-            let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
-            let b = Rect::from_min_max(pos2(r.left() + 12.0, r.top()), pos2(r.right() - 13.0, r.bottom()));
+            let (r, resp) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
+            let b = Rect::from_min_max(
+                pos2(r.left() + 12.0, r.top()),
+                pos2(r.right() - 13.0, r.bottom()),
+            );
             paint_boost_bar(ui, b, goal, boosts, resp.hovered(), t);
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if resp
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
                 open = Some(Some(GuildPage::Boosts));
             }
             ui.add_space(12.0);
             let y = ui.cursor().top() + 0.5;
             let x = ui.max_rect().x_range();
-            ui.painter().hline((x.min + 16.0)..=(x.max - 16.0), y, Stroke::new(1.0_f32, t.border_subtle));
+            ui.painter().hline(
+                (x.min + 16.0)..=(x.max - 16.0),
+                y,
+                Stroke::new(1.0_f32, t.border_subtle),
+            );
             ui.add_space(13.0);
         }
         let events_label = match self.api_result(&events_tag(gid)) {
-            Some(Ok(v)) => match v.as_array().map(|a| a.iter().filter(|e| matches!(e["status"].as_u64(), Some(1 | 2))).count()).unwrap_or(0) {
+            Some(Ok(v)) => match v
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter(|e| matches!(e["status"].as_u64(), Some(1 | 2)))
+                        .count()
+                })
+                .unwrap_or(0)
+            {
                 0 => "Events".to_string(),
                 1 => "1 Event".to_string(),
                 n => format!("{n} Events"),
             },
             _ => "Events".to_string(),
         };
-        let shown = self.guild_pages.open.filter(|_| self.guild_page_active()).map(|(_, p, _)| p);
-        let events_open = self.guild_pages.events.as_ref().is_some_and(|e| e.guild == gid);
+        let shown = self
+            .guild_pages
+            .open
+            .filter(|_| self.guild_page_active())
+            .map(|(_, p, _)| p);
+        let events_open = self
+            .guild_pages
+            .events
+            .as_ref()
+            .is_some_and(|e| e.guild == gid);
         if header_row(ui, t, Some(G_CALENDAR), &events_label, events_open).clicked() {
             open = Some(None);
         }
-        if shop && header_row(ui, t, Some(icon::SHOP), "Server Shop", shown == Some(GuildPage::Shop)).clicked() {
+        if shop
+            && header_row(
+                ui,
+                t,
+                Some(icon::SHOP),
+                "Server Shop",
+                shown == Some(GuildPage::Shop),
+            )
+            .clicked()
+        {
             open = Some(Some(GuildPage::Shop));
         }
-        if members && header_row(ui, t, Some(icon::PEOPLE), "Members", shown == Some(GuildPage::Members)).clicked() {
+        if members
+            && header_row(
+                ui,
+                t,
+                Some(icon::PEOPLE),
+                "Members",
+                shown == Some(GuildPage::Members),
+            )
+            .clicked()
+        {
             open = Some(Some(GuildPage::Members));
         }
-        if header_row(ui, t, Some(icon::BOOST), "Server Boosts", shown == Some(GuildPage::Boosts)).clicked() {
+        if header_row(
+            ui,
+            t,
+            Some(icon::BOOST),
+            "Server Boosts",
+            shown == Some(GuildPage::Boosts),
+        )
+        .clicked()
+        {
             open = Some(Some(GuildPage::Boosts));
         }
         // Discord: the divider 11 px under the last row, the category right after.
         ui.add_space(11.0);
         let y = ui.cursor().top() + 0.5;
         let x = ui.max_rect().x_range();
-        ui.painter().hline((x.min + 16.0)..=(x.max - 16.0), y, Stroke::new(1.0_f32, t.border_subtle));
+        ui.painter().hline(
+            (x.min + 16.0)..=(x.max - 16.0),
+            y,
+            Stroke::new(1.0_f32, t.border_subtle),
+        );
         ui.add_space(1.0);
         match open {
             Some(Some(p)) => self.open_guild_page(gid, p),
@@ -976,7 +1388,9 @@ impl RustCord {
 
     /// The page in place of the chat.
     pub fn guild_page_ui(&mut self, ui: &mut Ui) {
-        let Some((gid, page, _)) = self.guild_pages.open else { return };
+        let Some((gid, page, _)) = self.guild_pages.open else {
+            return;
+        };
         match page {
             GuildPage::Boosts => self.boosts_page_ui(ui, gid),
             GuildPage::Members => self.members_page_ui(ui, gid),
@@ -988,7 +1402,9 @@ impl RustCord {
 
     /// Ask Discord's member search for the current query (or the next page).
     fn members_fetch(&mut self, append: bool) {
-        let Some(m) = self.guild_pages.members.as_mut() else { return };
+        let Some(m) = self.guild_pages.members.as_mut() else {
+            return;
+        };
         // Sorting by account age can't page by join date: ask for more at once.
         let (limit, cursor) = match (append, m.sort <= 2) {
             (true, true) => (250, m.rows.last().cloned()),
@@ -1008,18 +1424,26 @@ impl RustCord {
             m.error = None;
         }
         let path = format!("/guilds/{}/members-search", m.guild);
-        self.api_results.retain(|k, _| !k.starts_with("gp:members:") || *k == tag);
+        self.api_results
+            .retain(|k, _| !k.starts_with("gp:members:") || *k == tag);
         self.api(&tag, Method::POST, path, Some(body));
     }
 
     /// Pick up member search answers.
     fn members_poll(&mut self, ctx: &egui::Context) {
-        let Some(seq) = self.guild_pages.members.as_ref().map(|m| m.seq) else { return };
+        let Some(seq) = self.guild_pages.members.as_ref().map(|m| m.seq) else {
+            return;
+        };
         let current = format!("gp:members:{seq}");
         // Answers to searches typed over since.
-        self.api_results.retain(|k, _| !k.starts_with("gp:members:") || *k == current);
-        let Some(result) = self.api_take(&current) else { return };
-        let Some(gid) = self.guild_pages.members.as_ref().map(|m| m.guild) else { return };
+        self.api_results
+            .retain(|k, _| !k.starts_with("gp:members:") || *k == current);
+        let Some(result) = self.api_take(&current) else {
+            return;
+        };
+        let Some(gid) = self.guild_pages.members.as_ref().map(|m| m.guild) else {
+            return;
+        };
         match result {
             Ok(v) if v.get("members").is_none() && v["code"].as_u64() == Some(110_000) => {
                 // "Index not yet available": Discord is indexing the server.
@@ -1041,7 +1465,9 @@ impl RustCord {
                     }
                 }
                 let rows = parse_member_rows(&v);
-                let Some(m) = self.guild_pages.members.as_mut() else { return };
+                let Some(m) = self.guild_pages.members.as_mut() else {
+                    return;
+                };
                 let before = if m.append { m.rows.len() } else { 0 };
                 if m.append {
                     for r in rows {
@@ -1055,7 +1481,8 @@ impl RustCord {
                 }
                 m.total = v["total_result_count"].as_u64();
                 // Done when a page brings nobody new (or RustCord has everyone).
-                m.exhausted = m.rows.len() == before || m.total.is_some_and(|t| m.rows.len() as u64 >= t);
+                m.exhausted =
+                    m.rows.len() == before || m.total.is_some_and(|t| m.rows.len() as u64 >= t);
                 if m.exhausted && !m.rows.is_empty() {
                     m.page = m.page.min((m.rows.len() - 1) / m.per_page);
                 }
@@ -1073,7 +1500,12 @@ impl RustCord {
             Err(e) => {
                 // Member search refused or unknown: show the members RustCord
                 // has already seen in this server instead.
-                let q = self.guild_pages.members.as_ref().map(|m| m.query.to_lowercase()).unwrap_or_default();
+                let q = self
+                    .guild_pages
+                    .members
+                    .as_ref()
+                    .map(|m| m.query.to_lowercase())
+                    .unwrap_or_default();
                 let mut rows: Vec<MemberRow> = self
                     .store
                     .members
@@ -1081,18 +1513,29 @@ impl RustCord {
                     .filter(|((g, _), _)| *g == gid)
                     .filter_map(|((_, u), info)| {
                         let user = self.store.users.get(u)?.clone();
-                        Some(MemberRow { user, nick: info.nick.clone(), roles: info.roles.clone(), joined: None, invite: None, source: None })
+                        Some(MemberRow {
+                            user,
+                            nick: info.nick.clone(),
+                            roles: info.roles.clone(),
+                            joined: None,
+                            invite: None,
+                            source: None,
+                        })
                     })
                     .filter(|r| {
                         q.is_empty()
                             || r.user.id.to_string() == q
                             || r.user.username.to_lowercase().contains(&q)
                             || r.user.display_name().to_lowercase().contains(&q)
-                            || r.nick.as_deref().is_some_and(|n| n.to_lowercase().contains(&q))
+                            || r.nick
+                                .as_deref()
+                                .is_some_and(|n| n.to_lowercase().contains(&q))
                     })
                     .collect();
                 rows.sort_by_key(|r| std::cmp::Reverse(r.user.id));
-                let Some(m) = self.guild_pages.members.as_mut() else { return };
+                let Some(m) = self.guild_pages.members.as_mut() else {
+                    return;
+                };
                 m.total = Some(rows.len() as u64);
                 m.rows = rows;
                 m.page = 0;
@@ -1106,18 +1549,36 @@ impl RustCord {
 
     fn members_page_ui(&mut self, ui: &mut Ui, gid: Id) {
         let t = self.theme.clone();
-        if self.guild_pages.members.as_ref().is_none_or(|m| m.guild != gid) {
+        if self
+            .guild_pages
+            .members
+            .as_ref()
+            .is_none_or(|m| m.guild != gid)
+        {
             self.guild_pages.members = Some(MembersPage::new(gid));
             self.members_fetch(false);
         }
         self.members_poll(ui.ctx());
-        page_header(ui, &t, "gp_members_header", "Members", Some(icon::PEOPLE), |_| {});
+        page_header(
+            ui,
+            &t,
+            "gp_members_header",
+            "Members",
+            Some(icon::PEOPLE),
+            |_| {},
+        );
         let mut action = MembersAction::None;
         let now = Utc::now();
         {
             let store = &self.store;
-            let Some(m) = self.guild_pages.members.as_mut() else { return };
-            let roles: &[Role] = store.guilds.get(&gid).map(|g| g.guild.roles.as_slice()).unwrap_or(&[]);
+            let Some(m) = self.guild_pages.members.as_mut() else {
+                return;
+            };
+            let roles: &[Role] = store
+                .guilds
+                .get(&gid)
+                .map(|g| g.guild.roles.as_slice())
+                .unwrap_or(&[]);
             CentralPanel::default().frame(Frame::none().fill(t.page(t.bg_primary))).show_inside(ui, |ui| {
                 ScrollArea::vertical().id_salt("gp_members_scroll").auto_shrink([false, false]).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
@@ -1442,10 +1903,17 @@ impl RustCord {
 
     fn shop_page_ui(&mut self, ui: &mut Ui, gid: Id) {
         let t = self.theme.clone();
-        let Some(gs) = self.store.guilds.get(&gid) else { return };
+        let Some(gs) = self.store.guilds.get(&gid) else {
+            return;
+        };
         let name = gs.guild.name.clone();
         let manage = self.store.has_perm(gid, permissions::MANAGE_GUILD);
-        let me = self.store.me.as_ref().map(|u| u.display_name().to_string()).unwrap_or_default();
+        let me = self
+            .store
+            .me
+            .as_ref()
+            .map(|u| u.display_name().to_string())
+            .unwrap_or_default();
         let tag = format!("gp:shop:{gid}");
         let products: Option<Vec<Product>> = match self.api_result(&tag) {
             None if self.api_busy(&tag) => None,
@@ -1455,10 +1923,16 @@ impl RustCord {
         };
         let empty = products.as_ref().is_some_and(|p| p.is_empty());
         let mut open_web = false;
-        page_header(ui, &t, "gp_shop_header", "Server Shop", Some(icon::SHOP), |ui| {
-            if manage && empty {
-                ui.add_space(8.0);
-                Frame::none()
+        page_header(
+            ui,
+            &t,
+            "gp_shop_header",
+            "Server Shop",
+            Some(icon::SHOP),
+            |ui| {
+                if manage && empty {
+                    ui.add_space(8.0);
+                    Frame::none()
                     .rounding(6.0)
                     .stroke(Stroke::new(1.0_f32, t.border_subtle))
                     .inner_margin(Margin::symmetric(10.0, 4.0))
@@ -1469,8 +1943,9 @@ impl RustCord {
                             ui.label(RichText::new("Your members can't see this page until a product is published.").size(12.5).color(t.text_muted));
                         });
                     });
-            }
-        });
+                }
+            },
+        );
         CentralPanel::default().frame(Frame::none().fill(t.page(t.bg_primary))).show_inside(ui, |ui| {
             ScrollArea::vertical().id_salt("gp_shop_scroll").auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -1614,14 +2089,18 @@ impl RustCord {
             });
         });
         if open_web {
-            self.ctx.open_url(egui::OpenUrl::new_tab(format!("https://discord.com/channels/{gid}/shop")));
+            self.ctx.open_url(egui::OpenUrl::new_tab(format!(
+                "https://discord.com/channels/{gid}/shop"
+            )));
         }
     }
 
     // ---- Events -------------------------------------------------------------
 
     pub fn events_popup_ui(&mut self, ctx: &egui::Context) {
-        let Some(mut pop) = self.guild_pages.events.take() else { return };
+        let Some(mut pop) = self.guild_pages.events.take() else {
+            return;
+        };
         let t = self.theme.clone();
         let gid = pop.guild;
         if let Some(result) = self.api_take("gp:event-create") {
@@ -1630,7 +2109,12 @@ impl RustCord {
                     pop.create = None;
                     self.toast("Event created.", false);
                     let tag = events_tag(gid);
-                    self.api(&tag, Method::GET, format!("/guilds/{gid}/scheduled-events?with_user_count=true"), None);
+                    self.api(
+                        &tag,
+                        Method::GET,
+                        format!("/guilds/{gid}/scheduled-events?with_user_count=true"),
+                        None,
+                    );
                 }
                 Err(e) => {
                     if let Some(d) = pop.create.as_mut() {
@@ -1642,37 +2126,89 @@ impl RustCord {
         let creating = self.api_busy("gp:event-create");
         let can_create = self.store.has_perm(gid, MANAGE_EVENTS | CREATE_EVENTS);
         let can_roles = self.store.has_perm(gid, permissions::MANAGE_ROLES);
-        let events: Option<Result<Vec<EventCard>, String>> = match self.api_result(&events_tag(gid)) {
+        let events: Option<Result<Vec<EventCard>, String>> = match self.api_result(&events_tag(gid))
+        {
             None => None,
             Some(Ok(v)) => Some(Ok(parse_events(v, &self.store))),
             Some(Err(e)) => Some(Err(e.clone())),
         };
-        let chans = if pop.create.is_some() { self.event_channels(gid) } else { Vec::new() };
-        let default_draft = if can_create && pop.create.is_none() { Some(self.new_event_draft(gid)) } else { None };
+        let chans = if pop.create.is_some() {
+            self.event_channels(gid)
+        } else {
+            Vec::new()
+        };
+        let default_draft = if can_create && pop.create.is_none() {
+            Some(self.new_event_draft(gid))
+        } else {
+            None
+        };
         let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
         let mut submit: Option<Value> = None;
         let mut open_settings = false;
         let width = if pop.create.is_some() { 500.0 } else { 600.0 };
-        let dim = modal_frame(ctx, &t, "events_popup", width, |ui| match pop.create.as_mut() {
-            None => {
-                // Header: Events | Create Event, close.
-                let (bar, _) = ui.allocate_exact_size(vec2(width, 60.0), Sense::hover());
-                ui.painter().text(pos2(bar.left() + 28.0, bar.center().y), Align2::CENTER_CENTER, G_CALENDAR, icon_font(18.0), t.header_primary);
-                let title = ui.painter().text(pos2(bar.left() + 44.0, bar.center().y), Align2::LEFT_CENTER, "Events", strong(16.0), t.header_primary);
-                if can_create {
-                    let x = title.right() + 14.0;
-                    ui.painter().vline(x, (bar.center().y - 10.0)..=(bar.center().y + 10.0), Stroke::new(1.0_f32, t.border_subtle));
-                    let b = Rect::from_min_size(pos2(x + 14.0, bar.center().y - 15.0), vec2(112.0, 30.0));
-                    let br = ui.interact(b, egui::Id::new("events_create_btn"), Sense::click());
-                    ui.painter().rect_filled(b, 8.0, if br.hovered() { BRAND.lerp_to_gamma(Color32::BLACK, 0.12) } else { BRAND });
-                    ui.painter().text(b.center(), Align2::CENTER_CENTER, "Create Event", strong(13.5), Color32::WHITE);
-                    if br.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        pop.create = default_draft;
+        let dim = modal_frame(ctx, &t, "events_popup", width, |ui| {
+            match pop.create.as_mut() {
+                None => {
+                    // Header: Events | Create Event, close.
+                    let (bar, _) = ui.allocate_exact_size(vec2(width, 60.0), Sense::hover());
+                    ui.painter().text(
+                        pos2(bar.left() + 28.0, bar.center().y),
+                        Align2::CENTER_CENTER,
+                        G_CALENDAR,
+                        icon_font(18.0),
+                        t.header_primary,
+                    );
+                    let title = ui.painter().text(
+                        pos2(bar.left() + 44.0, bar.center().y),
+                        Align2::LEFT_CENTER,
+                        "Events",
+                        strong(16.0),
+                        t.header_primary,
+                    );
+                    if can_create {
+                        let x = title.right() + 14.0;
+                        ui.painter().vline(
+                            x,
+                            (bar.center().y - 10.0)..=(bar.center().y + 10.0),
+                            Stroke::new(1.0_f32, t.border_subtle),
+                        );
+                        let b = Rect::from_min_size(
+                            pos2(x + 14.0, bar.center().y - 15.0),
+                            vec2(112.0, 30.0),
+                        );
+                        let br = ui.interact(b, egui::Id::new("events_create_btn"), Sense::click());
+                        ui.painter().rect_filled(
+                            b,
+                            8.0,
+                            if br.hovered() {
+                                BRAND.lerp_to_gamma(Color32::BLACK, 0.12)
+                            } else {
+                                BRAND
+                            },
+                        );
+                        ui.painter().text(
+                            b.center(),
+                            Align2::CENTER_CENTER,
+                            "Create Event",
+                            strong(13.5),
+                            Color32::WHITE,
+                        );
+                        if br.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                            pop.create = default_draft;
+                        }
                     }
-                }
-                close |= close_button(ui, &t, pos2(bar.right() - 26.0, bar.center().y), "events_popup");
-                ui.painter().hline(bar.x_range(), bar.bottom() - 0.5, Stroke::new(1.0_f32, t.border_subtle));
-                ScrollArea::vertical().id_salt("events_list").max_height(480.0).auto_shrink([false, true]).show(ui, |ui| {
+                    close |= close_button(
+                        ui,
+                        &t,
+                        pos2(bar.right() - 26.0, bar.center().y),
+                        "events_popup",
+                    );
+                    ui.painter().hline(
+                        bar.x_range(),
+                        bar.bottom() - 0.5,
+                        Stroke::new(1.0_f32, t.border_subtle),
+                    );
+                    ScrollArea::vertical().id_salt("events_list").max_height(480.0).auto_shrink([false, true]).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     match &events {
                         None => {
@@ -1722,19 +2258,37 @@ impl RustCord {
                         }
                     }
                 });
-            }
-            Some(d) => {
-                // Steps: Location, Event Info, Review.
-                let (bar, _) = ui.allocate_exact_size(vec2(width, 52.0), Sense::hover());
-                let seg_w = (width - 32.0 - 16.0) / 3.0;
-                for (i, label) in ["Location", "Event Info", "Review"].iter().enumerate() {
-                    let x = bar.left() + 16.0 + i as f32 * (seg_w + 8.0);
-                    let s = Rect::from_min_size(pos2(x, bar.top() + 16.0), vec2(seg_w, 4.0));
-                    ui.painter().rect_filled(s, 2.0, if i as u8 <= d.step { BRAND } else { overlay(0.2) });
-                    let c = if i as u8 == d.step { t.header_primary } else { t.text_muted };
-                    ui.painter().text(pos2(x, bar.top() + 34.0), Align2::LEFT_CENTER, *label, FontId::proportional(12.5), c);
                 }
-                Frame::none().inner_margin(Margin { left: 16.0, right: 16.0, top: 8.0, bottom: 16.0 }).show(ui, |ui| {
+                Some(d) => {
+                    // Steps: Location, Event Info, Review.
+                    let (bar, _) = ui.allocate_exact_size(vec2(width, 52.0), Sense::hover());
+                    let seg_w = (width - 32.0 - 16.0) / 3.0;
+                    for (i, label) in ["Location", "Event Info", "Review"].iter().enumerate() {
+                        let x = bar.left() + 16.0 + i as f32 * (seg_w + 8.0);
+                        let s = Rect::from_min_size(pos2(x, bar.top() + 16.0), vec2(seg_w, 4.0));
+                        ui.painter().rect_filled(
+                            s,
+                            2.0,
+                            if i as u8 <= d.step {
+                                BRAND
+                            } else {
+                                overlay(0.2)
+                            },
+                        );
+                        let c = if i as u8 == d.step {
+                            t.header_primary
+                        } else {
+                            t.text_muted
+                        };
+                        ui.painter().text(
+                            pos2(x, bar.top() + 34.0),
+                            Align2::LEFT_CENTER,
+                            *label,
+                            FontId::proportional(12.5),
+                            c,
+                        );
+                    }
+                    Frame::none().inner_margin(Margin { left: 16.0, right: 16.0, top: 8.0, bottom: 16.0 }).show(ui, |ui| {
                     ui.set_width(width - 32.0);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let heading = |ui: &mut Ui, title: &str, sub: &str| {
@@ -1892,13 +2446,19 @@ impl RustCord {
                         });
                     });
                 });
+                }
             }
         });
         if dim && pop.create.is_none() && ctx.cumulative_pass_nr() > pop.opened_frame + 1 {
             close = true;
         }
         if let Some(body) = submit {
-            self.api("gp:event-create", Method::POST, format!("/guilds/{gid}/scheduled-events"), Some(body));
+            self.api(
+                "gp:event-create",
+                Method::POST,
+                format!("/guilds/{gid}/scheduled-events"),
+                Some(body),
+            );
         }
         if open_settings {
             self.open_server_settings(gid);

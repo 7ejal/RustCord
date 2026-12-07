@@ -10,6 +10,7 @@ mod image_filename;
 mod member_count;
 mod message_logger;
 pub mod message_select;
+mod native_ui;
 mod no_blocked_messages;
 mod no_reply_mention;
 mod platform_indicators;
@@ -21,7 +22,6 @@ mod text_replace;
 mod translate;
 pub mod ui_plugins;
 mod unindent;
-mod native_ui;
 
 pub use always_trust::AlwaysTrust;
 pub use anonymise_file_names::AnonymiseFileNames;

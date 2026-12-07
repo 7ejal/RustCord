@@ -20,18 +20,33 @@ fn main() {
     system_dlls_only();
     let opts = Options::from_args();
     init_com();
-    let Ok(me) = std::env::current_exe() else { std::process::exit(1) };
+    let Ok(me) = std::env::current_exe() else {
+        std::process::exit(1)
+    };
 
     let Some(dir) = opts.remove.clone() else {
         // First stage, in the install folder.
-        let Some(dir) = me.parent().map(|p| p.to_path_buf()) else { std::process::exit(1) };
+        let Some(dir) = me.parent().map(|p| p.to_path_buf()) else {
+            std::process::exit(1)
+        };
         let mut delete_data = opts.delete_data;
         if !opts.silent {
-            let running = if running_from(&dir).is_empty() { "" } else { "\n\nRustCord is open: it is closed first." };
-            let page = Page::new(Icon::App, format!("Remove {APP}?"), format!("This removes {APP} and its shortcuts from this computer.{running}"))
-                .button(REMOVE, "Remove")
-                .button(CANCEL, "Cancel")
-                .checkbox("Also delete my settings, cache and saved login", delete_data);
+            let running = if running_from(&dir).is_empty() {
+                ""
+            } else {
+                "\n\nRustCord is open: it is closed first."
+            };
+            let page = Page::new(
+                Icon::App,
+                format!("Remove {APP}?"),
+                format!("This removes {APP} and its shortcuts from this computer.{running}"),
+            )
+            .button(REMOVE, "Remove")
+            .button(CANCEL, "Cancel")
+            .checkbox(
+                "Also delete my settings, cache and saved login",
+                delete_data,
+            );
             let (button, ticked) = show(page);
             if button != REMOVE {
                 return;
@@ -43,16 +58,22 @@ fn main() {
         if delete_data {
             log_out_everywhere(&dir);
         }
-        let temp = std::env::temp_dir().join(format!("rustcord-uninstall-{}.exe", std::process::id()));
+        let temp =
+            std::env::temp_dir().join(format!("rustcord-uninstall-{}.exe", std::process::id()));
         if let Err(e) = std::fs::copy(&me, &temp) {
             if !opts.silent {
-                error(&format!("{APP} wasn't removed"), &format!("Couldn't start removing it: {e}"));
+                error(
+                    &format!("{APP} wasn't removed"),
+                    &format!("Couldn't start removing it: {e}"),
+                );
             }
             std::process::exit(1);
         }
         let mut cmd = std::process::Command::new(&temp);
         // (Not started in the install folder, which it could then not remove.)
-        cmd.arg("--remove").arg(&dir).current_dir(std::env::temp_dir());
+        cmd.arg("--remove")
+            .arg(&dir)
+            .current_dir(std::env::temp_dir());
         if opts.silent {
             cmd.arg("/S");
         }
@@ -71,17 +92,27 @@ fn main() {
         std::process::exit(1);
     }
     close_running(&dir);
-    let files: Vec<_> = [EXE, UNINSTALLER].iter().flat_map(|name| ["exe", "old", "new"].map(|ext| dir.join(name).with_extension(ext))).collect();
+    let files: Vec<_> = [EXE, UNINSTALLER]
+        .iter()
+        .flat_map(|name| ["exe", "old", "new"].map(|ext| dir.join(name).with_extension(ext)))
+        .collect();
     let mut removed = false;
     for attempt in 0..40 {
         // (The first stage needs a moment to exit and let go of its file.)
-        if files.iter().filter(|f| f.exists()).all(|f| std::fs::remove_file(f).is_ok()) {
+        if files
+            .iter()
+            .filter(|f| f.exists())
+            .all(|f| std::fs::remove_file(f).is_ok())
+        {
             removed = true;
             break;
         }
         if attempt < 20 || opts.silent {
             std::thread::sleep(std::time::Duration::from_millis(250));
-        } else if !retry(&format!("{APP} is still running"), "Close it (also from the tray icon), then choose Retry.") {
+        } else if !retry(
+            &format!("{APP} is still running"),
+            "Close it (also from the tray icon), then choose Retry.",
+        ) {
             break;
         }
     }
@@ -100,12 +131,26 @@ fn main() {
             delete_user_data();
         }
         if !opts.silent {
-            let kept = if opts.delete_data { "Your settings, cache and saved login were deleted too." } else { "Your settings and login are kept, in case you install it again." };
-            let folder = if dir.exists() { format!("\n\nThe folder {} holds other files and was left in place.", dir.display()) } else { String::new() };
+            let kept = if opts.delete_data {
+                "Your settings, cache and saved login were deleted too."
+            } else {
+                "Your settings and login are kept, in case you install it again."
+            };
+            let folder = if dir.exists() {
+                format!(
+                    "\n\nThe folder {} holds other files and was left in place.",
+                    dir.display()
+                )
+            } else {
+                String::new()
+            };
             info(&format!("{APP} was removed"), &format!("{kept}{folder}"));
         }
     } else if !opts.silent {
-        error(&format!("{APP} wasn't removed"), &format!("Files in {} are still in use.", dir.display()));
+        error(
+            &format!("{APP} wasn't removed"),
+            &format!("Files in {} are still in use.", dir.display()),
+        );
     }
     delete_after_exit(&me);
     std::process::exit(if removed { 0 } else { 1 });

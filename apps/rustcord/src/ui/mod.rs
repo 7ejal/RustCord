@@ -1,69 +1,70 @@
 //! egui rendering. Each submodule adds `impl RustCord` blocks.
 
+pub mod boosts;
 mod call;
 mod chat;
 mod chat_placeholder;
-pub mod emoji_frecency;
 mod compose_tools;
 mod connections;
 mod embeds;
-pub mod reactions;
+pub mod emoji_frecency;
 mod expression;
 pub mod forum;
-mod friends;
 pub mod friend_nickname;
+mod friends;
 pub mod guild_pages;
-pub mod boosts;
 pub mod interactions;
 mod login;
 mod members;
 mod mentions;
-pub mod search;
 pub mod motion;
 mod popups;
 pub mod process_viewer;
 mod profile;
+pub mod reactions;
+pub mod search;
 pub use profile::ProfileMore;
+pub mod add_server;
+pub mod app_directory;
+pub mod autoscroll;
+pub mod badges;
+mod brand_icons;
+pub mod channel_menu;
+mod experimental;
+pub mod group_dm;
+pub mod guild_menu;
+pub mod invite;
+pub mod leaving;
+pub mod moderation;
 mod profile_effect;
 mod profile_theme;
+pub mod request_log;
 mod server;
 mod server_settings;
-pub mod tag_badges;
-pub mod tag_adopt;
 mod settings;
 mod settings_icons;
 mod shortcuts;
-mod brand_icons;
 mod sidebar;
-mod typing_fx;
-pub mod voice_menu;
 pub mod soundboard;
-pub mod badges;
-pub mod invite;
+pub mod spam_warnings;
+pub mod spotify_player;
 mod store;
 pub mod switch_accounts;
-pub mod moderation;
-pub mod guild_menu;
-pub mod channel_menu;
-pub mod user_guild_settings;
-pub mod group_dm;
-pub mod autoscroll;
-pub mod add_server;
-pub mod request_log;
-mod experimental;
-pub mod spam_warnings;
-pub mod leaving;
-pub mod spotify_player;
-pub mod app_directory;
-pub mod voice_notice;
+pub mod tag_adopt;
+pub mod tag_badges;
+mod typing_fx;
 pub mod updates;
+pub mod user_guild_settings;
+pub mod voice_menu;
+pub mod voice_notice;
 
 use crate::app::{RustCord, Screen};
 use crate::style::{color_for, icon, icon_font, Theme};
 use discord::model::channel_kind;
 use eframe::egui::{
-    self, pos2, vec2, viewport::ResizeDirection, Align2, CentralPanel, Color32, CursorIcon, FontId, Frame, Margin,
-    Order, Rect, Response, Sense, SidePanel, Stroke, TopBottomPanel, Ui, ViewportCommand,
+    self, pos2, vec2, viewport::ResizeDirection, Align2, CentralPanel, Color32, CursorIcon, FontId,
+    Frame, Margin, Order, Rect, Response, Sense, SidePanel, Stroke, TopBottomPanel, Ui,
+    ViewportCommand,
 };
 use std::time::Duration;
 
@@ -92,7 +93,14 @@ impl RustCord {
             Screen::Main => match self.current_guild {
                 Some(crate::app::FAVORITES) => Some((None, "Favourites".into())),
                 // A server without an icon gets its acronym tile, as in Discord.
-                Some(g) => self.store.guilds.get(&g).map(|gs| (gs.guild.icon_url(32).or_else(|| Some(format!("acronym:{}", acronym(&gs.guild.name)))), gs.guild.name.clone())),
+                Some(g) => self.store.guilds.get(&g).map(|gs| {
+                    (
+                        gs.guild
+                            .icon_url(32)
+                            .or_else(|| Some(format!("acronym:{}", acronym(&gs.guild.name)))),
+                        gs.guild.name.clone(),
+                    )
+                }),
                 None if self.friends_open || self.current_channel.is_none() => {
                     use crate::features::StorePage;
                     // Discord: the page's own icon before its name.
@@ -114,23 +122,58 @@ impl RustCord {
         TopBottomPanel::top("title_bar")
             .exact_height(TITLE_BAR)
             .show_separator_line(false)
-            .frame(Frame::none().fill(if t.gradient.is_some() { Color32::TRANSPARENT } else { t.bg_tertiary }))
+            .frame(Frame::none().fill(if t.gradient.is_some() {
+                Color32::TRANSPARENT
+            } else {
+                t.bg_tertiary
+            }))
             .show(ctx, |ui| {
                 let bar = ui.max_rect();
                 paint_theme_surface(ctx, ui.painter(), bar, 0.0, surface::FRAME, &t);
                 // Window buttons. macOS has the window's own traffic lights,
                 // at the left end instead; Windows' own title bar has its own.
                 let mut x = bar.right();
-                let own_buttons = if cfg!(target_os = "macos") || self.native_frame { 0 } else { 3 };
-                for (tip, cmd) in [("Close", 0), (if maximized { "Restore" } else { "Maximize" }, 1), ("Minimize", 2)].into_iter().take(own_buttons) {
+                let own_buttons = if cfg!(target_os = "macos") || self.native_frame {
+                    0
+                } else {
+                    3
+                };
+                for (tip, cmd) in [
+                    ("Close", 0),
+                    (if maximized { "Restore" } else { "Maximize" }, 1),
+                    ("Minimize", 2),
+                ]
+                .into_iter()
+                .take(own_buttons)
+                {
                     let r = Rect::from_min_max(pos2(x - 46.0, bar.top()), pos2(x, bar.bottom()));
                     x -= 46.0;
-                    let b = ui.interact(r, egui::Id::new(("window_btn", cmd)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let b = ui
+                        .interact(r, egui::Id::new(("window_btn", cmd)), Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
                     if b.hovered() {
-                        ui.painter().rect_filled(r, 0.0, if cmd == 0 { Color32::from_rgb(0xda, 0x37, 0x3c) } else { t.bg_hover });
+                        ui.painter().rect_filled(
+                            r,
+                            0.0,
+                            if cmd == 0 {
+                                Color32::from_rgb(0xda, 0x37, 0x3c)
+                            } else {
+                                t.bg_hover
+                            },
+                        );
                     }
-                    let c = if b.hovered() && cmd == 0 { Color32::WHITE } else { t.interactive_normal };
-                    paint_caption_glyph(ui.painter(), ui.painter().round_pos_to_pixels(r.center()), cmd, maximized, c);
+                    let c = if b.hovered() && cmd == 0 {
+                        Color32::WHITE
+                    } else {
+                        t.interactive_normal
+                    };
+                    paint_caption_glyph(
+                        ui.painter(),
+                        ui.painter().round_pos_to_pixels(r.center()),
+                        cmd,
+                        maximized,
+                        c,
+                    );
                     if b.on_hover_text(tip).clicked() {
                         match cmd {
                             0 => ctx.send_viewport_cmd(ViewportCommand::Close),
@@ -144,16 +187,32 @@ impl RustCord {
                 let mut open_inbox = None;
                 if main {
                     x -= 8.0;
-                    for (glyph, tip, which) in [(icon::HELP, "Help", 0), (icon::INBOX, "Inbox", 1)] {
-                        let r = Rect::from_center_size(pos2(x - 14.0, bar.center().y), vec2(28.0, 24.0));
+                    for (glyph, tip, which) in [(icon::HELP, "Help", 0), (icon::INBOX, "Inbox", 1)]
+                    {
+                        let r = Rect::from_center_size(
+                            pos2(x - 14.0, bar.center().y),
+                            vec2(28.0, 24.0),
+                        );
                         x -= 32.0;
-                        let b = ui.interact(r, egui::Id::new(("title_tool", which)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                        let b = ui
+                            .interact(r, egui::Id::new(("title_tool", which)), Sense::click())
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
                         let active = which == 1 && self.inbox.is_some();
                         if b.hovered() || active {
                             ui.painter().rect_filled(r, 4.0, t.bg_hover);
                         }
-                        let c = if b.hovered() || active { t.header_primary } else { t.interactive_normal };
-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, glyph, icon_font(15.0), c);
+                        let c = if b.hovered() || active {
+                            t.header_primary
+                        } else {
+                            t.interactive_normal
+                        };
+                        ui.painter().text(
+                            r.center(),
+                            Align2::CENTER_CENTER,
+                            glyph,
+                            icon_font(15.0),
+                            c,
+                        );
                         if b.on_hover_text(tip).clicked() {
                             if which == 0 {
                                 ctx.open_url(egui::OpenUrl::new_tab("https://support.discord.com"));
@@ -167,15 +226,32 @@ impl RustCord {
                 // the update is installed, greyed while it downloads.
                 let mut update = false;
                 if let Some(ready) = self.updater.as_ref().and_then(|u| u.title_bar_button()) {
-                    let r = Rect::from_center_size(pos2(x - 14.0, bar.center().y), vec2(28.0, 24.0));
+                    let r =
+                        Rect::from_center_size(pos2(x - 14.0, bar.center().y), vec2(28.0, 24.0));
                     x -= 32.0;
-                    let b = ui.interact(r, egui::Id::new("title_update"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let b = ui
+                        .interact(r, egui::Id::new("title_update"), Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
                     if ready && b.hovered() {
                         ui.painter().rect_filled(r, 4.0, t.bg_hover);
                     }
                     let green = updates::GREEN;
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::DOWNLOAD, icon_font(15.0), if ready { green } else { green.gamma_multiply(0.5) });
-                    let b = b.on_hover_text(if ready { updates::READY } else { updates::DOWNLOADING });
+                    ui.painter().text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        icon::DOWNLOAD,
+                        icon_font(15.0),
+                        if ready {
+                            green
+                        } else {
+                            green.gamma_multiply(0.5)
+                        },
+                    );
+                    let b = b.on_hover_text(if ready {
+                        updates::READY
+                    } else {
+                        updates::DOWNLOADING
+                    });
                     update = ready && b.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
                 }
                 if update {
@@ -183,22 +259,57 @@ impl RustCord {
                 }
                 // Back / forward, far left (on macOS after the traffic lights,
                 // which full screen hides).
-                let traffic_lights = cfg!(target_os = "macos") && !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                let traffic_lights = cfg!(target_os = "macos")
+                    && !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
                 let mut left = bar.left() + if traffic_lights { 76.0 } else { 8.0 };
                 let mut nav = None;
                 if main {
                     for (glyph, tip, fwd, enabled) in [
                         (icon::BACK, "Back", false, !self.nav_back.is_empty()),
-                        (icon::FORWARD_NAV, "Forward", true, !self.nav_forward.is_empty()),
+                        (
+                            icon::FORWARD_NAV,
+                            "Forward",
+                            true,
+                            !self.nav_forward.is_empty(),
+                        ),
                     ] {
-                        let r = Rect::from_min_size(pos2(left, bar.center().y - 12.0), vec2(28.0, 24.0));
+                        let r = Rect::from_min_size(
+                            pos2(left, bar.center().y - 12.0),
+                            vec2(28.0, 24.0),
+                        );
                         left += 30.0;
-                        let b = ui.interact(r, egui::Id::new(("title_nav", fwd)), if enabled { Sense::click() } else { Sense::hover() }).on_hover_cursor(if enabled { egui::CursorIcon::PointingHand } else { egui::CursorIcon::Default });
+                        let b = ui
+                            .interact(
+                                r,
+                                egui::Id::new(("title_nav", fwd)),
+                                if enabled {
+                                    Sense::click()
+                                } else {
+                                    Sense::hover()
+                                },
+                            )
+                            .on_hover_cursor(if enabled {
+                                egui::CursorIcon::PointingHand
+                            } else {
+                                egui::CursorIcon::Default
+                            });
                         if enabled && b.hovered() {
                             ui.painter().rect_filled(r, 4.0, t.bg_hover);
                         }
-                        let c = if !enabled { t.interactive_normal.gamma_multiply(0.35) } else if b.hovered() { t.header_primary } else { t.interactive_normal };
-                        ui.painter().text(r.center(), Align2::CENTER_CENTER, glyph, icon_font(12.0), c);
+                        let c = if !enabled {
+                            t.interactive_normal.gamma_multiply(0.35)
+                        } else if b.hovered() {
+                            t.header_primary
+                        } else {
+                            t.interactive_normal
+                        };
+                        ui.painter().text(
+                            r.center(),
+                            Align2::CENTER_CENTER,
+                            glyph,
+                            icon_font(12.0),
+                            c,
+                        );
                         if enabled && b.on_hover_text(tip).clicked() {
                             nav = Some(fwd);
                         }
@@ -230,14 +341,25 @@ impl RustCord {
                 // Where you are, centred.
                 // Discord: 14 px medium, a 16 px icon (4 px corners) 8 px before it.
                 if let Some((icon_url, label)) = location {
-                    let galley = ui.painter().layout_no_wrap(label, crate::style::medium(14.0), t.text_normal);
+                    let galley = ui.painter().layout_no_wrap(
+                        label,
+                        crate::style::medium(14.0),
+                        t.text_normal,
+                    );
                     let w = galley.size().x + if icon_url.is_some() { 24.0 } else { 0.0 };
                     let mut pos = pos2(bar.center().x - w / 2.0, bar.center().y);
                     if let Some(u) = icon_url {
                         let r = Rect::from_center_size(pos2(pos.x + 8.0, pos.y), vec2(16.0, 16.0));
                         if let Some(a) = u.strip_prefix("acronym:") {
-                            ui.painter().rect_filled(r, 4.0, Color32::from_rgb(15, 15, 29));
-                            ui.painter().text(r.center(), Align2::CENTER_CENTER, a, crate::style::medium(6.0), t.text_normal);
+                            ui.painter()
+                                .rect_filled(r, 4.0, Color32::from_rgb(15, 15, 29));
+                            ui.painter().text(
+                                r.center(),
+                                Align2::CENTER_CENTER,
+                                a,
+                                crate::style::medium(6.0),
+                                t.text_normal,
+                            );
                         } else if let Some(g) = u.strip_prefix("glyph:") {
                             paint_icon(ui.painter(), r, g, t.interactive_normal);
                         } else if u == "logo:" {
@@ -249,7 +371,11 @@ impl RustCord {
                         }
                         pos.x += 24.0;
                     }
-                    ui.painter().galley(pos2(pos.x, pos.y - galley.size().y / 2.0), galley, t.text_normal);
+                    ui.painter().galley(
+                        pos2(pos.x, pos.y - galley.size().y / 2.0),
+                        galley,
+                        t.text_normal,
+                    );
                 }
             });
         self.resize_edges(ctx);
@@ -259,13 +385,23 @@ impl RustCord {
     /// windows, and Windows ones with Windows' own title bar, keep their
     /// frame, which resizes them.)
     fn resize_edges(&self, ctx: &egui::Context) {
-        if cfg!(target_os = "macos") || self.native_frame || ctx.input(|i| i.viewport().maximized.unwrap_or(false)) {
+        if cfg!(target_os = "macos")
+            || self.native_frame
+            || ctx.input(|i| i.viewport().maximized.unwrap_or(false))
+        {
             return;
         }
-        let Some(p) = ctx.input(|i| i.pointer.hover_pos()) else { return };
+        let Some(p) = ctx.input(|i| i.pointer.hover_pos()) else {
+            return;
+        };
         let r = ctx.screen_rect();
         const E: f32 = 5.0;
-        let (l, rt, tp, b) = (p.x - r.left() < E, r.right() - p.x < E, p.y - r.top() < E, r.bottom() - p.y < E);
+        let (l, rt, tp, b) = (
+            p.x - r.left() < E,
+            r.right() - p.x < E,
+            p.y - r.top() < E,
+            r.bottom() - p.y < E,
+        );
         let dir = match (l, rt, tp, b) {
             (true, _, true, _) => Some((ResizeDirection::NorthWest, CursorIcon::ResizeNwSe)),
             (_, true, true, _) => Some((ResizeDirection::NorthEast, CursorIcon::ResizeNeSw)),
@@ -304,29 +440,47 @@ impl RustCord {
         let notice = self.voice_notice_shown();
         self.voice_notice_ui(ctx);
         if self.captcha.is_none() && !self.prefs.streamer_mode {
-            let notices=self.rencord.visible_notices();
-            if !notices.is_empty(){
+            let notices = self.rencord.visible_notices();
+            if !notices.is_empty() {
                 egui::TopBottomPanel::top("rencord_local_notices")
                     .frame(Frame::none().fill(t.bg_secondary).inner_margin(8.0))
-                    .show(ctx,|ui|{
-                        for n in notices{
-                            ui.horizontal(|ui|{
-                                let color=match n.tone{
-                                    rencord::services::Tone::Danger=>t.danger,
-                                    rencord::services::Tone::Warning|rencord::services::Tone::Caution=>Color32::from_rgb(224,172,53),
-                                    _=>t.text_normal,
+                    .show(ctx, |ui| {
+                        for n in notices {
+                            ui.horizontal(|ui| {
+                                let color = match n.tone {
+                                    rencord::services::Tone::Danger => t.danger,
+                                    rencord::services::Tone::Warning
+                                    | rencord::services::Tone::Caution => {
+                                        Color32::from_rgb(224, 172, 53)
+                                    }
+                                    _ => t.text_normal,
                                 };
-                                if ui.small_button("Dismiss").clicked(){self.rencord.dismiss_notice(n.token);}
+                                if ui.small_button("Dismiss").clicked() {
+                                    self.rencord.dismiss_notice(n.token);
+                                }
                                 if n.action.is_some() {
-                                    let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles);
-                                    if let Some((target,token))=self.rencord.notice_command(n.token,&view){
-                                        if ui.small_button(token.label()).clicked(){
+                                    let view = crate::plugin_host::View::new(
+                                        &self.store,
+                                        self.current_channel,
+                                        self.current_guild,
+                                    )
+                                    .with_profiles(&self.profiles);
+                                    if let Some((target, token)) =
+                                        self.rencord.notice_command(n.token, &view)
+                                    {
+                                        if ui.small_button(token.label()).clicked() {
                                             self.rencord.dismiss_notice(n.token);
-                                            self.run_plugin_menu_command(target,token);
+                                            self.run_plugin_menu_command(target, token);
                                         }
                                     }
                                 }
-                                ui.label(egui::RichText::new(format!("Local · {}: {}",n.plugin,n.text)).color(color));
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "Local · {}: {}",
+                                        n.plugin, n.text
+                                    ))
+                                    .color(color),
+                                );
                             });
                         }
                     });
@@ -341,10 +495,14 @@ impl RustCord {
         // (minimised, hidden to the tray, the first frames of a start), so
         // unless the edge is being dragged the panel is put back to it.
         let panel_id = egui::Id::new("channel_sidebar");
-        let (dragging, dropped) = ctx.read_response(panel_id.with("__resize")).map_or((false, false), |r| (r.dragged(), r.drag_stopped()));
+        let (dragging, dropped) = ctx
+            .read_response(panel_id.with("__resize"))
+            .map_or((false, false), |r| (r.dragged(), r.drag_stopped()));
         if !dragging {
             let rect = Rect::from_min_size(egui::Pos2::ZERO, vec2(saved, 0.0));
-            ctx.data_mut(|d| d.insert_persisted(panel_id, egui::containers::panel::PanelState { rect }));
+            ctx.data_mut(|d| {
+                d.insert_persisted(panel_id, egui::containers::panel::PanelState { rect })
+            });
         }
         let sidebar = SidePanel::left(panel_id)
             .default_width(saved)
@@ -357,7 +515,8 @@ impl RustCord {
                 paint_theme_surface(ctx, ui.painter(), full, 0.0, surface::FRAME, &t);
                 // Contents in a child that can't widen the panel: a resizable
                 // panel keeps any overflow and would grow every frame.
-                let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(full).layout(*ui.layout()));
+                let mut inner =
+                    ui.new_child(egui::UiBuilder::new().max_rect(full).layout(*ui.layout()));
                 inner.set_clip_rect(full.intersect(ui.clip_rect()));
                 self.channel_sidebar(&mut inner);
                 ui.advance_cursor_after_rect(full);
@@ -381,7 +540,12 @@ impl RustCord {
                 .resizable(false)
                 .frame(Frame::none().fill(t.bg_primary))
                 .show(ctx, |ui| self.search_panel(ui));
-        } else if self.compose.new_thread.as_ref().is_some_and(|d| Some(d.channel) == self.current_channel) {
+        } else if self
+            .compose
+            .new_thread
+            .as_ref()
+            .is_some_and(|d| Some(d.channel) == self.current_channel)
+        {
             SidePanel::right("new_thread")
                 .exact_width(420.0)
                 .resizable(false)
@@ -406,20 +570,43 @@ impl RustCord {
 
         // The refreshed layout's content panel: hairline border with a rounded
         // top-left corner around the channel list + chat.
-        let content = Rect::from_min_max(sidebar.response.rect.min, ctx.screen_rect().max + vec2(2.0, 2.0));
+        let content = Rect::from_min_max(
+            sidebar.response.rect.min,
+            ctx.screen_rect().max + vec2(2.0, 2.0),
+        );
         // (Stopping above the floating user panel: this layer can end up over that
         // card, and its left edge then ran down between your avatar and your name.)
-        let above_panel = ctx.screen_rect().with_max_y(ctx.screen_rect().bottom() - 8.0 - self.user_panel_height());
-        let frame = ctx.layer_painter(egui::LayerId::new(Order::Middle, egui::Id::new("content_frame"))).with_clip_rect(above_panel);
+        let above_panel = ctx
+            .screen_rect()
+            .with_max_y(ctx.screen_rect().bottom() - 8.0 - self.user_panel_height());
+        let frame = ctx
+            .layer_painter(egui::LayerId::new(
+                Order::Middle,
+                egui::Id::new("content_frame"),
+            ))
+            .with_clip_rect(above_panel);
         let border = Stroke::new(1.0_f32, t.border_subtle);
         if notice {
             // Under a notice (Discord): square corners, and the line under the
             // notice runs along the channel list only.
             let (l, top) = (content.left() + 0.5, content.top() + 0.5);
             frame.line_segment([pos2(l, content.top()), pos2(l, content.bottom())], border);
-            frame.line_segment([pos2(content.left(), top), pos2(sidebar.response.rect.right(), top)], border);
+            frame.line_segment(
+                [
+                    pos2(content.left(), top),
+                    pos2(sidebar.response.rect.right(), top),
+                ],
+                border,
+            );
         } else {
-            frame.rect_stroke(content, egui::Rounding { nw: 8.0, ..Default::default() }, border);
+            frame.rect_stroke(
+                content,
+                egui::Rounding {
+                    nw: 8.0,
+                    ..Default::default()
+                },
+                border,
+            );
         }
 
         self.floating_user_panel(ctx, sidebar.response.rect.right());
@@ -486,12 +673,26 @@ impl RustCord {
     /// thread has the window's right side.
     pub(crate) fn chat_side_panel(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
-        if self.search.is_some() || self.compose.new_thread.as_ref().is_some_and(|d| Some(d.channel) == self.current_channel) {
+        if self.search.is_some()
+            || self
+                .compose
+                .new_thread
+                .as_ref()
+                .is_some_and(|d| Some(d.channel) == self.current_channel)
+        {
             return;
         }
         let in_guild_text = self.current_guild.is_some()
-            && self.current_channel.and_then(|c| self.store.channels.get(&c)).is_some_and(|c| channel_kind::is_text(c.kind));
-        let group = self.current_channel.filter(|c| self.store.channels.get(c).is_some_and(|c| c.kind == channel_kind::GROUP_DM));
+            && self
+                .current_channel
+                .and_then(|c| self.store.channels.get(&c))
+                .is_some_and(|c| channel_kind::is_text(c.kind));
+        let group = self.current_channel.filter(|c| {
+            self.store
+                .channels
+                .get(c)
+                .is_some_and(|c| c.kind == channel_kind::GROUP_DM)
+        });
         let ctx = ui.ctx().clone();
         if let Some(ch) = group.filter(|_| self.show_group_members) {
             SidePanel::right("group_members")
@@ -502,7 +703,11 @@ impl RustCord {
                 .show_inside(ui, |ui| {
                     paint_theme_surface(&ctx, ui.painter(), ui.max_rect(), 0.0, surface::CHAT, &t);
                     let r = ui.max_rect();
-                    ui.painter().vline(r.left() + 0.5, r.y_range(), Stroke::new(1.0_f32, t.border_subtle));
+                    ui.painter().vline(
+                        r.left() + 0.5,
+                        r.y_range(),
+                        Stroke::new(1.0_f32, t.border_subtle),
+                    );
                     self.group_member_list_ui(ui, ch)
                 });
         } else if in_guild_text && self.show_members {
@@ -515,10 +720,17 @@ impl RustCord {
                     paint_theme_surface(&ctx, ui.painter(), ui.max_rect(), 0.0, surface::CHAT, &t);
                     // Discord's hairline down its left edge.
                     let r = ui.max_rect();
-                    ui.painter().vline(r.left() + 0.5, r.y_range(), Stroke::new(1.0_f32, t.border_subtle));
+                    ui.painter().vline(
+                        r.left() + 0.5,
+                        r.y_range(),
+                        Stroke::new(1.0_f32, t.border_subtle),
+                    );
                     self.member_list_ui(ui)
                 });
-        } else if let Some(user) = self.dm_recipient().filter(|_| self.show_dm_profile && dm_profile_fits(&ctx)) {
+        } else if let Some(user) = self
+            .dm_recipient()
+            .filter(|_| self.show_dm_profile && dm_profile_fits(&ctx))
+        {
             // Discord's 320 px aside over the chat's own background, the
             // profile card floating inside it.
             SidePanel::right("dm_profile")
@@ -537,8 +749,16 @@ impl RustCord {
     /// the 56 px account row inside a 1 px border, plus "Voice Connected" in a
     /// call (a line more with Rencord's CallTimer).
     pub fn user_panel_height(&self) -> f32 {
-        let timer = if self.call_duration_label().is_some() { crate::voice_call::CALL_TIMER_LINE } else { 0.0 };
-        let voice = if self.voice.is_some() { crate::voice_call::VOICE_PANEL_H + timer } else { 0.0 };
+        let timer = if self.call_duration_label().is_some() {
+            crate::voice_call::CALL_TIMER_LINE
+        } else {
+            0.0
+        };
+        let voice = if self.voice.is_some() {
+            crate::voice_call::VOICE_PANEL_H + timer
+        } else {
+            0.0
+        };
         58.0 + voice + self.spotify_panel_height()
     }
 
@@ -556,7 +776,10 @@ impl RustCord {
         let in_voice = self.voice.is_some();
         let h = self.user_panel_height();
         // 8 px in from the window's left edge and the sidebar's right edge.
-        let rect = Rect::from_min_size(pos2(screen.left() + 8.0, screen.bottom() - 8.0 - h), vec2((sidebar_right - screen.left() - 16.0).max(200.0), h));
+        let rect = Rect::from_min_size(
+            pos2(screen.left() + 8.0, screen.bottom() - 8.0 - h),
+            vec2((sidebar_right - screen.left() - 16.0).max(200.0), h),
+        );
         egui::Area::new(egui::Id::new("floating_user_panel"))
             .order(Order::Middle)
             .fixed_pos(rect.min)
@@ -570,20 +793,36 @@ impl RustCord {
                 if !paint_theme_surface(ctx, ui.painter(), rect, 8.0, surface::PANEL, &t) {
                     ui.painter().rect_filled(rect, 8.0, t.bg_secondary_alt);
                 }
-                ui.painter().rect_stroke(rect, 8.0, Stroke::new(1.0_f32, t.border_subtle));
+                ui.painter()
+                    .rect_stroke(rect, 8.0, Stroke::new(1.0_f32, t.border_subtle));
                 let account = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 58.0), rect.max);
                 // Top down: the Spotify controller, the call, your account.
                 let spotify_h = self.spotify_panel_height();
                 if spotify_h > 0.0 {
                     let area = Rect::from_min_size(rect.min, vec2(rect.width(), spotify_h));
                     self.spotify_panel_ui(ui, area, &t);
-                    ui.painter().hline(rect.x_range(), area.bottom(), Stroke::new(1.0_f32, t.border_subtle));
+                    ui.painter().hline(
+                        rect.x_range(),
+                        area.bottom(),
+                        Stroke::new(1.0_f32, t.border_subtle),
+                    );
                 }
                 if in_voice {
-                    let top = Rect::from_min_max(pos2(rect.left() + 6.0, rect.top() + spotify_h + 6.0), pos2(rect.right() - 6.0, account.top()));
-                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(top).layout(egui::Layout::top_down(egui::Align::Min)));
+                    let top = Rect::from_min_max(
+                        pos2(rect.left() + 6.0, rect.top() + spotify_h + 6.0),
+                        pos2(rect.right() - 6.0, account.top()),
+                    );
+                    let mut child = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(top)
+                            .layout(egui::Layout::top_down(egui::Align::Min)),
+                    );
                     self.voice_panel(&mut child, &t);
-                    ui.painter().hline(rect.x_range(), account.top(), Stroke::new(1.0_f32, t.border_subtle));
+                    ui.painter().hline(
+                        rect.x_range(),
+                        account.top(),
+                        Stroke::new(1.0_f32, t.border_subtle),
+                    );
                 }
                 self.user_panel(ui, account, &t);
                 gray_text(ui, false);
@@ -595,16 +834,38 @@ impl RustCord {
         if ctx.input(|i| i.raw.hovered_files.is_empty()) || self.bot_modal.is_some() {
             return;
         }
-        let Some(ch) = self.current_channel else { return };
+        let Some(ch) = self.current_channel else {
+            return;
+        };
         let t = &self.theme;
         let screen = ctx.screen_rect();
-        let painter = ctx.layer_painter(egui::LayerId::new(Order::Foreground, egui::Id::new("drop_overlay")));
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            Order::Foreground,
+            egui::Id::new("drop_overlay"),
+        ));
         painter.rect_filled(screen, 0.0, Color32::from_black_alpha(160));
         let card = Rect::from_center_size(screen.center(), vec2(320.0, 200.0));
-        painter.rect(card, 12.0, t.accent.gamma_multiply(0.9), Stroke::new(1.5_f32, Color32::WHITE));
+        painter.rect(
+            card,
+            12.0,
+            t.accent.gamma_multiply(0.9),
+            Stroke::new(1.5_f32, Color32::WHITE),
+        );
         let name = self.destination_name(ch);
-        painter.text(card.center() - vec2(0.0, 14.0), Align2::CENTER_CENTER, format!("Upload to {name}"), FontId::new(20.0, egui::FontFamily::Name(crate::style::BOLD.into())), Color32::WHITE);
-        painter.text(card.center() + vec2(0.0, 18.0), Align2::CENTER_CENTER, "Up to 10 files", FontId::proportional(14.0), Color32::WHITE);
+        painter.text(
+            card.center() - vec2(0.0, 14.0),
+            Align2::CENTER_CENTER,
+            format!("Upload to {name}"),
+            FontId::new(20.0, egui::FontFamily::Name(crate::style::BOLD.into())),
+            Color32::WHITE,
+        );
+        painter.text(
+            card.center() + vec2(0.0, 18.0),
+            Align2::CENTER_CENTER,
+            "Up to 10 files",
+            FontId::proportional(14.0),
+            Color32::WHITE,
+        );
     }
 
     pub fn toasts_ui(&mut self, ctx: &egui::Context) {
@@ -624,7 +885,10 @@ impl RustCord {
                         .fill(t.bg_floating)
                         .rounding(6.0)
                         .inner_margin(Margin::symmetric(12.0, 8.0))
-                        .stroke(Stroke::new(1.0_f32,if toast.error { t.danger } else { t.accent }))
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if toast.error { t.danger } else { t.accent },
+                        ))
                         .show(ui, |ui| {
                             ui.set_max_width(360.0);
                             ui.label(egui::RichText::new(&toast.text).color(t.text_normal));
@@ -646,7 +910,11 @@ fn paint_caption_glyph(p: &egui::Painter, m: egui::Pos2, cmd: u8, maximized: boo
     // which puts a one pixel line across two.)
     let window = |rect: Rect| {
         let mut points = Vec::new();
-        egui::epaint::tessellator::path::rounded_rectangle(&mut points, rect, egui::Rounding::same(1.0));
+        egui::epaint::tessellator::path::rounded_rectangle(
+            &mut points,
+            rect,
+            egui::Rounding::same(1.0),
+        );
         egui::Shape::closed_line(points, stroke)
     };
     match cmd {
@@ -656,21 +924,31 @@ fn paint_caption_glyph(p: &egui::Painter, m: egui::Pos2, cmd: u8, maximized: boo
         }
         1 if maximized => {
             // The window in front, lower left...
-            p.add(window(Rect::from_min_max(m + vec2(-4.5, -2.5), m + vec2(2.5, 4.5))));
+            p.add(window(Rect::from_min_max(
+                m + vec2(-4.5, -2.5),
+                m + vec2(2.5, 4.5),
+            )));
             // ...and the top and right edges of the one behind it.
             let corner = m + vec2(3.0, -3.0);
             let arc = (0..=4).map(|i| {
                 let a = i as f32 * std::f32::consts::FRAC_PI_8;
                 corner + 1.5 * vec2(a.sin(), -a.cos())
             });
-            let points = std::iter::once(m + vec2(-2.5, -4.5)).chain(arc).chain([m + vec2(4.5, 2.5)]).collect();
+            let points = std::iter::once(m + vec2(-2.5, -4.5))
+                .chain(arc)
+                .chain([m + vec2(4.5, 2.5)])
+                .collect();
             p.add(egui::Shape::line(points, stroke));
         }
         1 => {
             p.add(window(Rect::from_center_size(m, vec2(9.0, 9.0))));
         }
         _ => {
-            p.rect_filled(Rect::from_min_max(m + vec2(-5.0, -1.0), m + vec2(5.0, 0.0)), 0.0, c);
+            p.rect_filled(
+                Rect::from_min_max(m + vec2(-5.0, -1.0), m + vec2(5.0, 0.0)),
+                0.0,
+                c,
+            );
         }
     }
 }
@@ -685,11 +963,13 @@ pub fn set_animating(on: bool) {
 }
 
 pub fn animating() -> bool {
-    ANIMATE.load(std::sync::atomic::Ordering::Relaxed) && !REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed)
+    ANIMATE.load(std::sync::atomic::Ordering::Relaxed)
+        && !REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Settings → Accessibility → Reduced motion: nothing animates.
-pub static REDUCED_MOTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static REDUCED_MOTION: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 /// Settings → Chat → "Play animated emoji" (Discord's animate_emoji).
 pub static ANIMATE_EMOJI: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 /// Discord's "Play sticker animations": 0 always, 1 on hover, 2 never.
@@ -701,14 +981,18 @@ pub fn sticker_animation() -> u8 {
 /// Settings → Language & Time → 24-hour clock.
 pub static HOUR24: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Accessibility choices read all over the UI (set by `features::apply_prefs`).
-pub static CHAT_TEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(16.0f32.to_bits());
-pub static GROUP_SPACING: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(16.0f32.to_bits());
-pub static UNDERLINE_LINKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static CHAT_TEXT: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(16.0f32.to_bits());
+pub static GROUP_SPACING: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(16.0f32.to_bits());
+pub static UNDERLINE_LINKS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 pub static SWITCH_ICONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub static NAME_STYLES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 /// Accessibility → Chat Message Display → Compact, and its small avatars.
 pub static COMPACT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-pub static COMPACT_AVATARS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub static COMPACT_AVATARS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 /// Accessibility → UI Density: 0 compact, 1 default, 2 spacious.
 pub static DENSITY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
 
@@ -729,7 +1013,8 @@ pub static IMAGE_ALT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicB
 /// The legacy (plain) message box.
 pub static LEGACY_INPUT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Saturation for custom colours (role colours), 0–1 as f32 bits (1: untouched).
-pub static CUSTOM_SATURATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+pub static CUSTOM_SATURATION: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0x3f80_0000);
 
 /// A custom colour (0xRRGGBB) with Accessibility → Saturation applied, when
 /// "Apply saturation setting to custom colours" is on.
@@ -738,7 +1023,11 @@ pub fn custom_color(c: u32) -> u32 {
     if k >= 0.995 {
         return c;
     }
-    let (r, g, b) = ((c >> 16 & 255) as f32, (c >> 8 & 255) as f32, (c & 255) as f32);
+    let (r, g, b) = (
+        (c >> 16 & 255) as f32,
+        (c >> 8 & 255) as f32,
+        (c & 255) as f32,
+    );
     let grey = 0.299 * r + 0.587 * g + 0.114 * b;
     let mix = |v: f32| (grey + (v - grey) * k).round() as u32;
     // (Never 0: that means "no colour".)
@@ -783,7 +1072,16 @@ pub fn anim(url: &str) -> String {
     // that frame as its own small PNG for avatars, banners, icons and emoji,
     // so the card fills in at once instead of waiting for the whole GIF.
     let cdn_still = base.starts_with("https://cdn.discordapp.com/")
-        && ["/avatars/", "/banners/", "/icons/", "/emojis/", "/role-icons/", "/guild-tag-badges/"].iter().any(|p| base.contains(p));
+        && [
+            "/avatars/",
+            "/banners/",
+            "/icons/",
+            "/emojis/",
+            "/role-icons/",
+            "/guild-tag-badges/",
+        ]
+        .iter()
+        .any(|p| base.contains(p));
     let still = if cdn_still {
         match base.split_once('?') {
             Some((p, q)) => format!("{}.png?{q}", p.trim_end_matches(".gif")),
@@ -827,7 +1125,12 @@ fn overlay_color(t: &crate::style::Theme, s: Surface) -> Color32 {
         Surface::Panel => o.panel,
     };
     let c = o.color;
-    crate::style::rgba(c.r(), c.g(), c.b(), (a.clamp(0.0, 1.0) * 255.0).round() as u8)
+    crate::style::rgba(
+        c.r(),
+        c.g(),
+        c.b(),
+        (a.clamp(0.0, 1.0) * 255.0).round() as u8,
+    )
 }
 
 /// The theme's gradient rendered once for the window's shape (256 px wide;
@@ -837,7 +1140,8 @@ fn gradient_texture(ctx: &egui::Context, g: &crate::style::Gradient) -> egui::Te
     use std::hash::{Hash, Hasher};
     let screen = ctx.screen_rect();
     let w = 256usize;
-    let h = ((w as f32 * screen.height() / screen.width().max(1.0)).round() as usize).clamp(32, 512);
+    let h =
+        ((w as f32 * screen.height() / screen.width().max(1.0)).round() as usize).clamp(32, 512);
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for (c, p) in &g.stops {
         c.to_array().hash(&mut hasher);
@@ -860,7 +1164,10 @@ fn gradient_texture(ctx: &egui::Context, g: &crate::style::Gradient) -> egui::Te
             pixels.push(g.color_at(pos2(x as f32 + 0.5, y as f32 + 0.5), area));
         }
     }
-    let image = egui::ColorImage { size: [w, h], pixels };
+    let image = egui::ColorImage {
+        size: [w, h],
+        pixels,
+    };
     let tex = ctx.load_texture("theme-gradient", image, egui::TextureOptions::LINEAR);
     let tid = tex.id();
     ctx.data_mut(|d| d.insert_temp(id, (key, tex)));
@@ -870,7 +1177,14 @@ fn gradient_texture(ctx: &egui::Context, g: &crate::style::Gradient) -> egui::Te
 /// Under a client theme, paint the theme's gradient (fixed to the window, as
 /// Discord's is) under `rect`, then Discord's overlay for the surface.
 /// False (nothing drawn) without one: the caller fills as usual.
-pub fn paint_theme_surface(ctx: &egui::Context, painter: &egui::Painter, rect: Rect, rounding: f32, surface: Surface, t: &crate::style::Theme) -> bool {
+pub fn paint_theme_surface(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    rect: Rect,
+    rounding: f32,
+    surface: Surface,
+    t: &crate::style::Theme,
+) -> bool {
     match theme_surface_shapes(ctx, rect, rounding, surface, t) {
         Some(shapes) => {
             painter.extend(shapes);
@@ -881,16 +1195,34 @@ pub fn paint_theme_surface(ctx: &egui::Context, painter: &egui::Painter, rect: R
 }
 
 /// [`paint_theme_surface`]'s shapes (for a slot reserved under a frame).
-pub fn theme_surface_shapes(ctx: &egui::Context, rect: Rect, rounding: f32, surface: Surface, t: &crate::style::Theme) -> Option<Vec<egui::Shape>> {
+pub fn theme_surface_shapes(
+    ctx: &egui::Context,
+    rect: Rect,
+    rounding: f32,
+    surface: Surface,
+    t: &crate::style::Theme,
+) -> Option<Vec<egui::Shape>> {
     theme_overlay_shapes(ctx, rect, rounding, overlay_color(t, surface), t)
 }
 
 /// Under a client theme, paint the gradient under `rect` with the theme's
 /// overlay colour at `strength` (0-1): Discord's --background-gradient-lowest
 /// / -lower surfaces, which no [`Surface`] names. False without a client theme.
-pub fn paint_theme_overlay(ctx: &egui::Context, painter: &egui::Painter, rect: Rect, rounding: f32, strength: f32, t: &crate::style::Theme) -> bool {
+pub fn paint_theme_overlay(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    rect: Rect,
+    rounding: f32,
+    strength: f32,
+    t: &crate::style::Theme,
+) -> bool {
     let c = t.overlays.color;
-    let overlay = crate::style::rgba(c.r(), c.g(), c.b(), (strength.clamp(0.0, 1.0) * 255.0).round() as u8);
+    let overlay = crate::style::rgba(
+        c.r(),
+        c.g(),
+        c.b(),
+        (strength.clamp(0.0, 1.0) * 255.0).round() as u8,
+    );
     match theme_overlay_shapes(ctx, rect, rounding, overlay, t) {
         Some(shapes) => {
             painter.extend(shapes);
@@ -901,31 +1233,66 @@ pub fn paint_theme_overlay(ctx: &egui::Context, painter: &egui::Painter, rect: R
 }
 
 /// The theme's gradient under `rect` with `overlay` laid over it.
-fn theme_overlay_shapes(ctx: &egui::Context, rect: Rect, rounding: f32, overlay: Color32, t: &crate::style::Theme) -> Option<Vec<egui::Shape>> {
+fn theme_overlay_shapes(
+    ctx: &egui::Context,
+    rect: Rect,
+    rounding: f32,
+    overlay: Color32,
+    t: &crate::style::Theme,
+) -> Option<Vec<egui::Shape>> {
     let g = t.gradient.as_ref().filter(|g| !g.stops.is_empty())?;
     let tex = gradient_texture(ctx, g);
     let screen = ctx.screen_rect();
-    let uv = |p: egui::Pos2| pos2((p.x - screen.left()) / screen.width().max(1.0), (p.y - screen.top()) / screen.height().max(1.0));
+    let uv = |p: egui::Pos2| {
+        pos2(
+            (p.x - screen.left()) / screen.width().max(1.0),
+            (p.y - screen.top()) / screen.height().max(1.0),
+        )
+    };
     let mut mesh = egui::Mesh::with_texture(tex);
     if rounding <= 0.0 {
-        for p in [rect.left_top(), rect.right_top(), rect.left_bottom(), rect.right_bottom()] {
-            mesh.vertices.push(egui::epaint::Vertex { pos: p, uv: uv(p), color: Color32::WHITE });
+        for p in [
+            rect.left_top(),
+            rect.right_top(),
+            rect.left_bottom(),
+            rect.right_bottom(),
+        ] {
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: p,
+                uv: uv(p),
+                color: Color32::WHITE,
+            });
         }
         mesh.add_triangle(0, 1, 2);
         mesh.add_triangle(1, 2, 3);
     } else {
         let mut outline = Vec::new();
-        egui::epaint::tessellator::path::rounded_rectangle(&mut outline, rect, egui::Rounding::same(rounding));
-        mesh.vertices.push(egui::epaint::Vertex { pos: rect.center(), uv: uv(rect.center()), color: Color32::WHITE });
+        egui::epaint::tessellator::path::rounded_rectangle(
+            &mut outline,
+            rect,
+            egui::Rounding::same(rounding),
+        );
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: rect.center(),
+            uv: uv(rect.center()),
+            color: Color32::WHITE,
+        });
         for p in &outline {
-            mesh.vertices.push(egui::epaint::Vertex { pos: *p, uv: uv(*p), color: Color32::WHITE });
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: *p,
+                uv: uv(*p),
+                color: Color32::WHITE,
+            });
         }
         let n = outline.len() as u32;
         for i in 0..n {
             mesh.add_triangle(0, 1 + i, 1 + (i + 1) % n);
         }
     }
-    Some(vec![egui::Shape::mesh(mesh), egui::Shape::rect_filled(rect, rounding, overlay)])
+    Some(vec![
+        egui::Shape::mesh(mesh),
+        egui::Shape::rect_filled(rect, rounding, overlay),
+    ])
 }
 
 /// A user's avatar to draw: an animated one plays while `playing` (Discord
@@ -941,10 +1308,19 @@ pub fn avatar_uri(user: &discord::model::User, size: u32, playing: bool) -> Stri
 /// A user's avatar decoration (frame): Discord's animated PNG while `playing`
 /// (played by the animation player), the still otherwise or while it loads.
 pub fn decoration_uri(user: &discord::model::User, playing: bool) -> Option<String> {
-    let d = user.avatar_decoration_data.as_ref().filter(|d| !d.asset.is_empty())?;
-    let still = format!("https://cdn.discordapp.com/avatar-decoration-presets/{}.png?size=96&passthrough=false", d.asset);
+    let d = user
+        .avatar_decoration_data
+        .as_ref()
+        .filter(|d| !d.asset.is_empty())?;
+    let still = format!(
+        "https://cdn.discordapp.com/avatar-decoration-presets/{}.png?size=96&passthrough=false",
+        d.asset
+    );
     if playing && animating() && d.asset.starts_with("a_") {
-        let moving = format!("https://cdn.discordapp.com/avatar-decoration-presets/{}.png?size=96&passthrough=true", d.asset);
+        let moving = format!(
+            "https://cdn.discordapp.com/avatar-decoration-presets/{}.png?size=96&passthrough=true",
+            d.asset
+        );
         if let Some(frame) = crate::video::frame_uri(&moving, true) {
             return Some(frame);
         }
@@ -955,7 +1331,11 @@ pub fn decoration_uri(user: &discord::model::User, playing: bool) -> Option<Stri
 /// Image for an emoji given the way Discord's APIs do: a custom emoji ID, or
 /// a name that is either the emoji itself ("🪖") or its shortcode
 /// ("military_helmet").
-pub fn emoji_image(id: Option<discord::model::Id>, name: Option<&str>, animated: bool) -> Option<String> {
+pub fn emoji_image(
+    id: Option<discord::model::Id>,
+    name: Option<&str>,
+    animated: bool,
+) -> Option<String> {
     if let Some(id) = id.filter(|i| i.0 != 0) {
         return Some(emoji_img(id, animated, 48));
     }
@@ -996,7 +1376,14 @@ pub fn animated_or_still(ui: &Ui, animated: Option<&str>, still: &str, size: egu
 /// Paint a single line of text with its emoji as Twemoji images (like
 /// Discord's channel names), left edge at `pos.x`, centred on `pos.y`.
 /// Returns the drawn rect.
-pub fn paint_text_emoji(ui: &Ui, painter: &egui::Painter, pos: egui::Pos2, text: &str, font: FontId, color: Color32) -> Rect {
+pub fn paint_text_emoji(
+    ui: &Ui,
+    painter: &egui::Painter,
+    pos: egui::Pos2,
+    text: &str,
+    font: FontId,
+    color: Color32,
+) -> Rect {
     let chars: Vec<char> = text.chars().collect();
     let size = font.size * 1.15;
     let mut x = pos.x;
@@ -1005,7 +1392,13 @@ pub fn paint_text_emoji(ui: &Ui, painter: &egui::Painter, pos: egui::Pos2, text:
         if run.is_empty() {
             return;
         }
-        let r = painter.text(pos2(*x, pos.y), Align2::LEFT_CENTER, std::mem::take(run), font.clone(), color);
+        let r = painter.text(
+            pos2(*x, pos.y),
+            Align2::LEFT_CENTER,
+            std::mem::take(run),
+            font.clone(),
+            color,
+        );
         *x = r.right();
     };
     let mut i = 0;
@@ -1037,7 +1430,12 @@ pub fn paint_text_emoji(ui: &Ui, painter: &egui::Painter, pos: egui::Pos2, text:
 
 /// `text` as `paint_text_emoji` draws it, cut with "…" to fit `max_w`
 /// (Discord's `text-overflow: ellipsis`). Emoji are never split.
-pub fn elide_text_emoji<'a>(ui: &Ui, text: &'a str, font: &FontId, max_w: f32) -> std::borrow::Cow<'a, str> {
+pub fn elide_text_emoji<'a>(
+    ui: &Ui,
+    text: &'a str,
+    font: &FontId,
+    max_w: f32,
+) -> std::borrow::Cow<'a, str> {
     let chars: Vec<char> = text.chars().collect();
     let emoji_w = font.size * 1.15 + 2.0;
     // (end index in `chars`, width up to there)
@@ -1052,7 +1450,9 @@ pub fn elide_text_emoji<'a>(ui: &Ui, text: &'a str, font: &FontId, max_w: f32) -
             } else {
                 x += match chars[i] {
                     '\u{FE0F}' | '\u{FE0E}' | '\u{200D}' => 0.0,
-                    '\u{30FB}' | '\u{FF65}' => f.glyph_width(font, ' ') * 2.0 + f.glyph_width(font, '·'),
+                    '\u{30FB}' | '\u{FF65}' => {
+                        f.glyph_width(font, ' ') * 2.0 + f.glyph_width(font, '·')
+                    }
                     c => f.glyph_width(font, c),
                 };
                 i += 1;
@@ -1065,7 +1465,11 @@ pub fn elide_text_emoji<'a>(ui: &Ui, text: &'a str, font: &FontId, max_w: f32) -
     if total <= max_w + 0.5 {
         return text.into();
     }
-    let keep = ends.iter().take_while(|(_, w)| w + dots <= max_w).last().map_or(0, |(i, _)| *i);
+    let keep = ends
+        .iter()
+        .take_while(|(_, w)| w + dots <= max_w)
+        .last()
+        .map_or(0, |(i, _)| *i);
     let head: String = chars[..keep].iter().collect();
     format!("{}…", head.trim_end()).into()
 }
@@ -1085,11 +1489,20 @@ fn thumb_texture(ctx: &egui::Context, placeholder: &str) -> Option<egui::Texture
     }
     let texture = base64::engine::general_purpose::STANDARD
         .decode(placeholder.trim_end_matches('='))
-        .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(placeholder.trim_end_matches('=')))
+        .or_else(|_| {
+            base64::engine::general_purpose::STANDARD_NO_PAD
+                .decode(placeholder.trim_end_matches('='))
+        })
         .ok()
         .and_then(|hash| thumbhash::thumb_hash_to_rgba(&hash).ok())
         .filter(|(w, h, rgba)| *w > 0 && *h > 0 && rgba.len() == w * h * 4)
-        .map(|(w, h, rgba)| ctx.load_texture(format!("thumbhash-{placeholder}"), egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba), egui::TextureOptions::LINEAR));
+        .map(|(w, h, rgba)| {
+            ctx.load_texture(
+                format!("thumbhash-{placeholder}"),
+                egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba),
+                egui::TextureOptions::LINEAR,
+            )
+        });
     ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
     texture
 }
@@ -1106,7 +1519,12 @@ const MENU_MEDIA: &str = "menu_media";
 pub fn note_media(ui: &Ui, resp: &egui::Response, image: &str, link: &str) {
     if ui.input(|i| i.pointer.secondary_clicked()) && ui.rect_contains_pointer(resp.rect) {
         let frame = ui.ctx().cumulative_pass_nr();
-        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(MENU_MEDIA_CLICK), (image.to_string(), link.to_string(), frame)));
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(
+                egui::Id::new(MENU_MEDIA_CLICK),
+                (image.to_string(), link.to_string(), frame),
+            )
+        });
     }
 }
 
@@ -1127,17 +1545,34 @@ pub fn menu_media(ctx: &egui::Context) -> Option<(String, String)> {
     ctx.data(|d| d.get_temp(egui::Id::new(MENU_MEDIA)))
 }
 
-pub fn media_image(ui: &mut Ui, url: String, size: egui::Vec2, rounding: f32, placeholder: Option<&str>) -> egui::Response {
-    let ready = matches!(egui::Image::new(url.as_str()).load_for_size(ui.ctx(), size), Ok(egui::load::TexturePoll::Ready { .. }));
+pub fn media_image(
+    ui: &mut Ui,
+    url: String,
+    size: egui::Vec2,
+    rounding: f32,
+    placeholder: Option<&str>,
+) -> egui::Response {
+    let ready = matches!(
+        egui::Image::new(url.as_str()).load_for_size(ui.ctx(), size),
+        Ok(egui::load::TexturePoll::Ready { .. })
+    );
     if ready {
-        return ui.add(egui::Image::new(url).fit_to_exact_size(size).rounding(rounding).sense(Sense::click()));
+        return ui.add(
+            egui::Image::new(url)
+                .fit_to_exact_size(size)
+                .rounding(rounding)
+                .sense(Sense::click()),
+        );
     }
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     match placeholder.and_then(|p| thumb_texture(ui.ctx(), p)) {
-        Some(texture) => egui::Image::new((texture.id(), rect.size())).rounding(rounding).paint_at(ui, rect),
+        Some(texture) => egui::Image::new((texture.id(), rect.size()))
+            .rounding(rounding)
+            .paint_at(ui, rect),
         None => {
-            ui.painter().rect_filled(rect, rounding, crate::style::overlay(0.06));
+            ui.painter()
+                .rect_filled(rect, rounding, crate::style::overlay(0.06));
         }
     }
     resp
@@ -1145,12 +1580,22 @@ pub fn media_image(ui: &mut Ui, url: String, size: egui::Vec2, rounding: f32, pl
 
 pub fn paint_cover(ui: &Ui, rect: Rect, uri: &str, rounding: egui::Rounding) {
     let img = egui::Image::new(uri.to_string());
-    if let Ok(egui::load::TexturePoll::Ready { texture }) = img.load_for_size(ui.ctx(), rect.size()) {
+    if let Ok(egui::load::TexturePoll::Ready { texture }) = img.load_for_size(ui.ctx(), rect.size())
+    {
         let (tw, th) = (texture.size.x.max(1.0), texture.size.y.max(1.0));
         let scale = (rect.width() / tw).max(rect.height() / th);
-        let (vw, vh) = ((rect.width() / scale / tw).min(1.0), (rect.height() / scale / th).min(1.0));
-        let uv = Rect::from_min_max(pos2((1.0 - vw) / 2.0, (1.0 - vh) / 2.0), pos2((1.0 + vw) / 2.0, (1.0 + vh) / 2.0));
-        egui::Image::new(uri.to_string()).uv(uv).rounding(rounding).paint_at(ui, rect);
+        let (vw, vh) = (
+            (rect.width() / scale / tw).min(1.0),
+            (rect.height() / scale / th).min(1.0),
+        );
+        let uv = Rect::from_min_max(
+            pos2((1.0 - vw) / 2.0, (1.0 - vh) / 2.0),
+            pos2((1.0 + vw) / 2.0, (1.0 + vh) / 2.0),
+        );
+        egui::Image::new(uri.to_string())
+            .uv(uv)
+            .rounding(rounding)
+            .paint_at(ui, rect);
     }
 }
 
@@ -1177,17 +1622,25 @@ pub enum GuildBadge {
     Verified,
     Partnered,
     /// A Community server; `boosted` gets Discord's pink badge.
-    Community { boosted: bool },
+    Community {
+        boosted: bool,
+    },
 }
 
 pub fn guild_badge(g: &discord::model::Guild) -> Option<GuildBadge> {
-    let has = |f: &str| g.features.as_ref().is_some_and(|fs| fs.iter().any(|x| x == f));
+    let has = |f: &str| {
+        g.features
+            .as_ref()
+            .is_some_and(|fs| fs.iter().any(|x| x == f))
+    };
     if has("VERIFIED") {
         Some(GuildBadge::Verified)
     } else if has("PARTNERED") {
         Some(GuildBadge::Partnered)
     } else if has("COMMUNITY") {
-        Some(GuildBadge::Community { boosted: g.premium_tier.unwrap_or(0) >= 1 })
+        Some(GuildBadge::Community {
+            boosted: g.premium_tier.unwrap_or(0) >= 1,
+        })
     } else {
         None
     }
@@ -1196,10 +1649,30 @@ pub fn guild_badge(g: &discord::model::Guild) -> Option<GuildBadge> {
 /// Discord's 18 px flower star (ten rounded points) with the badge's icon.
 pub fn paint_guild_badge(p: &egui::Painter, c: egui::Pos2, badge: GuildBadge) {
     let (top, bottom, glyph, fg) = match badge {
-        GuildBadge::Verified => (Color32::from_rgb(35, 165, 90), Color32::from_rgb(35, 165, 90), icon::CHECK, Color32::WHITE),
-        GuildBadge::Partnered => (Color32::from_rgb(88, 101, 242), Color32::from_rgb(88, 101, 242), "\u{E716}", Color32::WHITE),
-        GuildBadge::Community { boosted: true } => (Color32::from_rgb(201, 121, 242), Color32::from_rgb(245, 144, 190), "\u{E80F}", Color32::WHITE),
-        GuildBadge::Community { boosted: false } => (Color32::WHITE, Color32::WHITE, "\u{E80F}", Color32::from_rgb(78, 80, 88)),
+        GuildBadge::Verified => (
+            Color32::from_rgb(35, 165, 90),
+            Color32::from_rgb(35, 165, 90),
+            icon::CHECK,
+            Color32::WHITE,
+        ),
+        GuildBadge::Partnered => (
+            Color32::from_rgb(88, 101, 242),
+            Color32::from_rgb(88, 101, 242),
+            "\u{E716}",
+            Color32::WHITE,
+        ),
+        GuildBadge::Community { boosted: true } => (
+            Color32::from_rgb(201, 121, 242),
+            Color32::from_rgb(245, 144, 190),
+            "\u{E80F}",
+            Color32::WHITE,
+        ),
+        GuildBadge::Community { boosted: false } => (
+            Color32::WHITE,
+            Color32::WHITE,
+            "\u{E80F}",
+            Color32::from_rgb(78, 80, 88),
+        ),
     };
     let mut mesh = egui::Mesh::default();
     let color_at = |y: f32| top.lerp_to_gamma(bottom, ((y - (c.y - 9.0)) / 18.0).clamp(0.0, 1.0));
@@ -1239,7 +1712,8 @@ impl SizedOffScreen for egui::Area {
         if ctx.memory(|m| m.area_rect(self.layer().id).is_some()) {
             return self;
         }
-        self.fixed_pos(pos2(-100_000.0, -100_000.0)).constrain(false)
+        self.fixed_pos(pos2(-100_000.0, -100_000.0))
+            .constrain(false)
     }
 }
 
@@ -1248,9 +1722,24 @@ impl SizedOffScreen for egui::Area {
 pub fn squircle(r: Rect) -> Vec<egui::Pos2> {
     // Top-left corner, from the left edge up to the top edge (units of 40).
     const SEGS: [[(f32, f32); 4]; 3] = [
-        [(0.0, 17.4545), (0.0, 11.3449), (0.0, 8.29005), (1.18902, 5.95647)],
-        [(1.18902, 5.95647), (2.23491, 3.90379), (3.90379, 2.23491), (5.95647, 1.18902)],
-        [(5.95647, 1.18902), (8.29005, 0.0), (11.3449, 0.0), (17.4545, 0.0)],
+        [
+            (0.0, 17.4545),
+            (0.0, 11.3449),
+            (0.0, 8.29005),
+            (1.18902, 5.95647),
+        ],
+        [
+            (1.18902, 5.95647),
+            (2.23491, 3.90379),
+            (3.90379, 2.23491),
+            (5.95647, 1.18902),
+        ],
+        [
+            (5.95647, 1.18902),
+            (8.29005, 0.0),
+            (11.3449, 0.0),
+            (17.4545, 0.0),
+        ],
     ];
     let mut tl: Vec<(f32, f32)> = Vec::new();
     for s in SEGS {
@@ -1258,7 +1747,10 @@ pub fn squircle(r: Rect) -> Vec<egui::Pos2> {
             let t = i as f32 / 6.0;
             let u = 1.0 - t;
             let (w0, w1, w2, w3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-            tl.push(((w0 * s[0].0 + w1 * s[1].0 + w2 * s[2].0 + w3 * s[3].0) / 40.0, (w0 * s[0].1 + w1 * s[1].1 + w2 * s[2].1 + w3 * s[3].1) / 40.0));
+            tl.push((
+                (w0 * s[0].0 + w1 * s[1].0 + w2 * s[2].0 + w3 * s[3].0) / 40.0,
+                (w0 * s[0].1 + w1 * s[1].1 + w2 * s[2].1 + w3 * s[3].1) / 40.0,
+            ));
         }
     }
     tl.push((17.4545 / 40.0, 0.0));
@@ -1272,7 +1764,11 @@ pub fn squircle(r: Rect) -> Vec<egui::Pos2> {
 
 /// A squircle filled with `color`.
 pub fn fill_squircle(painter: &egui::Painter, r: Rect, color: Color32) {
-    painter.add(egui::Shape::convex_polygon(squircle(r), color, Stroke::NONE));
+    painter.add(egui::Shape::convex_polygon(
+        squircle(r),
+        color,
+        Stroke::NONE,
+    ));
 }
 
 /// Text painted in `ui`'s layer after `gray_text(ui, true)` and before
@@ -1287,27 +1783,39 @@ pub fn gray_text(ui: &Ui, on: bool) {
     type Callback = Arc<eframe::egui_glow::CallbackFn>;
     static CALLBACKS: OnceLock<(Callback, Callback)> = OnceLock::new();
     let (start, end) = CALLBACKS.get_or_init(|| {
-        let switch = |on: bool| Arc::new(eframe::egui_glow::CallbackFn::new(move |_, _| eframe::egui_glow::painter::TEXT_GRAY.store(on, Ordering::Relaxed)));
+        let switch = |on: bool| {
+            Arc::new(eframe::egui_glow::CallbackFn::new(move |_, _| {
+                eframe::egui_glow::painter::TEXT_GRAY.store(on, Ordering::Relaxed)
+            }))
+        };
         (switch(true), switch(false))
     });
     // Over the whole window, so the switch is never clipped away.
     let rect = ui.ctx().screen_rect();
     let callback = if on { start.clone() } else { end.clone() };
-    ui.painter().with_clip_rect(rect).add(egui::PaintCallback { rect, callback });
+    ui.painter()
+        .with_clip_rect(rect)
+        .add(egui::PaintCallback { rect, callback });
 }
 
 /// An image (server icon) cut to Discord's squircle. False while it loads.
 /// Texture filtering for downscaled pictures (server icons, avatars):
 /// trilinear with mipmaps, so a 128 px icon shrunk to 40 px stays smooth
 /// instead of aliasing.
-pub const SMOOTH: egui::TextureOptions = egui::TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..egui::TextureOptions::LINEAR };
+pub const SMOOTH: egui::TextureOptions = egui::TextureOptions {
+    mipmap_mode: Some(egui::TextureFilter::Linear),
+    ..egui::TextureOptions::LINEAR
+};
 
 /// The smallest size Discord's CDN serves that covers `px` physical pixels.
 /// Asking for the drawn size keeps pictures sharp: the CDN resizes them
 /// well (like a browser does), and they're drawn 1:1 instead of blended
 /// from a big image's mipmaps, which looks soft.
 pub fn cdn_size(px: f32) -> u32 {
-    const SIZES: [u32; 26] = [16, 20, 22, 24, 28, 32, 40, 44, 48, 56, 60, 64, 80, 96, 100, 128, 160, 240, 256, 300, 320, 480, 512, 600, 640, 1024];
+    const SIZES: [u32; 26] = [
+        16, 20, 22, 24, 28, 32, 40, 44, 48, 56, 60, 64, 80, 96, 100, 128, 160, 240, 256, 300, 320,
+        480, 512, 600, 640, 1024,
+    ];
     let px = px.round() as u32;
     SIZES.iter().copied().find(|&s| s >= px).unwrap_or(1024)
 }
@@ -1316,7 +1824,9 @@ pub fn cdn_size(px: f32) -> u32 {
 pub fn sized(url: &str, size: u32) -> String {
     match url.find("size=") {
         Some(i) => {
-            let end = url[i + 5..].find(|c: char| !c.is_ascii_digit()).map_or(url.len(), |j| i + 5 + j);
+            let end = url[i + 5..]
+                .find(|c: char| !c.is_ascii_digit())
+                .map_or(url.len(), |j| i + 5 + j);
             format!("{}size={size}{}", &url[..i], &url[end..])
         }
         None => url.to_string(),
@@ -1329,10 +1839,19 @@ pub fn paint_squircle_image(ui: &Ui, r: Rect, uri: &str) -> bool {
     // a fraction, as touchpads and smooth scrolling leave it) every pixel
     // blends two texels and the icon goes soft.
     let r = ui.painter().round_rect_to_pixels(r);
-    let Ok(egui::load::TexturePoll::Ready { texture }) = egui::Image::new(uri.to_string()).texture_options(SMOOTH).load_for_size(ui.ctx(), r.size()) else { return false };
+    let Ok(egui::load::TexturePoll::Ready { texture }) = egui::Image::new(uri.to_string())
+        .texture_options(SMOOTH)
+        .load_for_size(ui.ctx(), r.size())
+    else {
+        return false;
+    };
     let mut mesh = egui::Mesh::with_texture(texture.id);
     let uv = |p: egui::Pos2| pos2((p.x - r.left()) / r.width(), (p.y - r.top()) / r.height());
-    mesh.vertices.push(egui::epaint::Vertex { pos: r.center(), uv: uv(r.center()), color: Color32::WHITE });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: r.center(),
+        uv: uv(r.center()),
+        color: Color32::WHITE,
+    });
     // The edge is feathered the way egui antialiases its own shapes: opaque
     // half a pixel inside the outline, transparent half a pixel outside. (A
     // bare mesh has hard, stair-stepped edges.)
@@ -1345,8 +1864,16 @@ pub fn paint_squircle_image(ui: &Ui, r: Rect, uri: &str) -> bool {
         // direction (x, y) is (y, −x).
         let d = (next - prev).normalized();
         let out = vec2(d.y, -d.x) * feather;
-        mesh.vertices.push(egui::epaint::Vertex { pos: p - out, uv: uv(p - out), color: Color32::WHITE });
-        mesh.vertices.push(egui::epaint::Vertex { pos: p + out, uv: uv(p + out), color: Color32::TRANSPARENT });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: p - out,
+            uv: uv(p - out),
+            color: Color32::WHITE,
+        });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: p + out,
+            uv: uv(p + out),
+            color: Color32::TRANSPARENT,
+        });
     }
     let n = n as u32;
     for i in 0..n {
@@ -1383,7 +1910,11 @@ fn strip_mesh(
     texture: Option<(egui::TextureId, Rect, Rect)>,
 ) -> egui::Mesh {
     let mut outline = Vec::new();
-    egui::epaint::tessellator::path::rounded_rectangle(&mut outline, rect, egui::Rounding::same(rounding));
+    egui::epaint::tessellator::path::rounded_rectangle(
+        &mut outline,
+        rect,
+        egui::Rounding::same(rounding),
+    );
     let mut mesh = match texture {
         Some((id, ..)) => egui::Mesh::with_texture(id),
         None => egui::Mesh::default(),
@@ -1416,7 +1947,11 @@ fn strip_mesh(
         }
         out
     };
-    let mut cuts: Vec<f32> = xs.iter().copied().filter(|x| *x > rect.left() && *x < rect.right()).collect();
+    let mut cuts: Vec<f32> = xs
+        .iter()
+        .copied()
+        .filter(|x| *x > rect.left() && *x < rect.right())
+        .collect();
     cuts.sort_by(f32::total_cmp);
     let mut edges = vec![rect.left()];
     edges.extend(cuts);
@@ -1428,7 +1963,11 @@ fn strip_mesh(
         }
         let base = mesh.vertices.len() as u32;
         for p in &poly {
-            mesh.vertices.push(egui::epaint::Vertex { pos: *p, uv: uv_at(*p), color: color_at(p.x) });
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: *p,
+                uv: uv_at(*p),
+                color: color_at(p.x),
+            });
         }
         for i in 1..poly.len() as u32 - 1 {
             mesh.add_triangle(base, base + i, base + i + 1);
@@ -1442,26 +1981,57 @@ fn strip_mesh(
 /// fitted to the row's height on the right at the placement's opacity. In
 /// lists the whole plate is faded to 30 % behind the name (`name_right`) and
 /// comes in fully 50 px after it.
-pub fn paint_nameplate(ui: &Ui, rect: Rect, rounding: f32, user: &discord::model::User, place: Plate, hovered: bool, selected: bool, name_right: Option<f32>) {
-    for s in nameplate_shapes(ui, rect, rounding, user, place, hovered, selected, name_right) {
+pub fn paint_nameplate(
+    ui: &Ui,
+    rect: Rect,
+    rounding: f32,
+    user: &discord::model::User,
+    place: Plate,
+    hovered: bool,
+    selected: bool,
+    name_right: Option<f32>,
+) {
+    for s in nameplate_shapes(
+        ui, rect, rounding, user, place, hovered, selected, name_right,
+    ) {
         ui.painter().add(s);
     }
 }
 
 /// [`paint_nameplate`]'s shapes, for rows that know where their name ends
 /// only after drawing it (put them in a slot reserved beforehand).
-pub fn nameplate_shapes(ui: &Ui, rect: Rect, rounding: f32, user: &discord::model::User, place: Plate, hovered: bool, selected: bool, name_right: Option<f32>) -> Vec<egui::Shape> {
+pub fn nameplate_shapes(
+    ui: &Ui,
+    rect: Rect,
+    rounding: f32,
+    user: &discord::model::User,
+    place: Plate,
+    hovered: bool,
+    selected: bool,
+    name_right: Option<f32>,
+) -> Vec<egui::Shape> {
     let mut out = Vec::new();
-    let Some(url) = user.nameplate_url() else { return out };
+    let Some(url) = user.nameplate_url() else {
+        return out;
+    };
     if !ui.is_rect_visible(rect) {
         return out;
     }
     let tint = user.nameplate_color().map(rgb_u32);
     let a = |hex: u8| hex as f32 / 255.0;
-    let with_alpha = |c: Color32, alpha: f32| crate::style::rgba(c.r(), c.g(), c.b(), (alpha.clamp(0.0, 1.0) * 255.0).round() as u8);
+    let with_alpha = |c: Color32, alpha: f32| {
+        crate::style::rgba(
+            c.r(),
+            c.g(),
+            c.b(),
+            (alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
+        )
+    };
     // The list fade: 0.3 behind the name, 1 from 50 px after it.
     // (Discord's member list shows the plate unfaded.)
-    let mask_x = name_right.filter(|_| place == Plate::Channel).map(|r| r - 5.0);
+    let mask_x = name_right
+        .filter(|_| place == Plate::Channel)
+        .map(|r| r - 5.0);
     let mask = |x: f32| match (place, mask_x) {
         (Plate::Account, _) | (_, None) => 1.0,
         (_, Some(m)) => 0.3 + 0.7 * ((x - m) / 50.0).clamp(0.0, 1.0),
@@ -1478,7 +2048,13 @@ pub fn nameplate_shapes(ui: &Ui, rect: Rect, rounding: f32, user: &discord::mode
             match place {
                 Plate::Account => egui::lerp(a(0x1A)..=a(if hovered { 0x4D } else { 0x66 }), f),
                 _ => {
-                    let end = a(if selected { 0x80 } else if hovered && place == Plate::MemberList { 0x4D } else { 0x33 });
+                    let end = a(if selected {
+                        0x80
+                    } else if hovered && place == Plate::MemberList {
+                        0x4D
+                    } else {
+                        0x33
+                    });
                     if f < 0.2 {
                         egui::lerp(0.0..=a(0x14), f / 0.2)
                     } else if f < 0.5 {
@@ -1493,7 +2069,13 @@ pub fn nameplate_shapes(ui: &Ui, rect: Rect, rounding: f32, user: &discord::mode
         if place != Plate::Account {
             stops.extend([l + w * 0.2, l + w * 0.5]);
         }
-        out.push(egui::Shape::mesh(strip_mesh(rect, rounding, &stops, |x| with_alpha(c, alpha_at(x) * mask(x)), None)));
+        out.push(egui::Shape::mesh(strip_mesh(
+            rect,
+            rounding,
+            &stops,
+            |x| with_alpha(c, alpha_at(x) * mask(x)),
+            None,
+        )));
     }
     // The picture: full height, right-aligned, keeping its proportions.
     let opacity = match place {
@@ -1502,16 +2084,27 @@ pub fn nameplate_shapes(ui: &Ui, rect: Rect, rounding: f32, user: &discord::mode
         Plate::Channel if hovered => 0.4,
         _ => 0.6,
     };
-    if let Ok(egui::load::TexturePoll::Ready { texture }) = egui::Image::new(url).load_for_size(ui.ctx(), rect.size()) {
+    if let Ok(egui::load::TexturePoll::Ready { texture }) =
+        egui::Image::new(url).load_for_size(ui.ctx(), rect.size())
+    {
         let aspect = texture.size.x.max(1.0) / texture.size.y.max(1.0);
-        let img = Rect::from_min_max(pos2(rect.right() - rect.height() * aspect, rect.top()), rect.max);
+        let img = Rect::from_min_max(
+            pos2(rect.right() - rect.height() * aspect, rect.top()),
+            rect.max,
+        );
         let shown = rect.intersect(img);
         if shown.width() > 0.5 {
             let mut stops = xs.clone();
             stops.push(shown.left());
             let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
             // Cut the rounded outline to the picture's columns.
-            let mesh = strip_mesh(rect, rounding, &stops, |x| Color32::WHITE.gamma_multiply(opacity * mask(x)), Some((texture.id, img, full)));
+            let mesh = strip_mesh(
+                rect,
+                rounding,
+                &stops,
+                |x| Color32::WHITE.gamma_multiply(opacity * mask(x)),
+                Some((texture.id, img, full)),
+            );
             let keep = shown.left() - 0.01;
             let mut kept = egui::Mesh::with_texture(texture.id);
             for tri in mesh.indices.chunks(3) {
@@ -1531,8 +2124,16 @@ pub fn nameplate_shapes(ui: &Ui, rect: Rect, rounding: f32, user: &discord::mode
 
 /// The colour a status-dot ring should be over the user panel: the panel's
 /// own surface where the dot sits (Discord cuts the ring out of the avatar).
-pub fn theme_surface_color(ctx: &egui::Context, at: egui::Pos2, surface: Surface, t: &crate::style::Theme, plain: Color32) -> Color32 {
-    let Some(g) = t.gradient.as_ref().filter(|g| !g.stops.is_empty()) else { return plain };
+pub fn theme_surface_color(
+    ctx: &egui::Context,
+    at: egui::Pos2,
+    surface: Surface,
+    t: &crate::style::Theme,
+    plain: Color32,
+) -> Color32 {
+    let Some(g) = t.gradient.as_ref().filter(|g| !g.stops.is_empty()) else {
+        return plain;
+    };
     let c = g.color_at(at, ctx.screen_rect());
     // The overlay is premultiplied: lay it over the gradient's colour.
     let o = overlay_color(t, surface);
@@ -1544,7 +2145,11 @@ pub fn theme_surface_color(ctx: &egui::Context, at: egui::Pos2, surface: Surface
 impl RustCord {
     /// `user` as they appear in `guild`: Discord lets a member set a display
     /// name style per server, which replaces their own one there.
-    pub(crate) fn user_in<'a>(&self, user: &'a discord::model::User, guild: Option<discord::model::Id>) -> std::borrow::Cow<'a, discord::model::User> {
+    pub(crate) fn user_in<'a>(
+        &self,
+        user: &'a discord::model::User,
+        guild: Option<discord::model::Id>,
+    ) -> std::borrow::Cow<'a, discord::model::User> {
         match self.store.member_style(guild, user.id) {
             Some(style) => {
                 let mut user = user.clone();
@@ -1562,7 +2167,11 @@ pub fn name_font(user: &discord::model::User, font: FontId) -> FontId {
     if !NAME_STYLES.load(std::sync::atomic::Ordering::Relaxed) {
         return font;
     }
-    match user.display_name_styles.as_ref().and_then(|s| crate::style::dns_family(s.font_id)) {
+    match user
+        .display_name_styles
+        .as_ref()
+        .and_then(|s| crate::style::dns_family(s.font_id))
+    {
         Some(family) => FontId::new(font.size, family),
         None => font,
     }
@@ -1571,24 +2180,36 @@ pub fn name_font(user: &discord::model::User, font: FontId) -> FontId {
 /// The user's Nitro display-name colours, unless Accessibility → Display
 /// Name Styles is off (then names keep their plain or role colour).
 pub fn name_style_colors(user: &discord::model::User) -> Option<&[u32]> {
-    user.name_colors().filter(|_| NAME_STYLES.load(std::sync::atomic::Ordering::Relaxed))
+    user.name_colors()
+        .filter(|_| NAME_STYLES.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// Extra letter spacing (px) Discord gives a display-name font at `size`.
 fn name_spacing(user: &discord::model::User, size: f32) -> f32 {
-    user.display_name_styles.as_ref().filter(|_| NAME_STYLES.load(std::sync::atomic::Ordering::Relaxed)).map_or(0.0, |s| crate::style::dns_letter_spacing(s.font_id) * size)
+    user.display_name_styles
+        .as_ref()
+        .filter(|_| NAME_STYLES.load(std::sync::atomic::Ordering::Relaxed))
+        .map_or(0.0, |s| crate::style::dns_letter_spacing(s.font_id) * size)
 }
 
 /// HSL helpers for Discord's display-name palette (chroma.js semantics).
 fn to_hsl(c: Color32) -> (f32, f32, f32) {
-    let (r, g, b) = (c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0);
+    let (r, g, b) = (
+        c.r() as f32 / 255.0,
+        c.g() as f32 / 255.0,
+        c.b() as f32 / 255.0,
+    );
     let (max, min) = (r.max(g).max(b), r.min(g).min(b));
     let l = (max + min) / 2.0;
     if (max - min).abs() < f32::EPSILON {
         return (0.0, 0.0, l);
     }
     let d = max - min;
-    let s = if l > 0.5 { d / (2.0 - max - min) } else { d / (max + min) };
+    let s = if l > 0.5 {
+        d / (2.0 - max - min)
+    } else {
+        d / (max + min)
+    };
     let h = if max == r {
         (g - b) / d + if g < b { 6.0 } else { 0.0 }
     } else if max == g {
@@ -1624,7 +2245,12 @@ fn name_shades(c: Color32) -> (Color32, Color32, Color32, Color32, Color32, Colo
 }
 
 /// Lay out `text` with per-character colours from `color_at(i, n)`.
-fn name_job(text: &str, font: &FontId, spacing: f32, color_at: impl Fn(usize, usize) -> Color32) -> egui::text::LayoutJob {
+fn name_job(
+    text: &str,
+    font: &FontId,
+    spacing: f32,
+    color_at: impl Fn(usize, usize) -> Color32,
+) -> egui::text::LayoutJob {
     let n = text.chars().count();
     let mut job = egui::text::LayoutJob::default();
     for (i, ch) in text.chars().enumerate() {
@@ -1659,7 +2285,11 @@ fn along(stops: &[Color32], t: f32) -> Color32 {
 /// The letters are a mask the gradient shows through, as in the browser:
 /// drawn with plain antialiasing and without the weight ordinary text gets
 /// (the renderer's mask marker: u moved up by the font texture's width × 2).
-fn diagonal_gradient(painter: &egui::Painter, galley: &std::sync::Arc<egui::Galley>, stops: &[Color32]) -> std::sync::Arc<egui::Galley> {
+fn diagonal_gradient(
+    painter: &egui::Painter,
+    galley: &std::sync::Arc<egui::Galley>,
+    stops: &[Color32],
+) -> std::sync::Arc<egui::Galley> {
     let size = galley.size();
     let mask_shift = 2.0 * painter.ctx().fonts(|f| f.font_image_size())[0] as f32;
     let mut out = (**galley).clone();
@@ -1699,8 +2329,14 @@ pub fn paint_styled_name(
     let font = name_font(user, font);
     let spacing = name_spacing(user, font.size);
     // (With Display Name Styles off there are no colours, so no effect either.)
-    let colors: Vec<Color32> = name_style_colors(user).map(|c| c.iter().map(|&c| rgb_u32(c)).collect()).unwrap_or_default();
-    let effect = user.display_name_styles.as_ref().map(|s| s.effect_id).unwrap_or(0);
+    let colors: Vec<Color32> = name_style_colors(user)
+        .map(|c| c.iter().map(|&c| rgb_u32(c)).collect())
+        .unwrap_or_default();
+    let effect = user
+        .display_name_styles
+        .as_ref()
+        .map(|s| s.effect_id)
+        .unwrap_or(0);
     let Some(&main) = colors.first() else {
         let galley = painter.layout_job(name_job(text, &font, spacing, |_, _| fallback));
         let rect = align.anchor_size(pos, galley.size());
@@ -1733,14 +2369,29 @@ pub fn paint_styled_name(
     }
     let rect = align.anchor_size(pos, galley.size());
     let at = rect.min;
-    let ring = |r: f32| [(-r, 0.0), (r, 0.0), (0.0, -r), (0.0, r), (-r, -r), (r, r), (-r, r), (r, -r)];
+    let ring = |r: f32| {
+        [
+            (-r, 0.0),
+            (r, 0.0),
+            (0.0, -r),
+            (0.0, r),
+            (-r, -r),
+            (r, r),
+            (-r, r),
+            (r, -r),
+        ]
+    };
     match effect {
         // Neon: white letters, a coloured outline, and a soft glow around them.
         3 => {
             let glow = painter.layout_job(solid(main));
             for r in [3.5_f32, 2.0] {
                 for (dx, dy) in ring(r) {
-                    painter.galley_with_override_text_color(at + vec2(dx, dy), glow.clone(), main.gamma_multiply(0.10));
+                    painter.galley_with_override_text_color(
+                        at + vec2(dx, dy),
+                        glow.clone(),
+                        main.gamma_multiply(0.10),
+                    );
                 }
             }
             let stroke = painter.layout_job(solid(neon_stroke));
@@ -1773,7 +2424,11 @@ pub fn paint_styled_name(
         6 => {
             let glow = painter.layout_job(solid(main));
             for (dx, dy) in ring(2.0) {
-                painter.galley_with_override_text_color(at + vec2(dx, dy), glow.clone(), main.gamma_multiply(0.12));
+                painter.galley_with_override_text_color(
+                    at + vec2(dx, dy),
+                    glow.clone(),
+                    main.gamma_multiply(0.12),
+                );
             }
         }
         _ => {}
@@ -1803,7 +2458,10 @@ impl SubLine {
         // Like Discord: custom status and "hang" aside, and one per app / name.
         let mut acts: Vec<&discord::model::Activity> = Vec::new();
         for a in p.activities.iter().filter(|a| a.kind != 4 && a.kind != 6) {
-            let same = |b: &&discord::model::Activity| (a.application_id.is_some() && a.application_id == b.application_id) || (!a.name.is_empty() && a.name == b.name);
+            let same = |b: &&discord::model::Activity| {
+                (a.application_id.is_some() && a.application_id == b.application_id)
+                    || (!a.name.is_empty() && a.name == b.name)
+            };
             if !acts.iter().any(same) {
                 acts.push(a);
             }
@@ -1811,14 +2469,21 @@ impl SubLine {
         let activity = acts.first().map(|a| {
             let non_empty = |s: &Option<String>| s.clone().filter(|s| !s.is_empty());
             let text = match a.kind {
-                2 if a.name == "Spotify" => non_empty(&a.state).map(|s| s.replace("; ", ", ")).unwrap_or_else(|| a.name.clone()),
+                2 if a.name == "Spotify" => non_empty(&a.state)
+                    .map(|s| s.replace("; ", ", "))
+                    .unwrap_or_else(|| a.name.clone()),
                 1 => non_empty(&a.details).unwrap_or_else(|| a.name.clone()),
                 _ => a.name.clone(),
             };
             (Self::activity_icon(a), text)
         });
         let custom = p.custom_status().and_then(|cs| {
-            let text = cs.state.as_deref().map(str::trim).unwrap_or_default().to_string();
+            let text = cs
+                .state
+                .as_deref()
+                .map(str::trim)
+                .unwrap_or_default()
+                .to_string();
             let emoji = cs.emoji.as_ref().and_then(|e| match (e.id, &e.name) {
                 (Some(id), _) => Some(emoji_img(id, e.animated, 32)),
                 (None, Some(n)) => Some(crate::emoji::twemoji_url(n)),
@@ -1826,7 +2491,11 @@ impl SubLine {
             });
             (emoji.is_some() || !text.is_empty()).then_some((emoji, text))
         });
-        (activity.is_some() || custom.is_some()).then(|| SubLine::Status { activity, more: acts.len().saturating_sub(1), custom })
+        (activity.is_some() || custom.is_some()).then(|| SubLine::Status {
+            activity,
+            more: acts.len().saturating_sub(1),
+            custom,
+        })
     }
 
     /// The icon before an activity (Discord's `ActivityStatus`, read from the
@@ -1835,7 +2504,9 @@ impl SubLine {
     /// game controller (Rich Presence games too); listening a music note;
     /// watching and streaming a TV. Anything else has none ("").
     fn activity_icon(a: &discord::model::Activity) -> &'static str {
-        if a.flags & 256 != 0 || (a.kind == 0 && a.name == "Conjuring" && a.application_id.is_none()) {
+        if a.flags & 256 != 0
+            || (a.kind == 0 && a.name == "Conjuring" && a.application_id.is_none())
+        {
             return icon::APPS;
         }
         match a.kind {
@@ -1851,24 +2522,65 @@ impl SubLine {
         // body-xs: 12 px; pieces 4 px apart.
         let font = crate::style::medium(12.0);
         match self {
-            SubLine::Status { activity, more, custom } => {
+            SubLine::Status {
+                activity,
+                more,
+                custom,
+            } => {
                 let mut x = pos.x;
                 let custom_text = custom.as_ref().is_some_and(|(_, t)| !t.is_empty());
                 if let Some((glyph, text)) = activity {
                     // Discord draws it 12 px in the "online" green, 4 px before the text.
                     if !glyph.is_empty() {
-                        painter.text(pos2(x + 6.0, pos.y), Align2::CENTER_CENTER, *glyph, icon_font(12.0), status_color("online"));
+                        painter.text(
+                            pos2(x + 6.0, pos.y),
+                            Align2::CENTER_CENTER,
+                            *glyph,
+                            icon_font(12.0),
+                            status_color("online"),
+                        );
                         x += 16.0;
                     }
                     if !custom_text {
-                        x = painter.text(pos2(x, pos.y), Align2::LEFT_CENTER, text, font.clone(), color).right() + 4.0;
+                        x = painter
+                            .text(
+                                pos2(x, pos.y),
+                                Align2::LEFT_CENTER,
+                                text,
+                                font.clone(),
+                                color,
+                            )
+                            .right()
+                            + 4.0;
                     }
                     if *more > 0 {
-                        let c = if custom_text { Color32::from_rgb(0x43, 0xa2, 0x5a) } else { color };
-                        x = painter.text(pos2(x, pos.y), Align2::LEFT_CENTER, format!("+{more}"), font.clone(), c).right() + 4.0;
+                        let c = if custom_text {
+                            Color32::from_rgb(0x43, 0xa2, 0x5a)
+                        } else {
+                            color
+                        };
+                        x = painter
+                            .text(
+                                pos2(x, pos.y),
+                                Align2::LEFT_CENTER,
+                                format!("+{more}"),
+                                font.clone(),
+                                c,
+                            )
+                            .right()
+                            + 4.0;
                     }
                     if custom.is_some() {
-                        x = painter.text(pos2(x, pos.y), Align2::LEFT_CENTER, "•", FontId::proportional(12.0), color).right() + 4.0;
+                        x = painter
+                            .text(
+                                pos2(x, pos.y),
+                                Align2::LEFT_CENTER,
+                                "•",
+                                FontId::proportional(12.0),
+                                color,
+                            )
+                            .right()
+                            + 4.0;
                     }
                 }
                 if let Some((emoji, text)) = custom {
@@ -1891,7 +2603,15 @@ impl SubLine {
 
 /// A painted server tag chip (badge + tag) starting at `left` x, centred on
 /// `y`. Returns the chip's width.
-pub fn paint_tag_chip(ui: &Ui, painter: &egui::Painter, left: f32, y: f32, tag: &str, badge: Option<&str>, t: &Theme) -> f32 {
+pub fn paint_tag_chip(
+    ui: &Ui,
+    painter: &egui::Painter,
+    left: f32,
+    y: f32,
+    tag: &str,
+    badge: Option<&str>,
+    t: &Theme,
+) -> f32 {
     let font = FontId::new(11.0, egui::FontFamily::Name(crate::style::BOLD.into()));
     let galley = painter.layout_no_wrap(tag.to_string(), font, t.header_primary);
     let badge_w = if badge.is_some() { 15.0 } else { 0.0 };
@@ -1904,7 +2624,11 @@ pub fn paint_tag_chip(ui: &Ui, painter: &egui::Painter, left: f32, y: f32, tag: 
             egui::Image::new(b.to_string()).paint_at(ui, r);
         }
     }
-    painter.galley(pos2(left + 4.0 + badge_w, y - galley.size().y / 2.0), galley, t.header_primary);
+    painter.galley(
+        pos2(left + 4.0 + badge_w, y - galley.size().y / 2.0),
+        galley,
+        t.header_primary,
+    );
     w
 }
 
@@ -1912,10 +2636,18 @@ pub fn paint_tag_chip(ui: &Ui, painter: &egui::Painter, left: f32, y: f32, tag: 
 pub fn paint_avatar(ui: &Ui, rect: Rect, url: Option<String>, name: &str) {
     let r = rect.width() / 2.0;
     match url {
-        Some(url) => egui::Image::new(url).texture_options(SMOOTH).rounding(r).paint_at(ui, rect),
+        Some(url) => egui::Image::new(url)
+            .texture_options(SMOOTH)
+            .rounding(r)
+            .paint_at(ui, rect),
         None => {
-            ui.painter().circle_filled(rect.center(), r, color_for(name));
-            let initial: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+            ui.painter()
+                .circle_filled(rect.center(), r, color_for(name));
+            let initial: String = name
+                .chars()
+                .next()
+                .map(|c| c.to_uppercase().collect())
+                .unwrap_or_default();
             ui.painter().text(
                 rect.center(),
                 Align2::CENTER_CENTER,
@@ -1939,26 +2671,40 @@ pub fn bot_badge(ui: &mut Ui, t: &Theme, user: &discord::model::User) {
     } else {
         return;
     };
-    Frame::none().fill(t.accent).rounding(4.0).inner_margin(Margin::symmetric(4.0, 1.0)).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        ui.horizontal(|ui| {
-            for (i, part) in label.split(' ').enumerate() {
-                if part == "\u{E73E}" {
-                    ui.label(egui::RichText::new(part).font(icon_font(9.0)).color(Color32::WHITE));
-                } else {
-                    if i > 0 {
-                        ui.add_space(1.0);
+    Frame::none()
+        .fill(t.accent)
+        .rounding(4.0)
+        .inner_margin(Margin::symmetric(4.0, 1.0))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.horizontal(|ui| {
+                for (i, part) in label.split(' ').enumerate() {
+                    if part == "\u{E73E}" {
+                        ui.label(
+                            egui::RichText::new(part)
+                                .font(icon_font(9.0))
+                                .color(Color32::WHITE),
+                        );
+                    } else {
+                        if i > 0 {
+                            ui.add_space(1.0);
+                        }
+                        ui.label(crate::style::bold(part).size(10.0).color(Color32::WHITE));
                     }
-                    ui.label(crate::style::bold(part).size(10.0).color(Color32::WHITE));
                 }
-            }
+            });
         });
-    });
 }
 
 /// [`bot_badge`] for painter-drawn rows (DM list, member list). Returns the
 /// badge's right edge, or None for normal users.
-pub fn paint_bot_badge(painter: &egui::Painter, left: f32, y: f32, user: &discord::model::User, t: &Theme) -> Option<f32> {
+pub fn paint_bot_badge(
+    painter: &egui::Painter,
+    left: f32,
+    y: f32,
+    user: &discord::model::User,
+    t: &Theme,
+) -> Option<f32> {
     let (check, word) = if user.system {
         (true, "OFFICIAL")
     } else if user.verified_bot() {
@@ -1974,9 +2720,19 @@ pub fn paint_bot_badge(painter: &egui::Painter, left: f32, y: f32, user: &discor
     let rect = Rect::from_min_size(pos2(left, y - 8.0), vec2(g.size().x + check_w + 8.0, 16.0));
     painter.rect_filled(rect, 4.0, t.accent);
     if check {
-        painter.text(pos2(rect.left() + 9.0, y), Align2::CENTER_CENTER, icon::CHECK, icon_font(9.0), Color32::WHITE);
+        painter.text(
+            pos2(rect.left() + 9.0, y),
+            Align2::CENTER_CENTER,
+            icon::CHECK,
+            icon_font(9.0),
+            Color32::WHITE,
+        );
     }
-    painter.galley(pos2(rect.left() + 4.0 + check_w, y - g.size().y / 2.0), g, Color32::WHITE);
+    painter.galley(
+        pos2(rect.left() + 4.0 + check_w, y - g.size().y / 2.0),
+        g,
+        Color32::WHITE,
+    );
     Some(rect.right())
 }
 
@@ -2007,8 +2763,8 @@ pub fn paint_hashtag(painter: &egui::Painter, rect: Rect, color: Color32) {
 
 /// Discord's icon for a channel type (#, speaker, megaphone, forum, stage, thread).
 pub fn channel_icon(kind: u8) -> &'static str {
-    use discord::model::channel_kind;
     use crate::style::icon;
+    use discord::model::channel_kind;
     match kind {
         k if k == channel_kind::GUILD_STAGE_VOICE => icon::STAGE,
         k if channel_kind::is_voice(k) => icon::VOICE,
@@ -2039,7 +2795,13 @@ pub fn is_icon_char(c: char) -> bool {
 /// One of the icon font's glyphs filling `rect` (Discord's icons are drawn
 /// edge to edge in a 24×24 box, so `rect` is that box).
 pub fn paint_icon(painter: &egui::Painter, rect: Rect, glyph: &str, color: Color32) {
-    painter.text(rect.center(), egui::Align2::CENTER_CENTER, glyph, crate::style::icon_font(rect.height()), color);
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        crate::style::icon_font(rect.height()),
+        color,
+    );
 }
 
 /// Discord's status dot: filled (online), crescent (idle), bar (dnd), hollow
@@ -2049,10 +2811,16 @@ pub fn paint_status_dot(ui: &Ui, center: egui::Pos2, r: f32, status: &str, ring:
     let c = status_color(status);
     if status == "mobile" {
         // Taller than the dot, bottom-aligned with where the dot would be.
-        let body = Rect::from_min_max(pos2(center.x - r * 0.72, center.y - r * 1.55), pos2(center.x + r * 0.72, center.y + r));
+        let body = Rect::from_min_max(
+            pos2(center.x - r * 0.72, center.y - r * 1.55),
+            pos2(center.x + r * 0.72, center.y + r),
+        );
         p.rect_filled(body.expand(2.5), r * 0.6, ring);
         p.rect_filled(body, r * 0.35, c);
-        let screen = Rect::from_min_max(body.min + vec2(r * 0.28, r * 0.3), pos2(body.right() - r * 0.28, body.bottom() - r * 0.62));
+        let screen = Rect::from_min_max(
+            body.min + vec2(r * 0.28, r * 0.3),
+            pos2(body.right() - r * 0.28, body.bottom() - r * 0.62),
+        );
         p.rect_filled(screen, r * 0.08, ring);
         return;
     }
@@ -2063,7 +2831,11 @@ pub fn paint_status_dot(ui: &Ui, center: egui::Pos2, r: f32, status: &str, ring:
             p.circle_filled(center - vec2(r * 0.45, r * 0.45), r * 0.62, ring);
         }
         "dnd" => {
-            p.rect_filled(Rect::from_center_size(center, vec2(r * 1.2, r * 0.45)), r * 0.2, ring);
+            p.rect_filled(
+                Rect::from_center_size(center, vec2(r * 1.2, r * 0.45)),
+                r * 0.2,
+                ring,
+            );
         }
         "online" => {}
         _ => {
@@ -2095,8 +2867,17 @@ fn paint_platform_icon(p: &egui::Painter, rect: Rect, kind: u8, color: Color32) 
         0 => {
             let screen = Rect::from_center_size(pos2(c.x, c.y - 1.2), vec2(10.0, 7.0));
             p.rect_stroke(screen, 1.5, s);
-            p.line_segment([pos2(c.x, screen.bottom()), pos2(c.x, screen.bottom() + 2.0)], s);
-            p.line_segment([pos2(c.x - 2.8, screen.bottom() + 2.0), pos2(c.x + 2.8, screen.bottom() + 2.0)], s);
+            p.line_segment(
+                [pos2(c.x, screen.bottom()), pos2(c.x, screen.bottom() + 2.0)],
+                s,
+            );
+            p.line_segment(
+                [
+                    pos2(c.x - 2.8, screen.bottom() + 2.0),
+                    pos2(c.x + 2.8, screen.bottom() + 2.0),
+                ],
+                s,
+            );
         }
         // Mobile phone.
         1 => {
@@ -2144,12 +2925,20 @@ pub(crate) fn paint_platform_indicators(
     let mut cx = x;
     for &(kind, _, st) in &active {
         let r = Rect::from_min_size(pos2(cx, y - SIZE / 2.0), vec2(SIZE, SIZE));
-        let col = if color_by_status { status_color(st) } else { muted };
+        let col = if color_by_status {
+            status_color(st)
+        } else {
+            muted
+        };
         paint_platform_icon(painter, r, kind, col);
         cx += SIZE + GAP;
     }
     if ui.rect_contains_pointer(strip) {
-        let tip = active.iter().map(|(_, name, st)| format!("{name}: {st}")).collect::<Vec<_>>().join(" · ");
+        let tip = active
+            .iter()
+            .map(|(_, name, st)| format!("{name}: {st}"))
+            .collect::<Vec<_>>()
+            .join(" · ");
         resp.clone().on_hover_text(tip);
     }
     total_w
@@ -2173,11 +2962,19 @@ pub(crate) fn platform_indicators_ui(
     let mut cx = strip.left();
     for &(kind, _, st) in &active {
         let r = Rect::from_min_size(pos2(cx, strip.center().y - SIZE / 2.0), vec2(SIZE, SIZE));
-        let col = if color_by_status { status_color(st) } else { muted };
+        let col = if color_by_status {
+            status_color(st)
+        } else {
+            muted
+        };
         paint_platform_icon(ui.painter(), r, kind, col);
         cx += SIZE + GAP;
     }
-    let tip = active.iter().map(|(_, name, st)| format!("{name}: {st}")).collect::<Vec<_>>().join(" · ");
+    let tip = active
+        .iter()
+        .map(|(_, name, st)| format!("{name}: {st}"))
+        .collect::<Vec<_>>()
+        .join(" · ");
     resp.on_hover_text(tip);
 }
 
@@ -2199,7 +2996,11 @@ pub fn acronym(name: &str) -> String {
 /// outside `rect` this frame (on the dimmed app behind it), unless one of the
 /// dialog's own drop-downs is open (those reach outside it).
 pub fn pressed_outside(ctx: &egui::Context, rect: Rect) -> bool {
-    !ctx.memory(|m| m.any_popup_open()) && ctx.input(|i| i.pointer.primary_pressed() && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p)))
+    !ctx.memory(|m| m.any_popup_open())
+        && ctx.input(|i| {
+            i.pointer.primary_pressed()
+                && i.pointer.interact_pos().is_some_and(|p| !rect.contains(p))
+        })
 }
 
 /// An on/off switch. Returns a response that is `changed()` when toggled.
@@ -2210,10 +3011,15 @@ pub fn toggle_switch(ui: &mut Ui, on: &mut bool, t: &Theme) -> Response {
         resp.mark_changed();
     }
     let how_on = ui.ctx().animate_bool(resp.id, *on);
-    let bg = if *on { Color32::from_rgb(0x23, 0xa5, 0x5a) } else { t.interactive_muted };
+    let bg = if *on {
+        Color32::from_rgb(0x23, 0xa5, 0x5a)
+    } else {
+        t.interactive_muted
+    };
     ui.painter().rect_filled(rect, 12.0, bg);
     let x = egui::lerp((rect.left() + 12.0)..=(rect.right() - 12.0), how_on);
-    ui.painter().circle_filled(pos2(x, rect.center().y), 9.0, Color32::WHITE);
+    ui.painter()
+        .circle_filled(pos2(x, rect.center().y), 9.0, Color32::WHITE);
     switch_mark(ui, pos2(x, rect.center().y), *on, bg);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -2235,7 +3041,9 @@ pub fn switch_mark(ui: &Ui, c: egui::Pos2, on: bool, color: Color32) {
 }
 
 pub fn format_timestamp(ts: &str) -> String {
-    let Ok(dt) = chrono::DateTime::parse_from_rfc3339(ts) else { return String::new() };
+    let Ok(dt) = chrono::DateTime::parse_from_rfc3339(ts) else {
+        return String::new();
+    };
     let local = dt.with_timezone(&chrono::Local);
     let today = chrono::Local::now().date_naive();
     let day = local.date_naive();
@@ -2250,22 +3058,38 @@ pub fn format_timestamp(ts: &str) -> String {
 
 pub fn short_time(ts: &str) -> String {
     chrono::DateTime::parse_from_rfc3339(ts)
-        .map(|dt| dt.with_timezone(&chrono::Local).format(time_fmt()).to_string())
+        .map(|dt| {
+            dt.with_timezone(&chrono::Local)
+                .format(time_fmt())
+                .to_string()
+        })
         .unwrap_or_default()
 }
 
 /// Discord `<t:unix:style>` timestamps.
 pub fn format_unix(unix: i64, style: char) -> String {
-    let Some(dt) = chrono::DateTime::from_timestamp(unix, 0) else { return unix.to_string() };
+    let Some(dt) = chrono::DateTime::from_timestamp(unix, 0) else {
+        return unix.to_string();
+    };
     let local = dt.with_timezone(&chrono::Local);
     match style {
         't' => local.format(time_fmt()).to_string(),
-        'T' => local.format(if hour24() { "%H:%M:%S" } else { "%-I:%M:%S %p" }).to_string(),
+        'T' => local
+            .format(if hour24() { "%H:%M:%S" } else { "%-I:%M:%S %p" })
+            .to_string(),
         'd' => local.format("%m/%d/%Y").to_string(),
         'D' => local.format("%B %-d, %Y").to_string(),
-        'F' => format!("{} {}", local.format("%A, %B %-d, %Y"), local.format(time_fmt())),
+        'F' => format!(
+            "{} {}",
+            local.format("%A, %B %-d, %Y"),
+            local.format(time_fmt())
+        ),
         'R' => relative_time(unix - chrono::Utc::now().timestamp()),
-        _ => format!("{} {}", local.format("%B %-d, %Y"), local.format(time_fmt())),
+        _ => format!(
+            "{} {}",
+            local.format("%B %-d, %Y"),
+            local.format(time_fmt())
+        ),
     }
 }
 
@@ -2294,7 +3118,12 @@ pub fn ctx_menu_frame(t: &Theme) -> Frame {
         .fill(t.bg_floating)
         .rounding(8.0)
         .stroke(Stroke::new(1.0_f32, ctx_menu_border(t)))
-        .shadow(egui::epaint::Shadow { offset: vec2(0.0, 12.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(61) })
+        .shadow(egui::epaint::Shadow {
+            offset: vec2(0.0, 12.0),
+            blur: 24.0,
+            spread: 0.0,
+            color: Color32::from_black_alpha(61),
+        })
         .inner_margin(Margin::same(8.0))
 }
 
@@ -2320,18 +3149,45 @@ pub const CTX_CONTROL: &str = "";
 /// (`icon::CHEVRON`, a submenu arrow, is Discord's small caret in
 /// text-muted, white while hovered); 34 px tall, 36 with an icon; hover fill
 /// mod 12 % with 4 px corners.
-pub fn ctx_row(ui: &mut Ui, t: &Theme, left: Option<&str>, label: &str, right: Option<&str>, danger: bool, enabled: bool) -> Response {
-    let h = if left.is_some() || right.is_some() { 36.0 } else { 34.0 };
-    let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), dense(h)), if enabled { Sense::click() } else { Sense::hover() });
+pub fn ctx_row(
+    ui: &mut Ui,
+    t: &Theme,
+    left: Option<&str>,
+    label: &str,
+    right: Option<&str>,
+    danger: bool,
+    enabled: bool,
+) -> Response {
+    let h = if left.is_some() || right.is_some() {
+        36.0
+    } else {
+        34.0
+    };
+    let (r, resp) = ui.allocate_exact_size(
+        vec2(ui.available_width(), dense(h)),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let hovered = enabled && resp.hovered();
     if hovered {
-        ui.painter().rect_filled(r, 4.0, if danger { t.danger } else { t.bg_hover });
+        ui.painter()
+            .rect_filled(r, 4.0, if danger { t.danger } else { t.bg_hover });
     }
     let (fg, icon_c) = if !enabled {
-        (t.text_muted.gamma_multiply(0.6), t.text_muted.gamma_multiply(0.6))
+        (
+            t.text_muted.gamma_multiply(0.6),
+            t.text_muted.gamma_multiply(0.6),
+        )
     } else if danger {
-        if hovered { (Color32::WHITE, Color32::WHITE) } else { (MENU_DANGER, MENU_DANGER) }
+        if hovered {
+            (Color32::WHITE, Color32::WHITE)
+        } else {
+            (MENU_DANGER, MENU_DANGER)
+        }
     } else if hovered {
         (t.header_primary, t.header_primary)
     } else {
@@ -2339,11 +3195,25 @@ pub fn ctx_row(ui: &mut Ui, t: &Theme, left: Option<&str>, label: &str, right: O
     };
     let mut x = r.left() + 8.0;
     if let Some(g) = left {
-        paint_icon(ui.painter(), Rect::from_center_size(pos2(x + 10.0, r.center().y), vec2(20.0, 20.0)), g, icon_c);
+        paint_icon(
+            ui.painter(),
+            Rect::from_center_size(pos2(x + 10.0, r.center().y), vec2(20.0, 20.0)),
+            g,
+            icon_c,
+        );
         x += 28.0;
     }
-    let clip = ui.painter().with_clip_rect(r.with_max_x(r.right() - if right.is_some() { 32.0 } else { 8.0 }).intersect(ui.clip_rect()));
-    clip.text(pos2(x, r.center().y), Align2::LEFT_CENTER, label, crate::style::medium(14.0), fg);
+    let clip = ui.painter().with_clip_rect(
+        r.with_max_x(r.right() - if right.is_some() { 32.0 } else { 8.0 })
+            .intersect(ui.clip_rect()),
+    );
+    clip.text(
+        pos2(x, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        crate::style::medium(14.0),
+        fg,
+    );
     if let Some(g) = right.filter(|g| *g != CTX_CONTROL) {
         let slot = Rect::from_center_size(pos2(r.right() - 18.0, r.center().y), vec2(20.0, 20.0));
         if g == icon::CHEVRON {
@@ -2372,7 +3242,8 @@ pub fn ctx_separator(ui: &mut Ui, t: &Theme) {
     ui.add_space(8.0);
     let y = ui.cursor().top() + 0.5;
     let x = ui.max_rect().x_range();
-    ui.painter().hline(x, y, Stroke::new(1.0_f32, t.border_subtle));
+    ui.painter()
+        .hline(x, y, Stroke::new(1.0_f32, t.border_subtle));
     ui.add_space(9.0);
 }
 

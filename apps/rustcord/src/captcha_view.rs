@@ -28,16 +28,29 @@ impl Challenge {
     pub fn from_error(error: &str) -> Option<Self> {
         let json = &error[error.find('{')?..];
         let v: serde_json::Value = serde_json::from_str(json).ok()?;
-        if v["captcha_service"].as_str().is_some_and(|s| s != "hcaptcha") {
+        if v["captcha_service"]
+            .as_str()
+            .is_some_and(|s| s != "hcaptcha")
+        {
             return None;
         }
         let sitekey = v["captcha_sitekey"].as_str()?.to_string();
         // A site key goes into the page's script: only the characters one is made of.
-        if sitekey.is_empty() || sitekey.len() > 64 || !sitekey.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        if sitekey.is_empty()
+            || sitekey.len() > 64
+            || !sitekey
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
             return None;
         }
         let text = |k: &str| v[k].as_str().map(String::from);
-        Some(Self { sitekey, rqdata: text("captcha_rqdata"), rqtoken: text("captcha_rqtoken"), session_id: text("captcha_session_id") })
+        Some(Self {
+            sitekey,
+            rqdata: text("captcha_rqdata"),
+            rqtoken: text("captcha_rqtoken"),
+            session_id: text("captcha_session_id"),
+        })
     }
 }
 
@@ -48,7 +61,9 @@ pub struct CaptchaView {
 
 fn https_host(value: &str) -> Option<String> {
     let url = url::Url::parse(value).ok()?;
-    (url.scheme() == "https").then(|| url.host_str().map(str::to_ascii_lowercase)).flatten()
+    (url.scheme() == "https")
+        .then(|| url.host_str().map(str::to_ascii_lowercase))
+        .flatten()
 }
 
 fn allowed_navigation(value: &str) -> bool {
@@ -60,8 +75,16 @@ fn allowed_navigation(value: &str) -> bool {
 
 fn bounds(rect: egui::Rect, pixels_per_point: f32) -> wry::Rect {
     wry::Rect {
-        position: PhysicalPosition::new((rect.left() * pixels_per_point) as i32, (rect.top() * pixels_per_point) as i32).into(),
-        size: PhysicalSize::new((rect.width() * pixels_per_point) as u32, (rect.height() * pixels_per_point) as u32).into(),
+        position: PhysicalPosition::new(
+            (rect.left() * pixels_per_point) as i32,
+            (rect.top() * pixels_per_point) as i32,
+        )
+        .into(),
+        size: PhysicalSize::new(
+            (rect.width() * pixels_per_point) as u32,
+            (rect.height() * pixels_per_point) as u32,
+        )
+        .into(),
     }
 }
 
@@ -97,11 +120,19 @@ fn script(challenge: &Challenge, capability: &str) -> String {
 }
 
 impl CaptchaView {
-    pub fn open(parent: &impl HasWindowHandle, challenge: &Challenge, rect: egui::Rect, pixels_per_point: f32) -> Result<Self, String> {
+    pub fn open(
+        parent: &impl HasWindowHandle,
+        challenge: &Challenge,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+    ) -> Result<Self, String> {
         #[cfg(target_os = "linux")]
         crate::linux::web_pages_available()?;
         let (send, answers) = sync_channel(1);
-        let capability: String = (0..32).map(|_| format!("{:02x}", rand::random::<u8>())).collect::<String>() + ":";
+        let capability: String = (0..32)
+            .map(|_| format!("{:02x}", rand::random::<u8>()))
+            .collect::<String>()
+            + ":";
         let prefix = capability.clone();
         let view = WebViewBuilder::new()
             .with_url("https://discord.com/robots.txt")
@@ -112,7 +143,10 @@ impl CaptchaView {
             .with_navigation_handler(|url| {
                 let ok = allowed_navigation(&url);
                 if !ok {
-                    log::warn!("captcha page: blocked navigation to {}", crate::login_view::short(&url));
+                    log::warn!(
+                        "captcha page: blocked navigation to {}",
+                        crate::login_view::short(&url)
+                    );
                 }
                 ok
             })
@@ -120,7 +154,9 @@ impl CaptchaView {
             .with_download_started_handler(|_, _| false)
             .with_ipc_handler(move |request| {
                 // Only the top page on discord.com, and nothing absurdly long.
-                if https_host(&request.uri().to_string()).as_deref() != Some("discord.com") || request.body().len() > 32_768 {
+                if https_host(&request.uri().to_string()).as_deref() != Some("discord.com")
+                    || request.body().len() > 32_768
+                {
                     return;
                 }
                 if let Some(answer) = request.body().strip_prefix(&prefix) {
@@ -137,7 +173,11 @@ impl CaptchaView {
     /// widget could not load.
     pub fn answer(&self) -> Option<Result<String, &'static str>> {
         let answer = self.answers.try_recv().ok()?;
-        Some(if answer == "!blocked" { Err("hCaptcha's script could not be loaded") } else { Ok(answer) })
+        Some(if answer == "!blocked" {
+            Err("hCaptcha's script could not be loaded")
+        } else {
+            Ok(answer)
+        })
     }
 
     pub fn set_bounds(&self, rect: egui::Rect, pixels_per_point: f32) {
@@ -158,13 +198,29 @@ mod tests {
         let error = r#"Discord returned 400: {"captcha_key":["captcha-required"],"captcha_sitekey":"a9b5fb07-92ff-493f-86fe-352a2803b3df","captcha_service":"hcaptcha","captcha_session_id":"sess","captcha_rqdata":"data","captcha_rqtoken":"tok"}"#;
         let c = Challenge::from_error(error).unwrap();
         assert_eq!(c.sitekey, "a9b5fb07-92ff-493f-86fe-352a2803b3df");
-        assert_eq!((c.rqdata.as_deref(), c.rqtoken.as_deref(), c.session_id.as_deref()), (Some("data"), Some("tok"), Some("sess")));
+        assert_eq!(
+            (
+                c.rqdata.as_deref(),
+                c.rqtoken.as_deref(),
+                c.session_id.as_deref()
+            ),
+            (Some("data"), Some("tok"), Some("sess"))
+        );
         assert!(Challenge::from_error("Discord returned 403: Missing Permissions").is_none());
         assert!(Challenge::from_error(r#"x {"captcha_sitekey":"a\"; alert(1); \""}"#).is_none());
-        assert!(Challenge::from_error(r#"x {"captcha_sitekey":"abc","captcha_service":"recaptcha"}"#).is_none());
+        assert!(Challenge::from_error(
+            r#"x {"captcha_sitekey":"abc","captcha_service":"recaptcha"}"#
+        )
+        .is_none());
         // The script carries the site key and the request data as a JSON string.
         let page = script(&c, "cap:");
-        assert!(page.contains(r#"sitekey: "a9b5fb07-92ff-493f-86fe-352a2803b3df""#) && page.contains(r#"var rqdata = "data";"#));
-        assert!(allowed_navigation("https://newassets.hcaptcha.com/x") && !allowed_navigation("https://example.com/"));
+        assert!(
+            page.contains(r#"sitekey: "a9b5fb07-92ff-493f-86fe-352a2803b3df""#)
+                && page.contains(r#"var rqdata = "data";"#)
+        );
+        assert!(
+            allowed_navigation("https://newassets.hcaptcha.com/x")
+                && !allowed_navigation("https://example.com/")
+        );
     }
 }

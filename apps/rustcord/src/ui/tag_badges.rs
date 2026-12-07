@@ -24,8 +24,22 @@ pub struct Badge {
     sum: u32,
 }
 
-const fn b(kind: u8, name: &'static str, colors: u8, pal: &'static str, grid: &'static str, sum: u32) -> Badge {
-    Badge { kind, name, colors, pal, grid, sum }
+const fn b(
+    kind: u8,
+    name: &'static str,
+    colors: u8,
+    pal: &'static str,
+    grid: &'static str,
+    sum: u32,
+) -> Badge {
+    Badge {
+        kind,
+        name,
+        colors,
+        pal,
+        grid,
+        sum,
+    }
 }
 
 include!("tag_badges_data.rs");
@@ -35,10 +49,26 @@ pub const DEFAULT_BADGES: [u8; 10] = [6, 0, 7, 8, 1, 2, 4, 5, 9, 3];
 
 /// Badge packs: the server feature that unlocks one, its name and its badges.
 pub const PACKS: [(&str, &str, [u8; 5]); 4] = [
-    ("GUILD_TAGS_BADGE_PACK_PETS", "Pet Badge Pack", [21, 22, 23, 24, 25]),
-    ("GUILD_TAGS_BADGE_PACK_FLEX", "Flex Badge Pack", [26, 27, 28, 29, 30]),
-    ("GUILD_TAGS_BADGE_PACK_PLANT", "Plant Badge Pack", [31, 32, 33, 34, 35]),
-    ("GUILD_TAGS_BADGE_PACK_CREEPY_CRAWLIES", "Creepy Crawlies Badge Pack", [36, 37, 38, 39, 40]),
+    (
+        "GUILD_TAGS_BADGE_PACK_PETS",
+        "Pet Badge Pack",
+        [21, 22, 23, 24, 25],
+    ),
+    (
+        "GUILD_TAGS_BADGE_PACK_FLEX",
+        "Flex Badge Pack",
+        [26, 27, 28, 29, 30],
+    ),
+    (
+        "GUILD_TAGS_BADGE_PACK_PLANT",
+        "Plant Badge Pack",
+        [31, 32, 33, 34, 35],
+    ),
+    (
+        "GUILD_TAGS_BADGE_PACK_CREEPY_CRAWLIES",
+        "Creepy Crawlies Badge Pack",
+        [36, 37, 38, 39, 40],
+    ),
 ];
 
 /// Discord's colour pairs (primary, secondary), in its order.
@@ -74,7 +104,9 @@ fn channel_luminance(x: f64) -> f64 {
 }
 
 fn luminance(c: [f64; 3]) -> f64 {
-    0.2126 * channel_luminance(c[0]) + 0.7152 * channel_luminance(c[1]) + 0.0722 * channel_luminance(c[2])
+    0.2126 * channel_luminance(c[0])
+        + 0.7152 * channel_luminance(c[1])
+        + 0.0722 * channel_luminance(c[2])
 }
 
 /// `c` moved to relative luminance `lum`: halfway steps toward black or
@@ -87,13 +119,25 @@ fn with_luminance(c: [u8; 3], lum: f64) -> [u8; 3] {
         return [255, 255, 255];
     }
     let c = [c[0] as f64, c[1] as f64, c[2] as f64];
-    let (mut low, mut high) = if luminance(c) > lum { ([0.0; 3], c) } else { (c, [255.0; 3]) };
+    let (mut low, mut high) = if luminance(c) > lum {
+        ([0.0; 3], c)
+    } else {
+        (c, [255.0; 3])
+    };
     let mut left = 20;
     loop {
-        let mid = [(low[0] + high[0]) / 2.0, (low[1] + high[1]) / 2.0, (low[2] + high[2]) / 2.0];
+        let mid = [
+            (low[0] + high[0]) / 2.0,
+            (low[1] + high[1]) / 2.0,
+            (low[2] + high[2]) / 2.0,
+        ];
         let lm = luminance(mid);
         if (lum - lm).abs() < 1e-7 || left == 0 {
-            return [mid[0].round() as u8, mid[1].round() as u8, mid[2].round() as u8];
+            return [
+                mid[0].round() as u8,
+                mid[1].round() as u8,
+                mid[2].round() as u8,
+            ];
         }
         left -= 1;
         if lm > lum {
@@ -130,7 +174,9 @@ fn entry(e: &str, done: &[[u8; 4]], primary: Option<u32>, secondary: Option<u32>
     };
     match p.as_slice() {
         [role @ ("p" | "s"), lum, share, default] => {
-            let Some(tint) = (if *role == "p" { primary } else { secondary }) else { return hex(default) };
+            let Some(tint) = (if *role == "p" { primary } else { secondary }) else {
+                return hex(default);
+            };
             let tint = rgb_of(tint);
             let (base, w) = weights(share.parse().unwrap_or(0.25));
             let own: f64 = lum.parse().unwrap_or(0.5);
@@ -140,11 +186,21 @@ fn entry(e: &str, done: &[[u8; 4]], primary: Option<u32>, secondary: Option<u32>
         }
         ["m", under, over, t] => {
             let t: f32 = t.parse().unwrap_or(0.5);
-            let over = over.parse::<usize>().ok().and_then(|i| done.get(i)).copied().unwrap_or([0, 0, 0, 255]);
+            let over = over
+                .parse::<usize>()
+                .ok()
+                .and_then(|i| done.get(i))
+                .copied()
+                .unwrap_or([0, 0, 0, 255]);
             match under.parse::<usize>().ok().and_then(|i| done.get(i)) {
                 Some(u) => {
                     let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t).round() as u8;
-                    [mix(u[0], over[0]), mix(u[1], over[1]), mix(u[2], over[2]), 255]
+                    [
+                        mix(u[0], over[0]),
+                        mix(u[1], over[1]),
+                        mix(u[2], over[2]),
+                        255,
+                    ]
                 }
                 None => [over[0], over[1], over[2], (t * 255.0).round() as u8],
             }
@@ -209,11 +265,19 @@ fn image(src: &[[u8; 4]; 256], px: usize) -> ColorImage {
     let scale = 16.0 / px as f32;
     let mut out = Vec::with_capacity(px * px);
     // How much of art cell `i` lies under device pixel `d` (0..=1 each).
-    let cover = |d: usize, i: usize| ((d as f32 + 1.0) * scale).min(i as f32 + 1.0) - (d as f32 * scale).max(i as f32);
+    let cover = |d: usize, i: usize| {
+        ((d as f32 + 1.0) * scale).min(i as f32 + 1.0) - (d as f32 * scale).max(i as f32)
+    };
     for y in 0..px {
-        let (y0, y1) = ((y as f32 * scale) as usize, (((y + 1) as f32 * scale).ceil() as usize).min(16));
+        let (y0, y1) = (
+            (y as f32 * scale) as usize,
+            (((y + 1) as f32 * scale).ceil() as usize).min(16),
+        );
         for x in 0..px {
-            let (x0, x1) = ((x as f32 * scale) as usize, (((x + 1) as f32 * scale).ceil() as usize).min(16));
+            let (x0, x1) = (
+                (x as f32 * scale) as usize,
+                (((x + 1) as f32 * scale).ceil() as usize).min(16),
+            );
             let (mut acc, mut total) = ([0.0f32; 4], 0.0f32);
             for sy in y0..y1 {
                 let wy = cover(y, sy);
@@ -236,10 +300,18 @@ fn image(src: &[[u8; 4]; 256], px: usize) -> ColorImage {
             }
             let t = total.max(1e-6);
             let q = |v: f32| (v / t).round().clamp(0.0, 255.0) as u8;
-            out.push(Color32::from_rgba_premultiplied(q(acc[0]), q(acc[1]), q(acc[2]), q(acc[3] * 255.0)));
+            out.push(Color32::from_rgba_premultiplied(
+                q(acc[0]),
+                q(acc[1]),
+                q(acc[2]),
+                q(acc[3] * 255.0),
+            ));
         }
     }
-    ColorImage { size: [px, px], pixels: out }
+    ColorImage {
+        size: [px, px],
+        pixels: out,
+    }
 }
 
 type Key = (u8, Option<u32>, Option<u32>, usize);
@@ -248,20 +320,36 @@ type Key = (u8, Option<u32>, Option<u32>, usize);
 struct Cache(Arc<Mutex<HashMap<Key, TextureHandle>>>);
 
 /// Paint badge `kind` in `rect` (a square) with the server's colours, if any.
-pub fn paint(painter: &Painter, rect: Rect, kind: u8, primary: Option<u32>, secondary: Option<u32>, opacity: f32) {
+pub fn paint(
+    painter: &Painter,
+    rect: Rect,
+    kind: u8,
+    primary: Option<u32>,
+    secondary: Option<u32>,
+    opacity: f32,
+) {
     if !painter.clip_rect().intersects(rect) {
         return;
     }
     let ctx = painter.ctx();
     let px = (rect.width() * ctx.pixels_per_point()).round().max(1.0) as usize;
     let key: Key = (kind, primary, secondary, px);
-    let cache: Cache = ctx.data_mut(|d| d.get_temp_mut_or_default::<Cache>(egui::Id::new("tag_badge_textures")).clone());
+    let cache: Cache = ctx.data_mut(|d| {
+        d.get_temp_mut_or_default::<Cache>(egui::Id::new("tag_badge_textures"))
+            .clone()
+    });
     let found = cache.0.lock().ok().and_then(|m| m.get(&key).cloned());
     let tex = match found {
         Some(t) => t,
         None => {
-            let Some(src) = pixels(kind, primary, secondary) else { return };
-            let tex = ctx.load_texture(format!("tag-badge-{kind}-{primary:?}-{secondary:?}-{px}"), image(&src, px), TextureOptions::LINEAR);
+            let Some(src) = pixels(kind, primary, secondary) else {
+                return;
+            };
+            let tex = ctx.load_texture(
+                format!("tag-badge-{kind}-{primary:?}-{secondary:?}-{px}"),
+                image(&src, px),
+                TextureOptions::LINEAR,
+            );
             if let Ok(mut m) = cache.0.lock() {
                 // Dragging through custom colours makes a texture per colour.
                 if m.len() > 300 {
@@ -273,13 +361,20 @@ pub fn paint(painter: &Painter, rect: Rect, kind: u8, primary: Option<u32>, seco
         }
     };
     let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-    painter.image(tex.id(), rect, uv, Color32::WHITE.gamma_multiply(opacity.clamp(0.0, 1.0)));
+    painter.image(
+        tex.id(),
+        rect,
+        uv,
+        Color32::WHITE.gamma_multiply(opacity.clamp(0.0, 1.0)),
+    );
 }
 
 /// "#rrggbb" → 0xrrggbb.
 pub fn parse_color(s: &str) -> Option<u32> {
     let s = s.trim().trim_start_matches('#');
-    (s.len() == 6).then(|| u32::from_str_radix(s, 16).ok()).flatten()
+    (s.len() == 6)
+        .then(|| u32::from_str_radix(s, 16).ok())
+        .flatten()
 }
 
 #[cfg(test)]
@@ -288,7 +383,10 @@ mod tests {
 
     fn pal_hex(kind: u8, p: Option<u32>, s: Option<u32>) -> Vec<String> {
         let b = badge(kind).unwrap();
-        palette(b, p, if b.colors >= 2 { s } else { None }).iter().map(|c| format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2])).collect()
+        palette(b, p, if b.colors >= 2 { s } else { None })
+            .iter()
+            .map(|c| format!("{:02x}{:02x}{:02x}", c[0], c[1], c[2]))
+            .collect()
     }
 
     #[test]
@@ -316,7 +414,11 @@ mod tests {
             let sum = text.bytes().fold(0u32, |s, c| (s * 31 + c as u32) % 65521);
             assert_eq!(sum, b.sum, "{}: checksum", b.name);
             let entries = b.pal.split(',').count();
-            assert!(cells(b).iter().all(|&c| (c as usize) <= entries), "{}: palette", b.name);
+            assert!(
+                cells(b).iter().all(|&c| (c as usize) <= entries),
+                "{}: palette",
+                b.name
+            );
             assert!(matches!(b.colors, 1 | 2));
         }
     }
@@ -324,20 +426,47 @@ mod tests {
     #[test]
     fn tints_match_discord() {
         // Palettes computed by Discord web for these colours (2026-11-22).
-        assert_eq!(pal_hex(6, Some(0x0077ff), Some(0xbd95ff)), ["88c0ff", "0076fd", "ffffff", "000000", "005dc8"]);
-        assert_eq!(pal_hex(6, Some(0xff1c90), Some(0xff7fc0)), ["ffa0d1", "f01a87", "ffffff", "000000", "c0156c"]);
-        assert_eq!(pal_hex(9, Some(0xeebe1a), Some(0xfffc7f)), ["bebb5e", "c29b15", "000000", "fffedd", "9c9a4d", "9b7c11", "c7c7c7", "707070", "ffffff"]);
-        assert_eq!(pal_hex(0, Some(0x222222), Some(0xcccccc)), ["eaeaea", "9a9a9a", "000000", "a2a2a2", "535353", "fafafa", "c0c0c0"]);
-        assert_eq!(pal_hex(2, Some(0xffffff), None), ["dedede", "000000", "8d8d8d", "555555", "ffffff"]);
-        assert_eq!(pal_hex(4, Some(0x000000), None), ["9d9d9d", "000000", "e1e1e1", "636363"]);
+        assert_eq!(
+            pal_hex(6, Some(0x0077ff), Some(0xbd95ff)),
+            ["88c0ff", "0076fd", "ffffff", "000000", "005dc8"]
+        );
+        assert_eq!(
+            pal_hex(6, Some(0xff1c90), Some(0xff7fc0)),
+            ["ffa0d1", "f01a87", "ffffff", "000000", "c0156c"]
+        );
+        assert_eq!(
+            pal_hex(9, Some(0xeebe1a), Some(0xfffc7f)),
+            [
+                "bebb5e", "c29b15", "000000", "fffedd", "9c9a4d", "9b7c11", "c7c7c7", "707070",
+                "ffffff"
+            ]
+        );
+        assert_eq!(
+            pal_hex(0, Some(0x222222), Some(0xcccccc)),
+            ["eaeaea", "9a9a9a", "000000", "a2a2a2", "535353", "fafafa", "c0c0c0"]
+        );
+        assert_eq!(
+            pal_hex(2, Some(0xffffff), None),
+            ["dedede", "000000", "8d8d8d", "555555", "ffffff"]
+        );
+        assert_eq!(
+            pal_hex(4, Some(0x000000), None),
+            ["9d9d9d", "000000", "e1e1e1", "636363"]
+        );
         let toadstool = pal_hex(3, Some(0x5d1d47), Some(0xc58fbb));
-        assert_eq!(&toadstool[..5], ["ead6e6", "9a728c", "000000", "ffffff", "7e4b6d"]);
+        assert_eq!(
+            &toadstool[..5],
+            ["ead6e6", "9a728c", "000000", "ffffff", "7e4b6d"]
+        );
         assert_eq!(toadstool[6], "ca99c1");
     }
 
     #[test]
     fn untinted_badges_keep_their_own_colours() {
-        assert_eq!(pal_hex(6, None, None), ["bcef42", "7fb134", "ffffff", "000000", "4a8359"]);
+        assert_eq!(
+            pal_hex(6, None, None),
+            ["bcef42", "7fb134", "ffffff", "000000", "4a8359"]
+        );
         // A one-colour badge ignores the accent.
         assert_eq!(pal_hex(6, None, Some(0xff0000)), pal_hex(6, None, None));
         // The heart's shine: white at 60% over its pink.

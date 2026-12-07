@@ -20,14 +20,14 @@ use std::sync::{
 };
 
 #[cfg(target_os = "windows")]
-#[path = "screen/capture_windows.rs"]
-mod capture;
-#[cfg(target_os = "windows")]
 #[path = "screen/camera_windows.rs"]
 pub(crate) mod camera;
 #[cfg(target_os = "windows")]
 #[path = "screen/camera_dshow_windows.rs"]
 mod camera_dshow;
+#[cfg(target_os = "windows")]
+#[path = "screen/capture_windows.rs"]
+mod capture;
 #[cfg(any(test, target_os = "windows"))]
 #[path = "screen/convert.rs"]
 mod convert;
@@ -144,8 +144,10 @@ impl Settings {
     }
 
     pub fn valid(self) -> bool {
-        !matches!(self.source, SourceId::Display(0) | SourceId::Window(0) | SourceId::Camera(0))
-            && self.width >= 2
+        !matches!(
+            self.source,
+            SourceId::Display(0) | SourceId::Window(0) | SourceId::Camera(0)
+        ) && self.width >= 2
             && self.height >= 2
             && self.width <= MAX_SHARE_WIDTH
             && self.height <= MAX_SHARE_HEIGHT
@@ -171,13 +173,13 @@ impl Settings {
         let base = if pixels <= first_pixels {
             (first_rate * pixels / first_pixels).max(1_000_000)
         } else {
-            POINTS
-                .windows(2)
-                .find(|pair| pixels <= pair[1].0)
-                .map_or(POINTS[POINTS.len() - 1].1, |pair| {
+            POINTS.windows(2).find(|pair| pixels <= pair[1].0).map_or(
+                POINTS[POINTS.len() - 1].1,
+                |pair| {
                     let ((low, low_rate), (high, high_rate)) = (pair[0], pair[1]);
                     low_rate + (high_rate - low_rate) * (pixels - low) / (high - low)
-                })
+                },
+            )
         };
         let scaled = match self.fps {
             0..=15 => base * 7 / 10,
@@ -911,9 +913,15 @@ mod tests {
         assert_eq!(full.bit_rate(), 10_500_000);
         // Discord-like targets across the presets, 1440p included.
         let qhd = Settings::new(source, (2560, 1440), quality(1440, 60), false).unwrap();
-        assert_eq!((qhd.width, qhd.height, qhd.bit_rate()), (2560, 1440, 15_000_000));
+        assert_eq!(
+            (qhd.width, qhd.height, qhd.bit_rate()),
+            (2560, 1440, 15_000_000)
+        );
         let qhd30 = Settings::new(source, (3840, 2160), quality(1440, 30), false).unwrap();
-        assert_eq!((qhd30.width, qhd30.height, qhd30.bit_rate()), (2560, 1440, 10_000_000));
+        assert_eq!(
+            (qhd30.width, qhd30.height, qhd30.bit_rate()),
+            (2560, 1440, 10_000_000)
+        );
         for (size, fps, expected) in [
             ((1920, 1080), 30, 7_000_000),
             ((1280, 720), 60, 6_000_000),
@@ -995,12 +1003,27 @@ mod tests {
     #[test]
     fn a_portrait_or_ultrawide_screen_is_shared() {
         // A 3840x1100 display turned to portrait: taller than 4K, yet fewer pixels.
-        let tall = RawFrame { width: 1100, height: 3840, stride: 1100 * 4, data: vec![0; 1100 * 3840 * 4] };
+        let tall = RawFrame {
+            width: 1100,
+            height: 3840,
+            stride: 1100 * 4,
+            data: vec![0; 1100 * 3840 * 4],
+        };
         assert!(validate_frame(&tall).is_ok());
-        let wide = RawFrame { width: 5120, height: 1440, stride: 5120 * 4, data: vec![0; 5120 * 1440 * 4] };
+        let wide = RawFrame {
+            width: 5120,
+            height: 1440,
+            stride: 5120 * 4,
+            data: vec![0; 5120 * 1440 * 4],
+        };
         assert!(validate_frame(&wide).is_ok());
         // More pixels than 4K stays refused.
-        let big = RawFrame { width: 5120, height: 2160, stride: 5120 * 4, data: vec![0; 5120 * 2160 * 4] };
+        let big = RawFrame {
+            width: 5120,
+            height: 2160,
+            stride: 5120 * 4,
+            data: vec![0; 5120 * 2160 * 4],
+        };
         assert!(validate_frame(&big).is_err());
         let source = SourceId::Display(1);
         let portrait = Settings::new(source, (1100, 3840), quality(1080, 30), false).unwrap();
@@ -1175,9 +1198,14 @@ mod tests {
                         (((x + y) as u32 + t * 2) % 256) as u8,
                     ];
                 }
-                if (window.0..window.0 + 600).contains(&x) && (window.1..window.1 + 340).contains(&y)
+                if (window.0..window.0 + 600).contains(&x)
+                    && (window.1..window.1 + 340).contains(&y)
                 {
-                    bgr = if y < window.1 + 30 { [200, 120, 40] } else { [250, 250, 250] };
+                    bgr = if y < window.1 + 30 {
+                        [200, 120, 40]
+                    } else {
+                        [250, 250, 250]
+                    };
                 }
                 *pixel = [bgr[0], bgr[1], bgr[2], 255];
             }
@@ -1192,18 +1220,25 @@ mod tests {
         out: &mut [u8],
     ) {
         let crate::video_rgba::Chroma::Planar {
-            u, v, u_stride, v_stride,
+            u,
+            v,
+            u_stride,
+            v_stride,
         } = &planes.chroma
         else {
             panic!("OpenH264 pictures are I420");
         };
         let (source_width, source_height) = (planes.width, planes.height);
-        let columns: Vec<usize> =
-            (0..width).map(|x| (x * source_width / width).min(source_width - 1)).collect();
+        let columns: Vec<usize> = (0..width)
+            .map(|x| (x * source_width / width).min(source_width - 1))
+            .collect();
         for (row, line) in out.chunks_exact_mut(width * 4).take(height).enumerate() {
             let sy = (row * source_height / height).min(source_height - 1);
             let sy2 = (sy + 1).min(source_height - 1);
-            let (top, bottom) = (&planes.y[sy * planes.y_stride..], &planes.y[sy2 * planes.y_stride..]);
+            let (top, bottom) = (
+                &planes.y[sy * planes.y_stride..],
+                &planes.y[sy2 * planes.y_stride..],
+            );
             let (u_row, v_row) = (&u[(sy / 2) * u_stride..], &v[(sy / 2) * v_stride..]);
             for (pixel, &sx) in line.chunks_exact_mut(4).zip(columns.iter()) {
                 let sx2 = (sx + 1).min(source_width - 1);
@@ -1258,8 +1293,14 @@ mod tests {
         for index in 0..FRAMES {
             draw_screen(&mut frame.data, width, height, index);
             let started = Instant::now();
-            convert::bgra_to_yuv420(&frame, width, height, convert::Chroma::Interleaved, &mut nv12)
-                .unwrap();
+            convert::bgra_to_yuv420(
+                &frame,
+                width,
+                height,
+                convert::Chroma::Interleaved,
+                &mut nv12,
+            )
+            .unwrap();
             nv12_time += started.elapsed();
             let started = Instant::now();
             downscale_bgra(&frame, preview_width, preview_height, &mut preview).unwrap();
@@ -1284,8 +1325,7 @@ mod tests {
         assert!(stream[0].1, "the first picture is a keyframe");
 
         type Deliver<'a> = dyn FnMut(&Planes<'_>) -> Result<(), &'static str> + 'a;
-        type Decode<'a> =
-            dyn FnMut(&[u8], bool, &mut Deliver<'_>) -> Result<(), &'static str> + 'a;
+        type Decode<'a> = dyn FnMut(&[u8], bool, &mut Deliver<'_>) -> Result<(), &'static str> + 'a;
         /// Decode the whole stream; conversion runs inside the decoder's callback. Returns
         /// the last picture's full-size RGBA for a cross-decoder comparison.
         fn run(

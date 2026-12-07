@@ -595,8 +595,8 @@ async fn unreachable_or_refusing_voice_servers_fail_instead_of_hanging() {
             |_| {},
             crate::crypto::Identity::generate(),
             Arc::default(),
-        std::sync::mpsc::channel().1,
-        Arc::default(),
+            std::sync::mpsc::channel().1,
+            Arc::default(),
             true,
         ),
     )
@@ -755,9 +755,13 @@ async fn a_peers_camera_is_decrypted_decoded_and_published() {
             encoder::{Encoder, EncoderConfig},
             formats::YUVBuffer,
         };
-        let mut encoder = Encoder::with_api_config(OpenH264API::from_source(), EncoderConfig::new()).unwrap();
+        let mut encoder =
+            Encoder::with_api_config(OpenH264API::from_source(), EncoderConfig::new()).unwrap();
         let mut data = Vec::new();
-        encoder.encode(&YUVBuffer::new(width, height)).unwrap().write_vec(&mut data);
+        encoder
+            .encode(&YUVBuffer::new(width, height))
+            .unwrap()
+            .write_vec(&mut data);
         data
     }
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -775,7 +779,11 @@ async fn a_peers_camera_is_decrypted_decoded_and_published() {
         let mut external = vec![0, 1, 25];
         external.extend(&delivery.external);
         ws.send(Message::Binary(external.into())).await.unwrap();
-        text(&mut ws, json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":1}})).await;
+        text(
+            &mut ws,
+            json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":1}}),
+        )
+        .await;
         text(&mut ws, json!({"op":11,"d":{"user_ids":["1","2"]}})).await;
         let package = loop {
             match ws.next().await.unwrap().unwrap() {
@@ -796,7 +804,9 @@ async fn a_peers_camera_is_decrypted_decoded_and_published() {
         assert!(bob.ready);
         let mut welcome_frame = vec![0, 2, 30, 0, 0];
         welcome_frame.extend(welcome);
-        ws.send(Message::Binary(welcome_frame.into())).await.unwrap();
+        ws.send(Message::Binary(welcome_frame.into()))
+            .await
+            .unwrap();
         // Bob turns his camera on.
         text(&mut ws, json!({"op":12,"seq":5,"d":{"user_id":"2","audio_ssrc":43,"video_ssrc":50,"rtx_ssrc":51,
             "streams":[{"type":"video","rid":"100","ssrc":50,"active":true,"quality":100,"rtx_ssrc":51}]}})).await;
@@ -808,8 +818,12 @@ async fn a_peers_camera_is_decrypted_decoded_and_published() {
         // One keyframe every 100 ms until the test ends (the socket closes), while
         // answering heartbeats and noting the request for video.
         loop {
-            let encrypted = bob.session.encrypt(davey::MediaType::VIDEO, davey::Codec::H264, &picture).unwrap();
-            for packet in crate::video::packetize(&encrypted, &mut sequence, timestamp, 50).unwrap() {
+            let encrypted = bob
+                .session
+                .encrypt(davey::MediaType::VIDEO, davey::Codec::H264, &picture)
+                .unwrap();
+            for packet in crate::video::packetize(&encrypted, &mut sequence, timestamp, 50).unwrap()
+            {
                 let sealed = transport.seal(&packet.header, &packet.payload).unwrap();
                 let _ = udp.send_to(&sealed, client).await;
             }
@@ -820,7 +834,9 @@ async fn a_peers_camera_is_decrypted_decoded_and_published() {
                     if value["op"] == 3 {
                         text(&mut ws, json!({"op":6,"d":{"t":value["d"]["t"]}})).await;
                     }
-                    if value["op"] == 15 && let Some(tx) = wanted_tx.take() {
+                    if value["op"] == 15
+                        && let Some(tx) = wanted_tx.take()
+                    {
                         assert_eq!(value["d"]["any"], 100);
                         let _ = tx.send(());
                     }
@@ -859,7 +875,10 @@ async fn a_peers_camera_is_decrypted_decoded_and_published() {
     .expect("bob's camera picture arrives");
     assert_eq!((frame.width, frame.height), (64, 64));
     assert_eq!(feeds.users(), vec![2]);
-    timeout(Duration::from_secs(5), wanted_rx).await.expect("video was asked for").unwrap();
+    timeout(Duration::from_secs(5), wanted_rx)
+        .await
+        .expect("video was asked for")
+        .unwrap();
     drop(control_tx);
     let _ = timeout(Duration::from_secs(5), task).await;
     server.abort();
@@ -878,9 +897,13 @@ async fn our_camera_is_announced_encrypted_and_sent() {
             encoder::{Encoder, EncoderConfig},
             formats::YUVBuffer,
         };
-        let mut encoder = Encoder::with_api_config(OpenH264API::from_source(), EncoderConfig::new()).unwrap();
+        let mut encoder =
+            Encoder::with_api_config(OpenH264API::from_source(), EncoderConfig::new()).unwrap();
         let mut data = Vec::new();
-        encoder.encode(&YUVBuffer::new(width, height)).unwrap().write_vec(&mut data);
+        encoder
+            .encode(&YUVBuffer::new(width, height))
+            .unwrap()
+            .write_vec(&mut data);
         data
     }
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -890,7 +913,8 @@ async fn our_camera_is_announced_encrypted_and_sent() {
     let server = tokio::spawn(async move {
         let (tcp, _) = listener.accept().await.unwrap();
         let mut ws = tokio_tungstenite::accept_async(tcp).await.unwrap();
-        let identify: Value = serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+        let identify: Value =
+            serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
         assert_eq!(identify["d"]["streams"][0]["type"], "video");
         // Hello, then Ready with a video stream's SSRCs, and UDP discovery.
         let port = udp.local_addr().unwrap().port();
@@ -912,7 +936,11 @@ async fn our_camera_is_announced_encrypted_and_sent() {
         let mut external = vec![0, 1, 25];
         external.extend(&delivery.external);
         ws.send(Message::Binary(external.into())).await.unwrap();
-        text(&mut ws, json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":1}})).await;
+        text(
+            &mut ws,
+            json!({"op":4,"d":{"mode":MODE,"secret_key":vec![7;32],"dave_protocol_version":1}}),
+        )
+        .await;
         text(&mut ws, json!({"op":11,"d":{"user_ids":["1","2"]}})).await;
         let package = loop {
             match ws.next().await.unwrap().unwrap() {
@@ -932,7 +960,9 @@ async fn our_camera_is_announced_encrypted_and_sent() {
         bob.group_changed(29, &committed).unwrap();
         let mut welcome_frame = vec![0, 2, 30, 0, 0];
         welcome_frame.extend(welcome);
-        ws.send(Message::Binary(welcome_frame.into())).await.unwrap();
+        ws.send(Message::Binary(welcome_frame.into()))
+            .await
+            .unwrap();
         // The announcement, then the media.
         let transport = Encryption::new(&[7; 32]);
         let mut receivers = crate::video_receive::Receivers::default();
@@ -1004,7 +1034,15 @@ async fn our_camera_is_announced_encrypted_and_sent() {
             tokio::time::sleep(Duration::from_millis(50)).await;
             if ready.load(Ordering::Acquire) {
                 timestamp = timestamp.wrapping_add(4_500);
-                if frames_tx.try_send(crate::screen::EncodedFrame { data: picture.clone(), timestamp, keyframe: true }).is_err() && frames_tx.is_closed() {
+                if frames_tx
+                    .try_send(crate::screen::EncodedFrame {
+                        data: picture.clone(),
+                        timestamp,
+                        keyframe: true,
+                    })
+                    .is_err()
+                    && frames_tx.is_closed()
+                {
                     break;
                 }
             }
@@ -1023,7 +1061,10 @@ async fn our_camera_is_announced_encrypted_and_sent() {
         Arc::default(),
         true,
     ));
-    let (announced, keyframe_arrived) = timeout(Duration::from_secs(15), seen_rx).await.expect("the camera picture arrives").unwrap();
+    let (announced, keyframe_arrived) = timeout(Duration::from_secs(15), seen_rx)
+        .await
+        .expect("the camera picture arrives")
+        .unwrap();
     assert!(keyframe_arrived);
     assert_eq!(announced["audio_ssrc"], 42);
     assert_eq!(announced["rtx_ssrc"], 61);

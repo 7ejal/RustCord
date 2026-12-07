@@ -245,7 +245,11 @@ fn guild_three_party_join_remove_and_empty_room_fail_closed() {
     alice.wait_for_peer().unwrap();
     assert!(alice.waiting);
     assert!(!alice.ready);
-    assert!(alice.connect(&(10..10 + crate::crypto::MAX_PARTICIPANTS as u64).collect::<Vec<_>>()).is_err());
+    assert!(
+        alice
+            .connect(&(10..10 + crate::crypto::MAX_PARTICIPANTS as u64).collect::<Vec<_>>())
+            .is_err()
+    );
     assert!(alice.connect(&[0]).is_err());
     assert!(!alice.contains(10));
     let mut dm = Dave::new(1, Some(2), 3).unwrap();

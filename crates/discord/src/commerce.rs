@@ -157,11 +157,21 @@ pub fn quest_asset(path: &str) -> String {
 
 impl Quest {
     pub fn hero_url(&self) -> Option<String> {
-        self.config.assets.hero.as_deref().filter(|p| !p.is_empty() && *p != "PLACEHOLDER").map(quest_asset)
+        self.config
+            .assets
+            .hero
+            .as_deref()
+            .filter(|p| !p.is_empty() && *p != "PLACEHOLDER")
+            .map(quest_asset)
     }
 
     pub fn logo_url(&self) -> Option<String> {
-        self.config.assets.logotype_dark.as_deref().filter(|p| !p.is_empty() && *p != "PLACEHOLDER").map(quest_asset)
+        self.config
+            .assets
+            .logotype_dark
+            .as_deref()
+            .filter(|p| !p.is_empty() && *p != "PLACEHOLDER")
+            .map(quest_asset)
     }
 
     pub fn reward(&self) -> Option<&QuestReward> {
@@ -171,51 +181,83 @@ impl Quest {
     /// The main task (desktop play or video first), if any.
     pub fn task(&self) -> Option<&QuestTask> {
         let tasks = &self.config.task_config_v2.as_ref()?.tasks;
-        ["PLAY_ON_DESKTOP", "WATCH_VIDEO", "STREAM_ON_DESKTOP", "PLAY_ACTIVITY", "ACHIEVEMENT_IN_ACTIVITY", "WATCH_VIDEO_ON_MOBILE"]
-            .iter()
-            .find_map(|k| tasks.get(*k))
-            .or_else(|| tasks.values().next())
+        [
+            "PLAY_ON_DESKTOP",
+            "WATCH_VIDEO",
+            "STREAM_ON_DESKTOP",
+            "PLAY_ACTIVITY",
+            "ACHIEVEMENT_IN_ACTIVITY",
+            "WATCH_VIDEO_ON_MOBILE",
+        ]
+        .iter()
+        .find_map(|k| tasks.get(*k))
+        .or_else(|| tasks.values().next())
     }
 
     /// The desktop video task and its MP4 (720p when offered).
     pub fn video(&self) -> Option<(&QuestTask, String)> {
-        let task = self.config.task_config_v2.as_ref()?.tasks.get("WATCH_VIDEO")?;
+        let task = self
+            .config
+            .task_config_v2
+            .as_ref()?
+            .tasks
+            .get("WATCH_VIDEO")?;
         let assets = task.assets.as_ref()?;
-        let v = assets.video_low_res.as_ref().or(assets.video.as_ref()).filter(|v| v.url.ends_with(".mp4"))?;
+        let v = assets
+            .video_low_res
+            .as_ref()
+            .or(assets.video.as_ref())
+            .filter(|v| v.url.ends_with(".mp4"))?;
         Some((task, quest_asset(&v.url)))
     }
 
     /// Seconds already counted on the main task.
     pub fn progress_seconds(&self) -> f64 {
         let Some(task) = self.task() else { return 0.0 };
-        self.user_status.as_ref().and_then(|s| s.progress.get(&task.kind)).map_or(0.0, |p| p.value)
+        self.user_status
+            .as_ref()
+            .and_then(|s| s.progress.get(&task.kind))
+            .map_or(0.0, |p| p.value)
     }
 
     pub fn is_video(&self) -> bool {
-        self.task().is_some_and(|t| t.kind.starts_with("WATCH_VIDEO"))
+        self.task()
+            .is_some_and(|t| t.kind.starts_with("WATCH_VIDEO"))
     }
 
     /// Only shown on phones (no desktop task).
     pub fn mobile_only(&self) -> bool {
-        self.config.task_config_v2.as_ref().is_some_and(|t| !t.tasks.is_empty() && t.tasks.keys().all(|k| k.ends_with("_ON_MOBILE")))
+        self.config.task_config_v2.as_ref().is_some_and(|t| {
+            !t.tasks.is_empty() && t.tasks.keys().all(|k| k.ends_with("_ON_MOBILE"))
+        })
     }
 
     pub fn enrolled(&self) -> bool {
-        self.user_status.as_ref().is_some_and(|s| s.enrolled_at.is_some())
+        self.user_status
+            .as_ref()
+            .is_some_and(|s| s.enrolled_at.is_some())
     }
 
     pub fn completed(&self) -> bool {
-        self.user_status.as_ref().is_some_and(|s| s.completed_at.is_some())
+        self.user_status
+            .as_ref()
+            .is_some_and(|s| s.completed_at.is_some())
     }
 
     pub fn claimed(&self) -> bool {
-        self.user_status.as_ref().is_some_and(|s| s.claimed_at.is_some())
+        self.user_status
+            .as_ref()
+            .is_some_and(|s| s.claimed_at.is_some())
     }
 
     /// Progress 0..=1 on the main task.
     pub fn progress(&self) -> f32 {
         let Some(task) = self.task() else { return 0.0 };
-        let done = self.user_status.as_ref().and_then(|s| s.progress.get(&task.kind)).map_or(0.0, |p| p.value);
+        let done = self
+            .user_status
+            .as_ref()
+            .and_then(|s| s.progress.get(&task.kind))
+            .map_or(0.0, |p| p.value);
         if task.target == 0 {
             return 0.0;
         }
@@ -300,7 +342,12 @@ impl Money {
         let num = if exponent == 0 {
             self.amount.to_string()
         } else {
-            format!("{}.{:0width$}", self.amount / div, self.amount % div, width = exponent as usize)
+            format!(
+                "{}.{:0width$}",
+                self.amount / div,
+                self.amount % div,
+                width = exponent as usize
+            )
         };
         match self.currency.to_ascii_lowercase().as_str() {
             "usd" => format!("${num}"),
@@ -328,17 +375,25 @@ impl ShopProduct {
 
     /// Picture to show on the card: decoration, nameplate or effect art.
     pub fn preview(&self) -> Option<(u8, String)> {
-        self.items.iter().find_map(|i| i.preview().map(|u| (i.kind, u)))
+        self.items
+            .iter()
+            .find_map(|i| i.preview().map(|u| (i.kind, u)))
     }
 }
 
 impl ShopItem {
     pub fn preview(&self) -> Option<String> {
         match self.kind {
-            0 => self.asset.as_ref().map(|a| format!("{CDN}/avatar-decoration-presets/{a}.png?size=160&passthrough=false")),
+            0 => self.asset.as_ref().map(|a| {
+                format!("{CDN}/avatar-decoration-presets/{a}.png?size=160&passthrough=false")
+            }),
             1 => self.thumbnail.clone(),
             2 => self.asset.as_ref().map(|a| {
-                let a = if a.ends_with('/') { a.clone() } else { format!("{a}/") };
+                let a = if a.ends_with('/') {
+                    a.clone()
+                } else {
+                    format!("{a}/")
+                };
                 format!("{CDN}/assets/collectibles/{a}static.png")
             }),
             _ => None,
@@ -377,11 +432,23 @@ mod tests {
 
     #[test]
     fn money_formats_like_discord() {
-        let m = Money { amount: 899, currency: "gbp".into(), exponent: 2 };
+        let m = Money {
+            amount: 899,
+            currency: "gbp".into(),
+            exponent: 2,
+        };
         assert_eq!(m.display(), "£8.99");
-        let m = Money { amount: 3099, currency: "usd".into(), exponent: 2 };
+        let m = Money {
+            amount: 3099,
+            currency: "usd".into(),
+            exponent: 2,
+        };
         assert_eq!(m.display(), "$30.99");
-        let m = Money { amount: 905, currency: "pln".into(), exponent: 2 };
+        let m = Money {
+            amount: 905,
+            currency: "pln".into(),
+            exponent: 2,
+        };
         assert_eq!(m.display(), "9.05 PLN");
     }
 

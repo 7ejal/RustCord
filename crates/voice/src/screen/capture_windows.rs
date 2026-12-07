@@ -310,7 +310,8 @@ impl GraphicsCaptureApiHandler for Handler {
             "Captured frame could not be read"
         })?;
         let stride = buffer.row_pitch() as usize;
-        self.0.deliver(buffer.as_raw_buffer(), stride, width, height)?;
+        self.0
+            .deliver(buffer.as_raw_buffer(), stride, width, height)?;
         if self.0.once {
             control.stop();
         }
@@ -434,7 +435,9 @@ impl Item for Monitor {
             .map_err(|error| capture_refusal(error.code().0 as u32))
     }
     fn pointer_target(&self) -> cursor::Target {
-        cursor::Target::Display(windows::Win32::Graphics::Gdi::HMONITOR(self.as_raw_hmonitor()))
+        cursor::Target::Display(windows::Win32::Graphics::Gdi::HMONITOR(
+            self.as_raw_hmonitor(),
+        ))
     }
 }
 
@@ -676,10 +679,7 @@ fn start_failure(
 mod tests {
     use super::*;
 
-    fn test_flags(
-        once: bool,
-        fps: u32,
-    ) -> (Flags, Receiver<RawFrame>, Arc<AtomicBool>) {
+    fn test_flags(once: bool, fps: u32) -> (Flags, Receiver<RawFrame>, Arc<AtomicBool>) {
         let (frames, received) = std::sync::mpsc::sync_channel(1);
         let stop = Arc::new(AtomicBool::new(false));
         let flags = Flags {
@@ -717,7 +717,9 @@ mod tests {
         let (flags, duplicated, _) = test_flags(false, 10);
         let duplicated_pending = flags.pending.clone();
         let started = Instant::now();
-        let duplication = duplication::start(screen, flags).map_err(|refused| refused.0).unwrap();
+        let duplication = duplication::start(screen, flags)
+            .map_err(|refused| refused.0)
+            .unwrap();
         let (flags, captured, _) = test_flags(false, 10);
         let captured_pending = flags.pending.clone();
         let control = start_item(monitor, false, flags, &AtomicBool::new(false)).unwrap();
@@ -750,7 +752,12 @@ mod tests {
         let picture = last_duplicated.expect("no duplicated picture");
         let size = (monitor.width().unwrap(), monitor.height().unwrap());
         assert_eq!((picture.width, picture.height), size);
-        let lit = picture.data.as_chunks::<4>().0.iter().any(|p| p[..3] != [0, 0, 0]);
+        let lit = picture
+            .data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[..3] != [0, 0, 0]);
         assert!(lit, "a black picture");
         println!(
             "{}x{}: closest pair differs in {:.3}% of pixels",
@@ -758,11 +765,17 @@ mod tests {
             picture.height,
             closest * 100.0
         );
-        assert!(closest < 0.02, "the pictures differ in {:.1}% of pixels", closest * 100.0);
+        assert!(
+            closest < 0.02,
+            "the pictures differ in {:.1}% of pixels",
+            closest * 100.0
+        );
 
         // A thumbnail: one picture, then the thread ends by itself.
         let (flags, received, _) = test_flags(true, 30);
-        let duplication = duplication::start(screen, flags).map_err(|refused| refused.0).unwrap();
+        let duplication = duplication::start(screen, flags)
+            .map_err(|refused| refused.0)
+            .unwrap();
         assert!(received.recv_timeout(Duration::from_millis(500)).is_ok());
         let ending = Instant::now();
         drop(duplication);
@@ -786,7 +799,9 @@ mod tests {
         let (mut flags, received, stop) = test_flags(false, 30);
         flags.pointer = Some(cursor::Pointer::new(monitor.pointer_target()));
         let pending = flags.pending.clone();
-        let duplication = duplication::start(screen, flags).map_err(|refused| refused.0).unwrap();
+        let duplication = duplication::start(screen, flags)
+            .map_err(|refused| refused.0)
+            .unwrap();
         let mut count = 0;
         let until = Instant::now() + Duration::from_secs(2);
         while Instant::now() < until {
@@ -797,7 +812,10 @@ mod tests {
         }
         let stopping = Instant::now();
         drop(duplication);
-        println!("{count} pictures in 2 s; stopped in {:?}", stopping.elapsed());
+        println!(
+            "{count} pictures in 2 s; stopped in {:?}",
+            stopping.elapsed()
+        );
         assert!(count >= 1);
         assert!(stopping.elapsed() < Duration::from_millis(500));
         assert!(!stop.load(Ordering::Acquire), "the share ended by itself");

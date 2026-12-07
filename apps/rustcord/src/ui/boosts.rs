@@ -19,8 +19,9 @@ use crate::style::{icon, icon_font, medium, rgba, Theme};
 use chrono::{DateTime, Local};
 use discord::model::{permissions, Guild, Id, User};
 use eframe::egui::{
-    self, load::Bytes, pos2, text::LayoutJob, vec2, Align2, CentralPanel, Color32, FontId, Frame, Galley, Pos2, Rect, Rounding,
-    ScrollArea, Sense, Shadow, SidePanel, Stroke, TextFormat, TopBottomPanel, Ui,
+    self, load::Bytes, pos2, text::LayoutJob, vec2, Align2, CentralPanel, Color32, FontId, Frame,
+    Galley, Pos2, Rect, Rounding, ScrollArea, Sense, Shadow, SidePanel, Stroke, TextFormat,
+    TopBottomPanel, Ui,
 };
 use reqwest::Method;
 use serde_json::Value;
@@ -29,13 +30,22 @@ use std::sync::Arc;
 
 /// Discord's application that sells the boost perks.
 const POWERUPS_APP: &str = "1340102344645283891";
-const SKU_LEVELS: [&str; 3] = ["1341586379779604621", "1341586379779604622", "1341586379779604623"];
+const SKU_LEVELS: [&str; 3] = [
+    "1341586379779604621",
+    "1341586379779604622",
+    "1341586379779604623",
+];
 const SKU_SERVER_TAG: &str = "1351706802684952639";
 const SKU_ROLE_STYLES: &str = "1354906318279807056";
 /// Custom Invite Link: also part of Level 3.
 const SKU_INVITE_LINK: &str = "1387197800336330924";
 /// The Server Tag badge packs, in the order Discord lists them (one card).
-const SKU_BADGE_PACKS: [&str; 4] = ["1466209416931055898", "1395150519886024775", "1466209416922667288", "1395150923734581339"];
+const SKU_BADGE_PACKS: [&str; 4] = [
+    "1466209416931055898",
+    "1395150519886024775",
+    "1466209416922667288",
+    "1395150923734581339",
+];
 const SKU_UPLOADS_250: &str = "1479204648718958665";
 const SKU_GUILD_THEME: &str = "1493634428604252161";
 /// Boosts each level costs on its own (2, then 5 more, then 7 more).
@@ -135,9 +145,15 @@ fn icon_source(name: &str) -> Option<egui::ImageSource<'static>> {
     let bytes = match cached {
         Some(b) => b,
         None => {
-            let mut svg = String::from("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#ffffff\">");
+            let mut svg = String::from(
+                "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#ffffff\">",
+            );
             for (even_odd, d) in paths.iter() {
-                let rule = if *even_odd { " fill-rule=\"evenodd\" clip-rule=\"evenodd\"" } else { "" };
+                let rule = if *even_odd {
+                    " fill-rule=\"evenodd\" clip-rule=\"evenodd\""
+                } else {
+                    ""
+                };
                 svg.push_str(&format!("<path{rule} d=\"{d}\"/>"));
             }
             svg.push_str("</svg>");
@@ -148,31 +164,52 @@ fn icon_source(name: &str) -> Option<egui::ImageSource<'static>> {
             bytes
         }
     };
-    Some(egui::ImageSource::Bytes { uri: format!("bytes://boosts-{key}.svg").into(), bytes: Bytes::Shared(bytes) })
+    Some(egui::ImageSource::Bytes {
+        uri: format!("bytes://boosts-{key}.svg").into(),
+        bytes: Bytes::Shared(bytes),
+    })
 }
 
 /// Paint icon `name` in a `size` px box whose top-left is `at`.
 fn paint_icon(ui: &Ui, name: &str, at: Pos2, size: f32, color: Color32) {
     if let Some(src) = icon_source(name) {
-        egui::Image::new(src).tint(color).show_loading_spinner(false).paint_at(ui, Rect::from_min_size(at, vec2(size, size)));
+        egui::Image::new(src)
+            .tint(color)
+            .show_loading_spinner(false)
+            .paint_at(ui, Rect::from_min_size(at, vec2(size, size)));
     }
 }
 
 /// The pixel-art gem of level `n` (0-2).
 fn level_gem(n: usize) -> egui::ImageSource<'static> {
     const GEMS: [(&str, &[u8]); 3] = [
-        ("bytes://boosts-level1.svg", include_bytes!("../../assets/boosts/level1.svg")),
-        ("bytes://boosts-level2.svg", include_bytes!("../../assets/boosts/level2.svg")),
-        ("bytes://boosts-level3.svg", include_bytes!("../../assets/boosts/level3.svg")),
+        (
+            "bytes://boosts-level1.svg",
+            include_bytes!("../../assets/boosts/level1.svg"),
+        ),
+        (
+            "bytes://boosts-level2.svg",
+            include_bytes!("../../assets/boosts/level2.svg"),
+        ),
+        (
+            "bytes://boosts-level3.svg",
+            include_bytes!("../../assets/boosts/level3.svg"),
+        ),
     ];
     let (uri, bytes) = GEMS[n.min(2)];
-    egui::ImageSource::Bytes { uri: uri.into(), bytes: Bytes::Static(bytes) }
+    egui::ImageSource::Bytes {
+        uri: uri.into(),
+        bytes: Bytes::Static(bytes),
+    }
 }
 
 /// The thumbnail of Discord's "How do Boosts work?" video (scaled down from
 /// the 1920 x 1080 original).
 fn video_thumbnail() -> egui::ImageSource<'static> {
-    egui::ImageSource::Bytes { uri: "bytes://boosts-video.jpg".into(), bytes: Bytes::Static(include_bytes!("../../assets/boosts/how-boosts-work.jpg")) }
+    egui::ImageSource::Bytes {
+        uri: "bytes://boosts-video.jpg".into(),
+        bytes: Bytes::Static(include_bytes!("../../assets/boosts/how-boosts-work.jpg")),
+    }
 }
 
 // ---- data -----------------------------------------------------------------
@@ -291,7 +328,13 @@ fn unlocked_tag(g: Id) -> String {
 /// The levels and perks Discord sold on 2026-11-22: shown until its catalog
 /// arrives (and in the demo, which has none).
 fn builtin_catalog() -> (Vec<Powerup>, Vec<Powerup>) {
-    let p = |sku: &str, level: bool, title: &str, description: &str, cost: u32, dependency: Option<&str>, image: Option<&str>| Powerup {
+    let p = |sku: &str,
+             level: bool,
+             title: &str,
+             description: &str,
+             cost: u32,
+             dependency: Option<&str>,
+             image: Option<&str>| Powerup {
         sku: sku.into(),
         level,
         title: title.into(),
@@ -302,8 +345,24 @@ fn builtin_catalog() -> (Vec<Powerup>, Vec<Powerup>) {
     };
     let levels = vec![
         p(SKU_LEVELS[0], true, "Level 1", "", 2, None, None),
-        p(SKU_LEVELS[1], true, "Level 2", "", 5, Some(SKU_LEVELS[0]), None),
-        p(SKU_LEVELS[2], true, "Level 3", "", 7, Some(SKU_LEVELS[1]), None),
+        p(
+            SKU_LEVELS[1],
+            true,
+            "Level 2",
+            "",
+            5,
+            Some(SKU_LEVELS[0]),
+            None,
+        ),
+        p(
+            SKU_LEVELS[2],
+            true,
+            "Level 3",
+            "",
+            7,
+            Some(SKU_LEVELS[1]),
+            None,
+        ),
     ];
     let perks = vec![
         p(
@@ -345,7 +404,9 @@ pub fn parse_catalog(v: &Value) -> Option<(Vec<Powerup>, Vec<Powerup>)> {
                 "perk" => false,
                 _ => return None,
             };
-            let image = e["powerup_metadata"]["static_image_url"].as_str().or_else(|| meta["static_image_url"].as_str());
+            let image = e["powerup_metadata"]["static_image_url"]
+                .as_str()
+                .or_else(|| meta["static_image_url"].as_str());
             Some(Powerup {
                 sku: e["sku"]["id"].as_str()?.to_string(),
                 level,
@@ -353,7 +414,9 @@ pub fn parse_catalog(v: &Value) -> Option<(Vec<Powerup>, Vec<Powerup>)> {
                 description: e["description"].as_str().unwrap_or_default().to_string(),
                 cost: meta["boost_price"].as_u64().unwrap_or(0) as u32,
                 dependency: e["sku"]["dependent_sku_id"].as_str().map(String::from),
-                image: image.filter(|u| u.starts_with("https://")).map(String::from),
+                image: image
+                    .filter(|u| u.starts_with("https://"))
+                    .map(String::from),
             })
         })
         .collect();
@@ -367,7 +430,11 @@ pub fn parse_catalog(v: &Value) -> Option<(Vec<Powerup>, Vec<Powerup>)> {
 /// badge packs as one card, the server theme first, the badge packs right
 /// after Server Tag.
 pub fn arrange_perks(perks: Vec<Powerup>) -> Vec<Listing> {
-    let mut packs: Vec<Powerup> = perks.iter().filter(|p| SKU_BADGE_PACKS.contains(&p.sku.as_str())).cloned().collect();
+    let mut packs: Vec<Powerup> = perks
+        .iter()
+        .filter(|p| SKU_BADGE_PACKS.contains(&p.sku.as_str()))
+        .cloned()
+        .collect();
     packs.sort_by_key(|p| SKU_BADGE_PACKS.iter().position(|s| *s == p.sku));
     let mut out: Vec<Listing> = Vec::new();
     let mut packs = Some(packs).filter(|p| !p.is_empty());
@@ -381,7 +448,11 @@ pub fn arrange_perks(perks: Vec<Powerup>) -> Vec<Listing> {
         }
     }
     let is = |l: &Listing, sku: &str| matches!(l, Listing::Perk(p) if p.sku == sku);
-    if let Some(i) = out.iter().position(|l| is(l, SKU_GUILD_THEME)).filter(|i| *i > 0) {
+    if let Some(i) = out
+        .iter()
+        .position(|l| is(l, SKU_GUILD_THEME))
+        .filter(|i| *i > 0)
+    {
         let theme = out.remove(i);
         out.insert(0, theme);
     }
@@ -409,22 +480,42 @@ pub fn boost_phase(started: i64, ends: Option<i64>, ended: bool, now: i64) -> (P
 
 /// Every boost as a Recent Activity line, newest first; boosts that aren't
 /// ended or ending; and whether `me` boosts.
-fn parse_activity(v: &Value, store: &crate::store::Store, me: Option<Id>, now: i64) -> (Vec<Activity>, u32, bool) {
+fn parse_activity(
+    v: &Value,
+    store: &crate::store::Store,
+    me: Option<Id>,
+    now: i64,
+) -> (Vec<Activity>, u32, bool) {
     let mut list = Vec::new();
     let (mut lasting, mut mine) = (0, false);
     for s in v.as_array().into_iter().flatten() {
-        let Some(uid) = Id::from_value(&s["user_id"]).or_else(|| Id::from_value(&s["user"]["id"])) else { continue };
+        let Some(uid) = Id::from_value(&s["user_id"]).or_else(|| Id::from_value(&s["user"]["id"]))
+        else {
+            continue;
+        };
         let ended = s["ended"].as_bool().unwrap_or(false);
-        let ends = s["ends_at"].as_str().and_then(|e| DateTime::parse_from_rfc3339(e).ok()).map(|d| d.timestamp_millis());
-        let started = Id::from_value(&s["id"]).map(|i| i.timestamp_ms() as i64).unwrap_or(0);
+        let ends = s["ends_at"]
+            .as_str()
+            .and_then(|e| DateTime::parse_from_rfc3339(e).ok())
+            .map(|d| d.timestamp_millis());
+        let started = Id::from_value(&s["id"])
+            .map(|i| i.timestamp_ms() as i64)
+            .unwrap_or(0);
         if !ended {
             mine |= Some(uid) == me;
             if ends.is_none() {
                 lasting += 1;
             }
         }
-        let user = <User as serde::Deserialize>::deserialize(&s["user"]).ok().filter(|u| u.id.0 != 0).or_else(|| store.users.get(&uid).cloned());
-        let user = user.unwrap_or_else(|| User { id: uid, username: "Unknown User".into(), ..Default::default() });
+        let user = <User as serde::Deserialize>::deserialize(&s["user"])
+            .ok()
+            .filter(|u| u.id.0 != 0)
+            .or_else(|| store.users.get(&uid).cloned());
+        let user = user.unwrap_or_else(|| User {
+            id: uid,
+            username: "Unknown User".into(),
+            ..Default::default()
+        });
         let (phase, at) = boost_phase(started, ends, ended, now);
         list.push(Activity { user, phase, at });
     }
@@ -435,7 +526,11 @@ fn parse_activity(v: &Value, store: &crate::store::Store, me: Option<Id>, now: i
 /// Everything Boosts can buy: Discord's Boost Goal. Level 3 (unless Discord
 /// gave the server Level 3 for free) plus every standalone perk.
 pub fn boost_goal(g: &Guild) -> u32 {
-    let levels = if has_feature(g, "PREMIUM_TIER_3_OVERRIDE") { 0 } else { LEVEL_COST.iter().sum() };
+    let levels = if has_feature(g, "PREMIUM_TIER_3_OVERRIDE") {
+        0
+    } else {
+        LEVEL_COST.iter().sum()
+    };
     levels + FEATURE_COST.iter().map(|f| f.1).sum::<u32>()
 }
 
@@ -457,7 +552,10 @@ impl BoostsData {
         if p.sku == SKU_INVITE_LINK && tier >= 3 {
             return (Status::Level, ends(SKU_LEVELS[2]));
         }
-        let overridable = level.is_some() || p.sku == SKU_SERVER_TAG || p.sku == SKU_ROLE_STYLES || SKU_BADGE_PACKS.contains(&p.sku.as_str());
+        let overridable = level.is_some()
+            || p.sku == SKU_SERVER_TAG
+            || p.sku == SKU_ROLE_STYLES
+            || SKU_BADGE_PACKS.contains(&p.sku.as_str());
         if tier_override && overridable {
             return (Status::Override, None);
         }
@@ -474,9 +572,17 @@ impl BoostsData {
     /// Boosts the server has put to use: its levels, and the perks it bought.
     pub fn spent(&self, g: &Guild, tier: u8) -> u32 {
         let tier_override = has_feature(g, "PREMIUM_TIER_3_OVERRIDE");
-        let levels: u32 = if tier_override { 0 } else { LEVEL_COST.iter().take(tier.min(3) as usize).sum() };
+        let levels: u32 = if tier_override {
+            0
+        } else {
+            LEVEL_COST.iter().take(tier.min(3) as usize).sum()
+        };
         let perks: u32 = match &g.boost_features {
-            Some(f) if !tier_override => FEATURE_COST.iter().filter(|(name, _)| f.iter().any(|x| x == name)).map(|f| f.1).sum(),
+            Some(f) if !tier_override => FEATURE_COST
+                .iter()
+                .filter(|(name, _)| f.iter().any(|x| x == name))
+                .map(|f| f.1)
+                .sum(),
             Some(_) => 0,
             // Discord didn't list them: count the perks that are switched on.
             None => self
@@ -537,17 +643,43 @@ fn modc(a: f32) -> Color32 {
 
 /// One line of text in a `line` px tall box whose top-left is `at`.
 fn line(p: &egui::Painter, at: Pos2, line: f32, text: &str, font: FontId, color: Color32) -> Rect {
-    p.text(pos2(at.x, at.y + line / 2.0), Align2::LEFT_CENTER, text, font, color)
+    p.text(
+        pos2(at.x, at.y + line / 2.0),
+        Align2::LEFT_CENTER,
+        text,
+        font,
+        color,
+    )
 }
 
 fn width(ui: &Ui, text: &str, font: FontId) -> f32 {
-    ui.painter().layout_no_wrap(text.to_string(), font, Color32::WHITE).size().x
+    ui.painter()
+        .layout_no_wrap(text.to_string(), font, Color32::WHITE)
+        .size()
+        .x
 }
 
 /// Text wrapped at `width` with `line` px rows.
-fn wrapped(ui: &Ui, text: &str, font: FontId, color: Color32, width: f32, line: f32, center: bool) -> Arc<Galley> {
+fn wrapped(
+    ui: &Ui,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+    line: f32,
+    center: bool,
+) -> Arc<Galley> {
     let mut job = LayoutJob::default();
-    job.append(text, 0.0, TextFormat { font_id: font, color, line_height: Some(line), ..Default::default() });
+    job.append(
+        text,
+        0.0,
+        TextFormat {
+            font_id: font,
+            color,
+            line_height: Some(line),
+            ..Default::default()
+        },
+    );
     job.wrap.max_width = width;
     if center {
         job.halign = egui::Align::Center;
@@ -590,7 +722,12 @@ fn vignette(p: &egui::Painter, rect: Rect, r: f32, rgb: [u8; 3], inner: f32, out
     let far = (rect.right_bottom() - c).length().max(1.0);
     let at = |q: Pos2| {
         let k = ((q - c).length() / far).clamp(0.0, 1.0);
-        rgba(rgb[0], rgb[1], rgb[2], ((inner + (outer - inner) * k) * 255.0).round() as u8)
+        rgba(
+            rgb[0],
+            rgb[1],
+            rgb[2],
+            ((inner + (outer - inner) * k) * 255.0).round() as u8,
+        )
     };
     let n = outline.len() as u32;
     let mut mesh = egui::Mesh::default();
@@ -614,16 +751,24 @@ fn vignette(p: &egui::Painter, rect: Rect, r: f32, rgb: [u8; 3], inner: f32, out
 
 /// "{n} Boost(s)", with Discord's "+" for "from".
 fn cost_text(cost: u32, plus: bool) -> String {
-    format!("{cost}{} Boost{}", if plus { "+" } else { "" }, if cost == 1 { "" } else { "s" })
+    format!(
+        "{cost}{} Boost{}",
+        if plus { "+" } else { "" },
+        if cost == 1 { "" } else { "s" }
+    )
 }
 
 fn day_month(ms: i64) -> String {
-    DateTime::from_timestamp_millis(ms).map(|d| d.with_timezone(&Local).format("%d/%m").to_string()).unwrap_or_default()
+    DateTime::from_timestamp_millis(ms)
+        .map(|d| d.with_timezone(&Local).format("%d/%m").to_string())
+        .unwrap_or_default()
 }
 
 /// Recent Activity's date: Today, Yesterday or the date.
 fn activity_date(ms: i64, today: chrono::NaiveDate) -> String {
-    let Some(d) = DateTime::from_timestamp_millis(ms).map(|d| d.with_timezone(&Local)) else { return String::new() };
+    let Some(d) = DateTime::from_timestamp_millis(ms).map(|d| d.with_timezone(&Local)) else {
+        return String::new();
+    };
     match (today - d.date_naive()).num_days() {
         0 => "Today".into(),
         1 => "Yesterday".into(),
@@ -644,7 +789,15 @@ enum Look {
 
 /// Paint a button's background and return its response (`alpha` < 0.5: it's
 /// fading in and can't be pressed yet).
-fn button_bg(ui: &Ui, t: &Theme, rect: Rect, id: egui::Id, look: Look, alpha: f32, enabled: bool) -> egui::Response {
+fn button_bg(
+    ui: &Ui,
+    t: &Theme,
+    rect: Rect,
+    id: egui::Id,
+    look: Look,
+    alpha: f32,
+    enabled: bool,
+) -> egui::Response {
     let live = enabled && alpha > 0.5;
     let resp = ui.interact(rect, id, if live { Sense::click() } else { Sense::hover() });
     let alpha = if enabled { alpha } else { alpha * 0.5 };
@@ -661,12 +814,30 @@ fn button_bg(ui: &Ui, t: &Theme, rect: Rect, id: egui::Id, look: Look, alpha: f3
             };
             (c, rgba(255, 255, 255, 20))
         }
-        Look::Quiet => (if live && resp.hovered() { modc(0.2) } else { modc(0.08) }, modc(0.04)),
-        Look::Danger => (if live && resp.hovered() { Color32::from_rgb(161, 40, 44) } else { Color32::from_rgb(218, 55, 60) }, rgba(255, 255, 255, 20)),
+        Look::Quiet => (
+            if live && resp.hovered() {
+                modc(0.2)
+            } else {
+                modc(0.08)
+            },
+            modc(0.04),
+        ),
+        Look::Danger => (
+            if live && resp.hovered() {
+                Color32::from_rgb(161, 40, 44)
+            } else {
+                Color32::from_rgb(218, 55, 60)
+            },
+            rgba(255, 255, 255, 20),
+        ),
     };
     let p = ui.painter();
     p.rect_filled(rect, 8.0, fade(fill, alpha));
-    p.rect_stroke(rect.shrink(0.5), 8.0, Stroke::new(1.0_f32, fade(border, alpha)));
+    p.rect_stroke(
+        rect.shrink(0.5),
+        8.0,
+        Stroke::new(1.0_f32, fade(border, alpha)),
+    );
     let _ = t;
     if live {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -715,14 +886,26 @@ enum Badge {
 /// The frame shared by level and perk cards: lift and shadow on hover,
 /// Discord's surfaces and state borders. Returns the lifted rect, the hover
 /// amount (0-1) and whether the card itself was clicked.
-fn card_frame(ui: &Ui, t: &Theme, base: Rect, id: egui::Id, active: bool, warning: bool) -> (Rect, f32, egui::Response) {
+fn card_frame(
+    ui: &Ui,
+    t: &Theme,
+    base: Rect,
+    id: egui::Id,
+    active: bool,
+    warning: bool,
+) -> (Rect, f32, egui::Response) {
     let hit = Rect::from_min_max(base.min - vec2(0.0, 4.0), base.max);
     let resp = ui.interact(hit, id, Sense::click());
     let over = ui.rect_contains_pointer(hit);
     let h = ui.ctx().animate_bool_with_time(id.with("hover"), over, 0.2);
     let r = base.translate(vec2(0.0, -4.0 * h));
     if h > 0.0 {
-        let shadow = Shadow { offset: vec2(0.0, 12.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha((0.24 * h * 255.0) as u8) };
+        let shadow = Shadow {
+            offset: vec2(0.0, 12.0),
+            blur: 24.0,
+            spread: 0.0,
+            color: Color32::from_black_alpha((0.24 * h * 255.0) as u8),
+        };
         ui.painter().add(shadow.as_shape(r, Rounding::same(CARD_R)));
     }
     if active || warning {
@@ -739,21 +922,39 @@ fn card_frame(ui: &Ui, t: &Theme, base: Rect, id: egui::Id, active: bool, warnin
     } else {
         t.border_subtle
     };
-    ui.painter().rect_stroke(r.shrink(0.5), CARD_R, Stroke::new(1.0_f32, border));
+    ui.painter()
+        .rect_stroke(r.shrink(0.5), CARD_R, Stroke::new(1.0_f32, border));
     (r, h, resp.on_hover_cursor(egui::CursorIcon::PointingHand))
 }
 
 /// A card's footer ("◆ 2 Boosts" … "✓ Enabled") and the button that takes its
 /// place on hover. Returns true when the button was pressed.
 #[allow(clippy::too_many_arguments)]
-fn card_footer(ui: &Ui, t: &Theme, r: Rect, id: egui::Id, h: f32, cost: Option<String>, badge: &Badge, button: &CardButton, tip: Option<&str>) -> bool {
+fn card_footer(
+    ui: &Ui,
+    t: &Theme,
+    r: Rect,
+    id: egui::Id,
+    h: f32,
+    cost: Option<String>,
+    badge: &Badge,
+    button: &CardButton,
+    tip: Option<&str>,
+) -> bool {
     let p = ui.painter();
     let y = r.bottom() - 35.0;
     let a = 1.0 - h;
     if a > 0.0 {
         if let Some(cost) = &cost {
             paint_icon(ui, "gem", pos2(r.left() + 17.0, y), 18.0, fade(PINK, a));
-            line(p, pos2(r.left() + 41.0, y), 18.0, cost, strong(14.0), fade(t.interactive_normal, a));
+            line(
+                p,
+                pos2(r.left() + 41.0, y),
+                18.0,
+                cost,
+                strong(14.0),
+                fade(t.interactive_normal, a),
+            );
         }
         let (name, color, text_color, text) = match badge {
             Badge::None => ("", Color32::TRANSPARENT, Color32::TRANSPARENT, ""),
@@ -770,7 +971,10 @@ fn card_footer(ui: &Ui, t: &Theme, r: Rect, id: egui::Id, h: f32, cost: Option<S
     if h <= 0.0 || matches!(button, CardButton::None) {
         return false;
     }
-    let b = Rect::from_min_max(pos2(r.left() + 17.0, r.bottom() - 1.0 - 16.0 * h - 40.0), pos2(r.right() - 17.0, r.bottom() - 1.0 - 16.0 * h));
+    let b = Rect::from_min_max(
+        pos2(r.left() + 17.0, r.bottom() - 1.0 - 16.0 * h - 40.0),
+        pos2(r.right() - 17.0, r.bottom() - 1.0 - 16.0 * h),
+    );
     let enabled = !matches!(button, CardButton::Enable(_, false));
     let resp = button_bg(ui, t, b, id.with("button"), Look::Primary, h, enabled);
     let fg = fade(Color32::WHITE, if enabled { h } else { h * 0.5 });
@@ -793,13 +997,23 @@ fn card_footer(ui: &Ui, t: &Theme, r: Rect, id: egui::Id, h: f32, cost: Option<S
 fn enable_label(ui: &Ui, b: Rect, word: &str, gem: &str, cost: u32, fg: Color32) {
     let p = ui.painter();
     let cost = cost.to_string();
-    let (w1, w2, w3) = (width(ui, word, medium(16.0)), width(ui, "\u{2022}", medium(16.0)), width(ui, &cost, medium(16.0)));
+    let (w1, w2, w3) = (
+        width(ui, word, medium(16.0)),
+        width(ui, "\u{2022}", medium(16.0)),
+        width(ui, &cost, medium(16.0)),
+    );
     let total = w1 + 6.0 + w2 + 4.0 + 4.0 + 18.0 + 4.0 + w3;
     let mut x = b.center().x - total / 2.0;
     let cy = b.center().y;
     p.text(pos2(x, cy), Align2::LEFT_CENTER, word, medium(16.0), fg);
     x += w1 + 6.0;
-    p.text(pos2(x, cy), Align2::LEFT_CENTER, "\u{2022}", medium(16.0), fg);
+    p.text(
+        pos2(x, cy),
+        Align2::LEFT_CENTER,
+        "\u{2022}",
+        medium(16.0),
+        fg,
+    );
     x += w2 + 8.0;
     paint_icon(ui, gem, pos2(x, cy - 9.0), 18.0, fg);
     x += 22.0;
@@ -808,9 +1022,24 @@ fn enable_label(ui: &Ui, b: Rect, word: &str, gem: &str, cost: u32, fg: Color32)
 
 /// The perks listed on a level's card: (icon, text).
 const CARD_PERKS: [[(&str, &str); 4]; 3] = [
-    [("emoji", "100 Emoji Slots"), ("soundboard", "24 Soundboard Slots"), ("gif", "Animated Server Icon"), ("audio", "Better Quality Audio")],
-    [("stream", "HD Streaming"), ("upload", "50MB File Uploads"), ("role-icon", "Custom Role Icons"), ("banner", "Server Banner")],
-    [("star", "Custom Server Invite Link"), ("upload", "100MB File Uploads"), ("audio", "Highest Quality Audio"), ("gif", "Animated server banner")],
+    [
+        ("emoji", "100 Emoji Slots"),
+        ("soundboard", "24 Soundboard Slots"),
+        ("gif", "Animated Server Icon"),
+        ("audio", "Better Quality Audio"),
+    ],
+    [
+        ("stream", "HD Streaming"),
+        ("upload", "50MB File Uploads"),
+        ("role-icon", "Custom Role Icons"),
+        ("banner", "Server Banner"),
+    ],
+    [
+        ("star", "Custom Server Invite Link"),
+        ("upload", "100MB File Uploads"),
+        ("audio", "Highest Quality Audio"),
+        ("gif", "Animated server banner"),
+    ],
 ];
 
 /// Everything a level brings, as its "View Perks" pop-up lists it.
@@ -882,14 +1111,29 @@ impl RustCord {
     pub(super) fn boosts_open(&mut self, guild: Id) {
         let subs = subs_tag(guild);
         if !self.api_busy(&subs) {
-            self.api(&subs, Method::GET, format!("/guilds/{guild}/premium/subscriptions?include_ended=true"), None);
+            self.api(
+                &subs,
+                Method::GET,
+                format!("/guilds/{guild}/premium/subscriptions?include_ended=true"),
+                None,
+            );
         }
         let unlocked = unlocked_tag(guild);
         if !self.api_busy(&unlocked) {
-            self.api(&unlocked, Method::GET, format!("/guilds/{guild}/powerups?include_ends_at=true"), None);
+            self.api(
+                &unlocked,
+                Method::GET,
+                format!("/guilds/{guild}/powerups?include_ends_at=true"),
+                None,
+            );
         }
         // The catalog rarely changes: once per server per run (Discord: once a day).
-        self.api_get_once(&catalog_tag(guild), format!("/store/published-listings/skus?application_id={POWERUPS_APP}&guild_id={guild}"));
+        self.api_get_once(
+            &catalog_tag(guild),
+            format!(
+                "/store/published-listings/skus?application_id={POWERUPS_APP}&guild_id={guild}"
+            ),
+        );
         let b = &mut self.guild_pages.boosts;
         b.data = None;
         b.levels_scroll = 0.0;
@@ -900,25 +1144,51 @@ impl RustCord {
     /// Parse Discord's answers when one arrived, and ask for the members
     /// Recent Activity names (their nicknames and role colours).
     fn boosts_refresh(&mut self, gid: Id) {
-        let stamp = [self.api_result(&catalog_tag(gid)).is_some(), self.api_result(&unlocked_tag(gid)).is_some(), self.api_result(&subs_tag(gid)).is_some()];
-        if self.guild_pages.boosts.data.as_ref().is_some_and(|d| d.guild == gid && d.stamp == stamp) {
+        let stamp = [
+            self.api_result(&catalog_tag(gid)).is_some(),
+            self.api_result(&unlocked_tag(gid)).is_some(),
+            self.api_result(&subs_tag(gid)).is_some(),
+        ];
+        if self
+            .guild_pages
+            .boosts
+            .data
+            .as_ref()
+            .is_some_and(|d| d.guild == gid && d.stamp == stamp)
+        {
             return;
         }
         let (levels, perks) = match self.api_result(&catalog_tag(gid)) {
             Some(Ok(v)) => parse_catalog(v).unwrap_or_else(builtin_catalog),
             _ => builtin_catalog(),
         };
-        let mut data = BoostsData { guild: gid, stamp, levels, perks: arrange_perks(perks), ..Default::default() };
+        let mut data = BoostsData {
+            guild: gid,
+            stamp,
+            levels,
+            perks: arrange_perks(perks),
+            ..Default::default()
+        };
         if let Some(Ok(v)) = self.api_result(&unlocked_tag(gid)) {
             data.unlocked_known = v.is_array();
             for e in v.as_array().into_iter().flatten() {
-                let Some(sku) = e["sku_id"].as_str() else { continue };
-                let ends = e["ends_at"].as_str().and_then(|s| DateTime::parse_from_rfc3339(s).ok()).map(|d| d.timestamp_millis());
+                let Some(sku) = e["sku_id"].as_str() else {
+                    continue;
+                };
+                let ends = e["ends_at"]
+                    .as_str()
+                    .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                    .map(|d| d.timestamp_millis());
                 data.unlocked.insert(sku.to_string(), ends);
             }
         }
         if let Some(Ok(v)) = self.api_result(&subs_tag(gid)) {
-            let (activity, lasting, mine) = parse_activity(v, &self.store, self.store.me_id(), chrono::Utc::now().timestamp_millis());
+            let (activity, lasting, mine) = parse_activity(
+                v,
+                &self.store,
+                self.store.me_id(),
+                chrono::Utc::now().timestamp_millis(),
+            );
             data.activity = activity;
             data.lasting = lasting;
             data.boosting = mine;
@@ -927,7 +1197,10 @@ impl RustCord {
         let mut unknown: Vec<Id> = Vec::new();
         for a in &data.activity {
             let key = (gid, a.user.id);
-            if !self.store.members.contains_key(&key) && !self.store.members_requested.contains(&key) && !unknown.contains(&a.user.id) {
+            if !self.store.members.contains_key(&key)
+                && !self.store.members_requested.contains(&key)
+                && !unknown.contains(&a.user.id)
+            {
                 unknown.push(a.user.id);
             }
         }
@@ -935,7 +1208,10 @@ impl RustCord {
             for u in chunk {
                 self.store.members_requested.insert((gid, *u));
             }
-            self.backend.send(crate::backend::Command::RequestMembers { guild: gid, users: chunk.to_vec() });
+            self.backend.send(crate::backend::Command::RequestMembers {
+                guild: gid,
+                users: chunk.to_vec(),
+            });
         }
         self.guild_pages.boosts.data = Some(data);
     }
@@ -945,9 +1221,13 @@ impl RustCord {
         let t = self.theme.clone();
         self.boosts_poll(gid);
         self.boosts_refresh(gid);
-        let Some(gs) = self.store.guilds.get(&gid) else { return };
+        let Some(gs) = self.store.guilds.get(&gid) else {
+            return;
+        };
         let g = &gs.guild;
-        let Some(data) = self.guild_pages.boosts.data.take() else { return };
+        let Some(data) = self.guild_pages.boosts.data.take() else {
+            return;
+        };
         let (tier, total) = boost_level(g);
         let tier_override = has_feature(g, "PREMIUM_TIER_3_OVERRIDE");
         let admin = self.store.has_perm(gid, permissions::MANAGE_GUILD);
@@ -962,7 +1242,10 @@ impl RustCord {
         // manage the server, and for everyone else).
         let button_of = |p: &Powerup, status: Status| -> (CardButton, Option<String>) {
             if !admin {
-                return (CardButton::Text(if p.level { "View Perks" } else { "View Perk" }), None);
+                return (
+                    CardButton::Text(if p.level { "View Perks" } else { "View Perk" }),
+                    None,
+                );
             }
             let on = status != Status::Inactive;
             let configurable = !p.level && p.sku != SKU_UPLOADS_250;
@@ -973,13 +1256,21 @@ impl RustCord {
             } else if status == Status::Override {
                 (CardButton::None, None)
             } else {
-                let missing = p.dependency.as_deref().filter(|d| !data.unlocked.contains_key(*d)).and_then(|d| data.powerup(d));
+                let missing = p
+                    .dependency
+                    .as_deref()
+                    .filter(|d| !data.unlocked.contains_key(*d))
+                    .and_then(|d| data.powerup(d));
                 let tip = missing.map(|m| format!("You need to activate {} first.", m.title));
                 (CardButton::Enable(p.cost, missing.is_none()), tip)
             }
         };
 
-        let statuses: Vec<(Status, Option<i64>)> = data.levels.iter().map(|p| data.status(p, tier, tier_override)).collect();
+        let statuses: Vec<(Status, Option<i64>)> = data
+            .levels
+            .iter()
+            .map(|p| data.status(p, tier, tier_override))
+            .collect();
         let levels: Vec<LevelCard> = data
             .levels
             .iter()
@@ -999,65 +1290,80 @@ impl RustCord {
                 }
             })
             .collect();
-        let perks: Vec<PerkCard> = data
-            .perks
-            .iter()
-            .map(|l| match l {
-                Listing::Perk(p) => {
-                    let (status, ends) = data.status(p, tier, tier_override);
-                    let (button, tip) = button_of(p, status);
-                    PerkCard {
-                        key: p.sku.clone(),
-                        title: p.title.clone(),
-                        description: p.description.clone(),
-                        image: p.image.clone(),
-                        inset: p.sku == SKU_ROLE_STYLES,
-                        cost: (status != Status::Level).then(|| cost_text(p.cost, false)),
-                        active: status != Status::Inactive,
-                        warning: ends.is_some(),
-                        badge: badge_of(status, ends),
-                        button,
-                        tip,
-                        beta: p.sku == SKU_UPLOADS_250 || p.sku == SKU_GUILD_THEME,
-                        packs: false,
+        let perks: Vec<PerkCard> =
+            data.perks
+                .iter()
+                .map(|l| match l {
+                    Listing::Perk(p) => {
+                        let (status, ends) = data.status(p, tier, tier_override);
+                        let (button, tip) = button_of(p, status);
+                        PerkCard {
+                            key: p.sku.clone(),
+                            title: p.title.clone(),
+                            description: p.description.clone(),
+                            image: p.image.clone(),
+                            inset: p.sku == SKU_ROLE_STYLES,
+                            cost: (status != Status::Level).then(|| cost_text(p.cost, false)),
+                            active: status != Status::Inactive,
+                            warning: ends.is_some(),
+                            badge: badge_of(status, ends),
+                            button,
+                            tip,
+                            beta: p.sku == SKU_UPLOADS_250 || p.sku == SKU_GUILD_THEME,
+                            packs: false,
+                        }
                     }
-                }
-                Listing::BadgePacks(packs) => {
-                    let st: Vec<(Status, Option<i64>)> = packs.iter().map(|p| data.status(p, tier, tier_override)).collect();
-                    let active = st.iter().any(|s| s.0 != Status::Inactive);
-                    let ends = st.iter().filter_map(|s| s.1).min();
-                    let bought: u32 = packs.iter().zip(&st).filter(|(_, s)| s.0 == Status::Active).map(|(p, _)| p.cost).sum();
-                    let cheapest = packs.iter().map(|p| p.cost).min().unwrap_or(0);
-                    let all: u32 = packs.iter().map(|p| p.cost).sum();
-                    let cost = if active { bought } else { cheapest };
-                    PerkCard {
-                        key: "guildTagsBadgePacks".into(),
-                        title: "Server Tag Badge Packs".into(),
-                        description: "Stand out with special, themed badge packs for your Server Tag.".into(),
-                        image: Some(BADGE_PACKS_IMAGE.into()),
-                        inset: false,
-                        cost: Some(cost_text(cost, !active && all > cost)),
-                        active: ends.is_none() && active,
-                        warning: ends.is_some(),
-                        badge: match ends {
-                            Some(e) => Badge::Expires(format!("Expires {}", day_month(e))),
-                            None if active => Badge::On("Enabled".into()),
-                            None => Badge::None,
-                        },
-                        button: CardButton::Text("View Packs"),
-                        tip: (!has_tags).then(|| "You must activate the Server Tag perk first".to_string()),
-                        beta: false,
-                        packs: true,
+                    Listing::BadgePacks(packs) => {
+                        let st: Vec<(Status, Option<i64>)> = packs
+                            .iter()
+                            .map(|p| data.status(p, tier, tier_override))
+                            .collect();
+                        let active = st.iter().any(|s| s.0 != Status::Inactive);
+                        let ends = st.iter().filter_map(|s| s.1).min();
+                        let bought: u32 = packs
+                            .iter()
+                            .zip(&st)
+                            .filter(|(_, s)| s.0 == Status::Active)
+                            .map(|(p, _)| p.cost)
+                            .sum();
+                        let cheapest = packs.iter().map(|p| p.cost).min().unwrap_or(0);
+                        let all: u32 = packs.iter().map(|p| p.cost).sum();
+                        let cost = if active { bought } else { cheapest };
+                        PerkCard {
+                            key: "guildTagsBadgePacks".into(),
+                            title: "Server Tag Badge Packs".into(),
+                            description:
+                                "Stand out with special, themed badge packs for your Server Tag."
+                                    .into(),
+                            image: Some(BADGE_PACKS_IMAGE.into()),
+                            inset: false,
+                            cost: Some(cost_text(cost, !active && all > cost)),
+                            active: ends.is_none() && active,
+                            warning: ends.is_some(),
+                            badge: match ends {
+                                Some(e) => Badge::Expires(format!("Expires {}", day_month(e))),
+                                None if active => Badge::On("Enabled".into()),
+                                None => Badge::None,
+                            },
+                            button: CardButton::Text("View Packs"),
+                            tip: (!has_tags)
+                                .then(|| "You must activate the Server Tag perk first".to_string()),
+                            beta: false,
+                            packs: true,
+                        }
                     }
-                }
-            })
-            .collect();
+                })
+                .collect();
 
         // The side panel's numbers and notices.
         let spent = data.spent(g, tier);
         let available = total.saturating_sub(spent);
         let expiring: Vec<String> = {
-            let mut list: Vec<(i64, String)> = data.unlocked.iter().filter_map(|(sku, ends)| Some(((*ends)?, data.powerup(sku)?.title.clone()))).collect();
+            let mut list: Vec<(i64, String)> = data
+                .unlocked
+                .iter()
+                .filter_map(|(sku, ends)| Some(((*ends)?, data.powerup(sku)?.title.clone())))
+                .collect();
             list.sort();
             list.into_iter().map(|(_, title)| title).collect()
         };
@@ -1070,12 +1376,28 @@ impl RustCord {
             text
         });
         // The example message: you, in the booster role's colour.
-        let booster_role = g.roles.iter().filter(|r| r.is_booster_role()).max_by_key(|r| r.position);
+        let booster_role = g
+            .roles
+            .iter()
+            .filter(|r| r.is_booster_role())
+            .max_by_key(|r| r.position);
         let example = match (&self.store.me, booster_role) {
             (Some(me), Some(role)) if !data.boosting => {
-                let nick = self.store.members.get(&(gid, me.id)).and_then(|m| m.nick.clone());
-                let color = if role.color != 0 { rgb(super::custom_color(role.color)) } else { t.header_primary };
-                Some((me.clone(), nick.unwrap_or_else(|| me.display_name().to_string()), color))
+                let nick = self
+                    .store
+                    .members
+                    .get(&(gid, me.id))
+                    .and_then(|m| m.nick.clone());
+                let color = if role.color != 0 {
+                    rgb(super::custom_color(role.color))
+                } else {
+                    t.header_primary
+                };
+                Some((
+                    me.clone(),
+                    nick.unwrap_or_else(|| me.display_name().to_string()),
+                    color,
+                ))
             }
             _ => None,
         };
@@ -1083,8 +1405,13 @@ impl RustCord {
         let store = &self.store;
         let name_of = |u: &User| -> (String, Color32) {
             let m = store.members.get(&(gid, u.id));
-            let name = m.and_then(|m| m.nick.clone()).unwrap_or_else(|| u.username.clone());
-            let color = m.and_then(|m| store.role_color(Some(gid), &m.roles)).map(rgb).unwrap_or(t.text_normal);
+            let name = m
+                .and_then(|m| m.nick.clone())
+                .unwrap_or_else(|| u.username.clone());
+            let color = m
+                .and_then(|m| store.role_color(Some(gid), &m.roles))
+                .map(rgb)
+                .unwrap_or(t.text_normal);
             (name, color)
         };
 
@@ -1092,13 +1419,32 @@ impl RustCord {
         let mut scroll = self.guild_pages.boosts.levels_scroll;
 
         // Header: the gem and "Server Boosts".
-        TopBottomPanel::top(egui::Id::new("gp_boosts_header")).exact_height(super::HEADER).frame(Frame::none()).show_inside(ui, |ui| {
-            let r = ui.max_rect();
-            surface(ui, &t, r, 0.0, t.bg_primary, depth(&t, Depth::Lower));
-            ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0_f32, t.border_subtle));
-            ui.painter().text(pos2(r.left() + 25.0, r.center().y), Align2::CENTER_CENTER, icon::BOOST, icon_font(20.0), t.text_muted);
-            ui.painter().text(pos2(r.left() + 44.0, r.center().y), Align2::LEFT_CENTER, "Server Boosts", medium(16.0), t.header_primary);
-        });
+        TopBottomPanel::top(egui::Id::new("gp_boosts_header"))
+            .exact_height(super::HEADER)
+            .frame(Frame::none())
+            .show_inside(ui, |ui| {
+                let r = ui.max_rect();
+                surface(ui, &t, r, 0.0, t.bg_primary, depth(&t, Depth::Lower));
+                ui.painter().hline(
+                    r.x_range(),
+                    r.bottom() - 0.5,
+                    Stroke::new(1.0_f32, t.border_subtle),
+                );
+                ui.painter().text(
+                    pos2(r.left() + 25.0, r.center().y),
+                    Align2::CENTER_CENTER,
+                    icon::BOOST,
+                    icon_font(20.0),
+                    t.text_muted,
+                );
+                ui.painter().text(
+                    pos2(r.left() + 44.0, r.center().y),
+                    Align2::LEFT_CENTER,
+                    "Server Boosts",
+                    medium(16.0),
+                    t.header_primary,
+                );
+            });
 
         // Right: the Server Boosts counts or the booster card, then Recent Activity.
         SidePanel::right(egui::Id::new(("gp_boosts_side", gid.0))).exact_width(SIDEBAR_W).resizable(false).show_separator_line(false).frame(Frame::none()).show_inside(ui, |ui| {
@@ -1528,7 +1874,15 @@ impl RustCord {
                 Act::Faq => self.ctx.open_url(egui::OpenUrl::new_tab(FAQ_URL)),
                 Act::Video => {
                     // Discord's explainer, in the app's own video pop-up.
-                    let mut v = crate::quest_video::QuestVideo::start(&self.ctx, Id(0), "How Boosting Works".into(), VIDEO_URL.into(), 30.0, 0.0, (1920, 1080));
+                    let mut v = crate::quest_video::QuestVideo::start(
+                        &self.ctx,
+                        Id(0),
+                        "How Boosting Works".into(),
+                        VIDEO_URL.into(),
+                        30.0,
+                        0.0,
+                        (1920, 1080),
+                    );
                     v.report = false;
                     v.plain = true;
                     self.quest_video = Some(v);
@@ -1563,7 +1917,17 @@ impl RustCord {
     /// with enough available Boosts it is switched on at once; without, the
     /// pop-up says how many are missing.
     fn boost_enable(&mut self, gid: Id, sku: &str) {
-        let (Some(c), Some(p)) = (self.boost_ctx(gid), self.guild_pages.boosts.data.as_ref().and_then(|d| d.powerup(sku)).cloned()) else { return };
+        let (Some(c), Some(p)) = (
+            self.boost_ctx(gid),
+            self.guild_pages
+                .boosts
+                .data
+                .as_ref()
+                .and_then(|d| d.powerup(sku))
+                .cloned(),
+        ) else {
+            return;
+        };
         if !c.admin || self.guild_pages.boosts.toggling.is_some() {
             return;
         }
@@ -1571,16 +1935,28 @@ impl RustCord {
             self.guild_pages.boosts.modal = Some((gid, Modal::NeedBoosts(p.sku)));
             return;
         }
-        self.api("gp:boost-toggle", Method::POST, format!("/guilds/{gid}/skus/{}", p.sku), None);
+        self.api(
+            "gp:boost-toggle",
+            Method::POST,
+            format!("/guilds/{gid}/skus/{}", p.sku),
+            None,
+        );
         self.guild_pages.boosts.toggling = Some((p.sku, true));
     }
 
     /// Switch a perk off (after "Disable {perk}?").
     fn boost_disable(&mut self, gid: Id, sku: &str) {
-        if !self.store.has_perm(gid, permissions::MANAGE_GUILD) || self.guild_pages.boosts.toggling.is_some() {
+        if !self.store.has_perm(gid, permissions::MANAGE_GUILD)
+            || self.guild_pages.boosts.toggling.is_some()
+        {
             return;
         }
-        self.api("gp:boost-toggle", Method::DELETE, format!("/guilds/{gid}/skus/{sku}"), None);
+        self.api(
+            "gp:boost-toggle",
+            Method::DELETE,
+            format!("/guilds/{gid}/skus/{sku}"),
+            None,
+        );
         self.guild_pages.boosts.toggling = Some((sku.to_string(), false));
     }
 
@@ -1607,7 +1983,12 @@ impl RustCord {
     /// "Boost This Server": look up your Boosts, then ask.
     fn boost_dialog_open(&mut self, gid: Id) {
         if !self.api_busy("gp:boost-slots") {
-            self.api("gp:boost-slots", Method::GET, "/users/@me/guilds/premium/subscription-slots", None);
+            self.api(
+                "gp:boost-slots",
+                Method::GET,
+                "/users/@me/guilds/premium/subscription-slots",
+                None,
+            );
         }
         self.guild_pages.boosts.modal = Some((gid, Modal::Boost));
     }
@@ -1616,19 +1997,40 @@ impl RustCord {
     fn boosts_poll(&mut self, gid: Id) {
         if let Some(result) = self.api_take("gp:boost-toggle") {
             if let Some((sku, on)) = self.guild_pages.boosts.toggling.take() {
-                let title = self.guild_pages.boosts.data.as_ref().and_then(|d| d.powerup(&sku)).map(|p| p.title.clone()).unwrap_or_else(|| "The perk".into());
+                let title = self
+                    .guild_pages
+                    .boosts
+                    .data
+                    .as_ref()
+                    .and_then(|d| d.powerup(&sku))
+                    .map(|p| p.title.clone())
+                    .unwrap_or_else(|| "The perk".into());
                 match result {
                     Ok(_) => {
                         // What is switched on changed: ask Discord again.
-                        self.api(&unlocked_tag(gid), Method::GET, format!("/guilds/{gid}/powerups?include_ends_at=true"), None);
+                        self.api(
+                            &unlocked_tag(gid),
+                            Method::GET,
+                            format!("/guilds/{gid}/powerups?include_ends_at=true"),
+                            None,
+                        );
                         if on {
                             self.guild_pages.boosts.modal = Some((gid, Modal::Enabled(sku)));
                         } else {
                             self.guild_pages.boosts.modal = None;
-                            self.toast(format!("{title} is disabled. Its Boosts are available again."), false);
+                            self.toast(
+                                format!("{title} is disabled. Its Boosts are available again."),
+                                false,
+                            );
                         }
                     }
-                    Err(e) => self.toast(format!("Discord didn't {} {title}: {e}", if on { "enable" } else { "disable" }), true),
+                    Err(e) => self.toast(
+                        format!(
+                            "Discord didn't {} {title}: {e}",
+                            if on { "enable" } else { "disable" }
+                        ),
+                        true,
+                    ),
                 }
             }
         }
@@ -1637,7 +2039,12 @@ impl RustCord {
                 Ok(_) => {
                     self.guild_pages.boosts.modal = None;
                     self.api_take("gp:boost-slots");
-                    self.api(&subs_tag(gid), Method::GET, format!("/guilds/{gid}/premium/subscriptions?include_ended=true"), None);
+                    self.api(
+                        &subs_tag(gid),
+                        Method::GET,
+                        format!("/guilds/{gid}/premium/subscriptions?include_ended=true"),
+                        None,
+                    );
                     self.toast("Boosted! Thanks for supporting this server.", false);
                 }
                 Err(e) => self.toast(format!("Discord didn't apply the Boost: {e}"), true),
@@ -1647,7 +2054,9 @@ impl RustCord {
 
     /// The pop-up over the page, if one is open.
     fn boost_modals_ui(&mut self, ctx: &egui::Context, gid: Id) {
-        let Some((owner, modal)) = self.guild_pages.boosts.modal.clone() else { return };
+        let Some((owner, modal)) = self.guild_pages.boosts.modal.clone() else {
+            return;
+        };
         if owner != gid || !self.guild_page_active() {
             self.guild_pages.boosts.modal = None;
             return;
@@ -1656,7 +2065,16 @@ impl RustCord {
         let t = self.theme.clone();
         let busy = self.guild_pages.boosts.toggling.is_some();
         let me = self.store.me.clone();
-        let my_name = me.as_ref().map(|u| self.store.members.get(&(gid, u.id)).and_then(|m| m.nick.clone()).unwrap_or_else(|| u.display_name().to_string())).unwrap_or_default();
+        let my_name = me
+            .as_ref()
+            .map(|u| {
+                self.store
+                    .members
+                    .get(&(gid, u.id))
+                    .and_then(|m| m.nick.clone())
+                    .unwrap_or_else(|| u.display_name().to_string())
+            })
+            .unwrap_or_default();
         // Your Boosts that aren't on a server or cooling down.
         let free: Option<Result<Vec<String>, String>> = match self.api_result("gp:boost-slots") {
             None => None,
@@ -1668,19 +2086,32 @@ impl RustCord {
                     .into_iter()
                     .flatten()
                     .filter(|s| s["premium_guild_subscription"].is_null())
-                    .filter(|s| s["cooldown_ends_at"].as_str().and_then(|c| DateTime::parse_from_rfc3339(c).ok()).is_none_or(|c| c <= now))
+                    .filter(|s| {
+                        s["cooldown_ends_at"]
+                            .as_str()
+                            .and_then(|c| DateTime::parse_from_rfc3339(c).ok())
+                            .is_none_or(|c| c <= now)
+                    })
                     .filter_map(|s| s["id"].as_str().map(String::from))
                     .collect();
                 Some(Ok(ids))
             }
         };
         let applying = self.api_busy("gp:boost-apply");
-        let Some(data) = self.guild_pages.boosts.data.take() else { return };
-        let title_of = |sku: &str| data.powerup(sku).map(|p| p.title.clone()).unwrap_or_else(|| "This perk".into());
+        let Some(data) = self.guild_pages.boosts.data.take() else {
+            return;
+        };
+        let title_of = |sku: &str| {
+            data.powerup(sku)
+                .map(|p| p.title.clone())
+                .unwrap_or_else(|| "This perk".into())
+        };
         let (mut close, mut go) = (false, None);
         match &modal {
             Modal::Level(n) => (close, go) = level_modal(ctx, &t, &data, &c, *n, busy),
-            Modal::Perk(sku) => (close, go) = perk_modal(ctx, &t, &data, &c, sku, me.as_ref(), &my_name, busy),
+            Modal::Perk(sku) => {
+                (close, go) = perk_modal(ctx, &t, &data, &c, sku, me.as_ref(), &my_name, busy)
+            }
             Modal::Packs => (close, go) = packs_modal(ctx, &t, &data, &c),
             Modal::Disable(sku) => {
                 let (title, cost) = (title_of(sku), data.powerup(sku).map_or(0, |p| p.cost));
@@ -1693,7 +2124,17 @@ impl RustCord {
                     body.push("You will immediately lose access to your Custom Invite Link, but the URL will be reserved for you for 30 days.".into());
                 }
                 body.push(format!("Get {} back.", cost_text(cost, false)));
-                let (pressed, dismissed) = dialog(ctx, &t, "boost_disable", &format!("Disable {title}?"), &body, &[("Cancel", Look::Quiet, true), ("Disable Perk", Look::Danger, !busy)]);
+                let (pressed, dismissed) = dialog(
+                    ctx,
+                    &t,
+                    "boost_disable",
+                    &format!("Disable {title}?"),
+                    &body,
+                    &[
+                        ("Cancel", Look::Quiet, true),
+                        ("Disable Perk", Look::Danger, !busy),
+                    ],
+                );
                 match pressed {
                     Some(1) => go = Some(Go::Disable(sku.clone())),
                     Some(_) => go = Some(Go::Open(Modal::Perk(sku.clone()))),
@@ -1704,13 +2145,29 @@ impl RustCord {
                 let title = title_of(sku);
                 let level = data.powerup(sku).is_some_and(|p| p.level);
                 let body = if level {
-                    vec![format!("Congrats! Your server now has full access to all of the {title} perks.")]
+                    vec![format!(
+                        "Congrats! Your server now has full access to all of the {title} perks."
+                    )]
                 } else {
-                    vec![format!("In your server, go to Server Settings to start customizing {title}")]
+                    vec![format!(
+                        "In your server, go to Server Settings to start customizing {title}"
+                    )]
                 };
-                let buttons: &[(&str, Look, bool)] = if level { &[("Close", Look::Primary, true)] } else { &[("Close", Look::Quiet, true), ("Configure", Look::Primary, true)] };
-                let heading = if level { format!("You've reached {title}") } else { format!("{title} enabled!") };
-                let (pressed, dismissed) = dialog(ctx, &t, "boost_enabled", &heading, &body, buttons);
+                let buttons: &[(&str, Look, bool)] = if level {
+                    &[("Close", Look::Primary, true)]
+                } else {
+                    &[
+                        ("Close", Look::Quiet, true),
+                        ("Configure", Look::Primary, true),
+                    ]
+                };
+                let heading = if level {
+                    format!("You've reached {title}")
+                } else {
+                    format!("{title} enabled!")
+                };
+                let (pressed, dismissed) =
+                    dialog(ctx, &t, "boost_enabled", &heading, &body, buttons);
                 match pressed {
                     Some(1) => go = Some(Go::Configure(sku.clone())),
                     Some(_) => close = true,
@@ -1726,48 +2183,94 @@ impl RustCord {
                     c.available,
                     if missing == 1 { "" } else { "s" }
                 )];
-                let (pressed, dismissed) = dialog(ctx, &t, "boost_need", "Not enough Boosts", &body, &[("Cancel", Look::Quiet, true), ("Boost This Server", Look::Primary, true)]);
+                let (pressed, dismissed) = dialog(
+                    ctx,
+                    &t,
+                    "boost_need",
+                    "Not enough Boosts",
+                    &body,
+                    &[
+                        ("Cancel", Look::Quiet, true),
+                        ("Boost This Server", Look::Primary, true),
+                    ],
+                );
                 match pressed {
                     Some(1) => go = Some(Go::BoostDialog),
                     Some(_) => close = true,
                     None => close = dismissed,
                 }
             }
-            Modal::Boost => match &free {
-                None => {
-                    let (pressed, dismissed) = dialog(ctx, &t, "boost_apply", "Boost This Server", &["Checking your Boosts\u{2026}".to_string()], &[("Cancel", Look::Quiet, true)]);
-                    close = dismissed || pressed.is_some();
-                }
-                Some(Err(e)) => {
-                    let (pressed, dismissed) = dialog(ctx, &t, "boost_apply", "Boost This Server", &[format!("Couldn't look up your Boosts: {e}")], &[("Close", Look::Quiet, true)]);
-                    close = dismissed || pressed.is_some();
-                }
-                Some(Ok(ids)) if ids.is_empty() => {
-                    let body = vec![
+            Modal::Boost => {
+                match &free {
+                    None => {
+                        let (pressed, dismissed) = dialog(
+                            ctx,
+                            &t,
+                            "boost_apply",
+                            "Boost This Server",
+                            &["Checking your Boosts\u{2026}".to_string()],
+                            &[("Cancel", Look::Quiet, true)],
+                        );
+                        close = dismissed || pressed.is_some();
+                    }
+                    Some(Err(e)) => {
+                        let (pressed, dismissed) = dialog(
+                            ctx,
+                            &t,
+                            "boost_apply",
+                            "Boost This Server",
+                            &[format!("Couldn't look up your Boosts: {e}")],
+                            &[("Close", Look::Quiet, true)],
+                        );
+                        close = dismissed || pressed.is_some();
+                    }
+                    Some(Ok(ids)) if ids.is_empty() => {
+                        let body = vec![
                         "You have no unused Boosts to give this server.".to_string(),
                         "Buying another Boost is a purchase, and Discord only takes payment on its own checkout.".to_string(),
                     ];
-                    let (pressed, dismissed) = dialog(ctx, &t, "boost_apply", "No unused Boosts", &body, &[("Close", Look::Quiet, true), ("Open Discord's checkout", Look::Primary, true)]);
-                    match pressed {
-                        Some(1) => go = Some(Go::Checkout),
-                        Some(_) => close = true,
-                        None => close = dismissed,
+                        let (pressed, dismissed) = dialog(
+                            ctx,
+                            &t,
+                            "boost_apply",
+                            "No unused Boosts",
+                            &body,
+                            &[
+                                ("Close", Look::Quiet, true),
+                                ("Open Discord's checkout", Look::Primary, true),
+                            ],
+                        );
+                        match pressed {
+                            Some(1) => go = Some(Go::Checkout),
+                            Some(_) => close = true,
+                            None => close = dismissed,
+                        }
                     }
-                }
-                Some(Ok(ids)) => {
-                    let n = ids.len();
-                    let body = vec![
+                    Some(Ok(ids)) => {
+                        let n = ids.len();
+                        let body = vec![
                         format!("You have {n} unused Boost{}. Boosting {} uses one of them.", if n == 1 { "" } else { "s" }, c.name),
                         "A Boost can't be moved to another server for 7 days after it's applied.".to_string(),
                     ];
-                    let (pressed, dismissed) = dialog(ctx, &t, "boost_apply", &format!("Boost {}?", c.name), &body, &[("Cancel", Look::Quiet, true), ("Boost", Look::Primary, !applying)]);
-                    match pressed {
-                        Some(1) => go = Some(Go::Apply(ids[0].clone())),
-                        Some(_) => close = true,
-                        None => close = dismissed,
+                        let (pressed, dismissed) = dialog(
+                            ctx,
+                            &t,
+                            "boost_apply",
+                            &format!("Boost {}?", c.name),
+                            &body,
+                            &[
+                                ("Cancel", Look::Quiet, true),
+                                ("Boost", Look::Primary, !applying),
+                            ],
+                        );
+                        match pressed {
+                            Some(1) => go = Some(Go::Apply(ids[0].clone())),
+                            Some(_) => close = true,
+                            None => close = dismissed,
+                        }
                     }
                 }
-            },
+            }
         }
         self.guild_pages.boosts.data = Some(data);
         if close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
@@ -1776,19 +2279,29 @@ impl RustCord {
         match go {
             Some(Go::Open(m)) => self.guild_pages.boosts.modal = Some((gid, m)),
             Some(Go::Enable(sku)) => self.boost_enable(gid, &sku),
-            Some(Go::AskDisable(sku)) => self.guild_pages.boosts.modal = Some((gid, Modal::Disable(sku))),
+            Some(Go::AskDisable(sku)) => {
+                self.guild_pages.boosts.modal = Some((gid, Modal::Disable(sku)))
+            }
             Some(Go::Disable(sku)) => self.boost_disable(gid, &sku),
             Some(Go::Configure(sku)) => self.boost_configure(gid, &sku),
             Some(Go::BoostDialog) => self.boost_dialog_open(gid),
             Some(Go::Apply(slot)) => {
                 if !self.api_busy("gp:boost-apply") {
-                    let body = serde_json::json!({ "user_premium_guild_subscription_slot_ids": [slot] });
-                    self.api("gp:boost-apply", Method::PUT, format!("/guilds/{gid}/premium/subscriptions"), Some(body));
+                    let body =
+                        serde_json::json!({ "user_premium_guild_subscription_slot_ids": [slot] });
+                    self.api(
+                        "gp:boost-apply",
+                        Method::PUT,
+                        format!("/guilds/{gid}/premium/subscriptions"),
+                        Some(body),
+                    );
                 }
             }
             Some(Go::Checkout) => {
                 self.guild_pages.boosts.modal = None;
-                self.ctx.open_url(egui::OpenUrl::new_tab(format!("https://discord.com/channels/{gid}/boosts")));
+                self.ctx.open_url(egui::OpenUrl::new_tab(format!(
+                    "https://discord.com/channels/{gid}/boosts"
+                )));
             }
             None => {}
         }
@@ -1829,7 +2342,17 @@ fn close_x(ui: &Ui, t: &Theme, rect: Rect, id: egui::Id) -> bool {
         ui.painter().rect_filled(rect, 8.0, modc(0.12));
     }
     let size = (rect.width() - 12.0).clamp(16.0, 24.0);
-    paint_icon(ui, "close", rect.center() - vec2(size / 2.0, size / 2.0), size, if r.hovered() { t.header_primary } else { t.interactive_normal });
+    paint_icon(
+        ui,
+        "close",
+        rect.center() - vec2(size / 2.0, size / 2.0),
+        size,
+        if r.hovered() {
+            t.header_primary
+        } else {
+            t.interactive_normal
+        },
+    );
     r.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
@@ -1837,7 +2360,10 @@ fn close_x(ui: &Ui, t: &Theme, rect: Rect, id: egui::Id) -> bool {
 /// gone toward the bottom centre (its radial mask).
 fn purple_glow(p: &egui::Painter, head: Rect) {
     let mut mesh = egui::Mesh::default();
-    let (start, end) = (Color32::from_rgb(164, 88, 240), Color32::from_rgb(77, 22, 137));
+    let (start, end) = (
+        Color32::from_rgb(164, 88, 240),
+        Color32::from_rgb(77, 22, 137),
+    );
     let (cols, rows) = (12, 8);
     for iy in 0..=rows {
         for ix in 0..=cols {
@@ -1845,7 +2371,13 @@ fn purple_glow(p: &egui::Painter, head: Rect) {
             // CSS: radial-gradient(100% 100% at 50% 100%, transparent 60%, #000) as the mask.
             let d = ((u - 0.5).powi(2) + (1.0 - v).powi(2)).sqrt();
             let mask = ((d - 0.6) / 0.4).clamp(0.0, 1.0);
-            mesh.colored_vertex(pos2(head.left() + head.width() * u, head.top() + head.height() * v), fade(start.lerp_to_gamma(end, u), 0.3 * mask));
+            mesh.colored_vertex(
+                pos2(
+                    head.left() + head.width() * u,
+                    head.top() + head.height() * v,
+                ),
+                fade(start.lerp_to_gamma(end, u), 0.3 * mask),
+            );
         }
     }
     for iy in 0..rows {
@@ -1860,29 +2392,90 @@ fn purple_glow(p: &egui::Painter, head: Rect) {
 }
 
 /// A button with a centred label.
-fn text_button(ui: &Ui, t: &Theme, rect: Rect, id: egui::Id, look: Look, label: &str, enabled: bool) -> egui::Response {
+fn text_button(
+    ui: &Ui,
+    t: &Theme,
+    rect: Rect,
+    id: egui::Id,
+    look: Look,
+    label: &str,
+    enabled: bool,
+) -> egui::Response {
     let resp = button_bg(ui, t, rect, id, look, 1.0, enabled);
-    let fg = if look == Look::Quiet { t.text_normal } else { Color32::WHITE };
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, medium(16.0), fade(fg, if enabled { 1.0 } else { 0.5 }));
+    let fg = if look == Look::Quiet {
+        t.text_normal
+    } else {
+        Color32::WHITE
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        medium(16.0),
+        fade(fg, if enabled { 1.0 } else { 0.5 }),
+    );
     resp
 }
 
 /// A small pop-up: a title, paragraphs and right-aligned buttons. Returns the
 /// button pressed, and whether it was dismissed (X or a click outside).
-fn dialog(ctx: &egui::Context, t: &Theme, id: &str, title: &str, body: &[String], buttons: &[(&str, Look, bool)]) -> (Option<usize>, bool) {
+fn dialog(
+    ctx: &egui::Context,
+    t: &Theme,
+    id: &str,
+    title: &str,
+    body: &[String],
+    buttons: &[(&str, Look, bool)],
+) -> (Option<usize>, bool) {
     let (mut pressed, mut close) = (None, false);
     let w = 440.0 - 2.0;
     let dim = modal_frame(ctx, t, id, w, |ui| {
-        let texts: Vec<Arc<Galley>> = body.iter().map(|s| wrapped(ui, s, FontId::proportional(16.0), t.text_normal, w - 48.0, 20.0, false)).collect();
-        let body_h: f32 = texts.iter().map(|g| g.size().y).sum::<f32>() + 8.0 * texts.len().saturating_sub(1) as f32;
-        let (r, _) = ui.allocate_exact_size(vec2(w, 24.0 + 24.0 + 12.0 + body_h + 24.0 + 40.0 + 24.0), Sense::hover());
-        let tp = ui.painter_at(Rect::from_min_max(r.min, pos2(r.right() - 56.0, r.bottom())));
-        line(&tp, pos2(r.left() + 24.0, r.top() + 24.0), 24.0, title, strong(20.0), t.header_primary);
-        close |= close_x(ui, t, Rect::from_min_size(pos2(r.right() - 16.0 - 32.0, r.top() + 20.0), vec2(32.0, 32.0)), egui::Id::new((id, "x")));
+        let texts: Vec<Arc<Galley>> = body
+            .iter()
+            .map(|s| {
+                wrapped(
+                    ui,
+                    s,
+                    FontId::proportional(16.0),
+                    t.text_normal,
+                    w - 48.0,
+                    20.0,
+                    false,
+                )
+            })
+            .collect();
+        let body_h: f32 = texts.iter().map(|g| g.size().y).sum::<f32>()
+            + 8.0 * texts.len().saturating_sub(1) as f32;
+        let (r, _) = ui.allocate_exact_size(
+            vec2(w, 24.0 + 24.0 + 12.0 + body_h + 24.0 + 40.0 + 24.0),
+            Sense::hover(),
+        );
+        let tp = ui.painter_at(Rect::from_min_max(
+            r.min,
+            pos2(r.right() - 56.0, r.bottom()),
+        ));
+        line(
+            &tp,
+            pos2(r.left() + 24.0, r.top() + 24.0),
+            24.0,
+            title,
+            strong(20.0),
+            t.header_primary,
+        );
+        close |= close_x(
+            ui,
+            t,
+            Rect::from_min_size(
+                pos2(r.right() - 16.0 - 32.0, r.top() + 20.0),
+                vec2(32.0, 32.0),
+            ),
+            egui::Id::new((id, "x")),
+        );
         let mut y = r.top() + 60.0;
         for g in texts {
             let h = g.size().y;
-            ui.painter().galley(pos2(r.left() + 24.0, y), g, t.text_normal);
+            ui.painter()
+                .galley(pos2(r.left() + 24.0, y), g, t.text_normal);
             y += h + 8.0;
         }
         let mut x = r.right() - 24.0;
@@ -1900,50 +2493,144 @@ fn dialog(ctx: &egui::Context, t: &Theme, id: &str, title: &str, body: &[String]
 
 /// Discord's "View Perks" pop-up of a level: its gem, what it costs in all,
 /// everything it brings and, for people who manage the server, "Enable".
-fn level_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx, n: usize, busy: bool) -> (bool, Option<Go>) {
+fn level_modal(
+    ctx: &egui::Context,
+    t: &Theme,
+    d: &BoostsData,
+    c: &BoostCtx,
+    n: usize,
+    busy: bool,
+) -> (bool, Option<Go>) {
     let (mut close, mut go) = (false, None);
     let level = d.levels.get(n);
-    let title = level.map(|p| p.title.clone()).unwrap_or_else(|| format!("Level {}", n + 1));
+    let title = level
+        .map(|p| p.title.clone())
+        .unwrap_or_else(|| format!("Level {}", n + 1));
     // A level costs its own Boosts and those of the levels under it.
-    let cost: u32 = if d.levels.is_empty() { LEVEL_COST.iter().take(n + 1).sum() } else { d.levels.iter().take(n + 1).map(|p| p.cost).sum() };
+    let cost: u32 = if d.levels.is_empty() {
+        LEVEL_COST.iter().take(n + 1).sum()
+    } else {
+        d.levels.iter().take(n + 1).map(|p| p.cost).sum()
+    };
     let status = level.map_or(Status::Inactive, |p| d.status(p, c.tier, c.tier_override).0);
     let enable = level.filter(|_| c.admin && status == Status::Inactive);
-    let missing = enable.and_then(|p| p.dependency.as_deref()).filter(|dep| !d.unlocked.contains_key(*dep)).and_then(|dep| d.powerup(dep)).map(|m| m.title.clone());
+    let missing = enable
+        .and_then(|p| p.dependency.as_deref())
+        .filter(|dep| !d.unlocked.contains_key(*dep))
+        .and_then(|dep| d.powerup(dep))
+        .map(|m| m.title.clone());
     let perks = LEVEL_PERKS[n.min(2)];
     let width_px = 480.0;
     let dim = modal_frame(ctx, t, "boost_perks", width_px - 2.0, |ui| {
         // Rows of two: 201 px columns, 12 px apart; a long perk wraps.
         let col = 201.0;
-        let rows: Vec<Vec<Arc<Galley>>> = perks.chunks(2).map(|pair| pair.iter().map(|(_, text)| wrapped(ui, text, FontId::proportional(14.0), t.text_normal, col - 24.0, 18.0, false)).collect()).collect();
-        let body: f32 = rows.iter().map(|r| r.iter().map(|g| g.size().y).fold(20.0, f32::max)).sum::<f32>() + 12.0 * (rows.len().saturating_sub(1)) as f32;
+        let rows: Vec<Vec<Arc<Galley>>> = perks
+            .chunks(2)
+            .map(|pair| {
+                pair.iter()
+                    .map(|(_, text)| {
+                        wrapped(
+                            ui,
+                            text,
+                            FontId::proportional(14.0),
+                            t.text_normal,
+                            col - 24.0,
+                            18.0,
+                            false,
+                        )
+                    })
+                    .collect()
+            })
+            .collect();
+        let body: f32 = rows
+            .iter()
+            .map(|r| r.iter().map(|g| g.size().y).fold(20.0, f32::max))
+            .sum::<f32>()
+            + 12.0 * (rows.len().saturating_sub(1)) as f32;
         let foot = if enable.is_some() { 56.0 } else { 0.0 };
-        let (r, _) = ui.allocate_exact_size(vec2(width_px - 2.0, 310.0 + 16.0 + body + 32.0 + foot), Sense::hover());
-        purple_glow(ui.painter(), Rect::from_min_max(r.min, pos2(r.right(), r.top() + 310.0)));
-        egui::Image::new(level_gem(n)).show_loading_spinner(false).paint_at(ui, Rect::from_center_size(pos2(r.center().x, r.top() + 123.0), vec2(128.0, 128.0)));
-        close |= close_x(ui, t, Rect::from_min_size(pos2(r.right() - 9.0 - 38.0, r.top() + 8.0), vec2(38.0, 38.0)), egui::Id::new("boost_perks_close"));
+        let (r, _) = ui.allocate_exact_size(
+            vec2(width_px - 2.0, 310.0 + 16.0 + body + 32.0 + foot),
+            Sense::hover(),
+        );
+        purple_glow(
+            ui.painter(),
+            Rect::from_min_max(r.min, pos2(r.right(), r.top() + 310.0)),
+        );
+        egui::Image::new(level_gem(n))
+            .show_loading_spinner(false)
+            .paint_at(
+                ui,
+                Rect::from_center_size(pos2(r.center().x, r.top() + 123.0), vec2(128.0, 128.0)),
+            );
+        close |= close_x(
+            ui,
+            t,
+            Rect::from_min_size(
+                pos2(r.right() - 9.0 - 38.0, r.top() + 8.0),
+                vec2(38.0, 38.0),
+            ),
+            egui::Id::new("boost_perks_close"),
+        );
         let p = ui.painter();
-        p.text(pos2(r.center().x, r.top() + 250.0), Align2::CENTER_CENTER, &title, strong(24.0), t.header_primary);
+        p.text(
+            pos2(r.center().x, r.top() + 250.0),
+            Align2::CENTER_CENTER,
+            &title,
+            strong(24.0),
+            t.header_primary,
+        );
         let cost = cost_text(cost, false);
         let cw = width(ui, &cost, FontId::proportional(16.0));
         let x0 = r.center().x - (22.0 + cw) / 2.0;
         paint_icon(ui, "gem", pos2(x0, r.top() + 275.0), 18.0, PINK);
-        line(p, pos2(x0 + 22.0, r.top() + 274.0), 20.0, &cost, FontId::proportional(16.0), t.interactive_normal);
+        line(
+            p,
+            pos2(x0 + 22.0, r.top() + 274.0),
+            20.0,
+            &cost,
+            FontId::proportional(16.0),
+            t.interactive_normal,
+        );
         let mut y = r.top() + 326.0;
         for (pair, texts) in perks.chunks(2).zip(rows) {
             let row_h = texts.iter().map(|g| g.size().y).fold(20.0, f32::max);
             for (j, ((name, _), g)) in pair.iter().zip(texts).enumerate() {
                 let x = r.left() + 32.0 + j as f32 * (col + 12.0);
-                paint_icon(ui, name, pos2(x, y + (row_h - 20.0) / 2.0), 20.0, t.text_normal);
+                paint_icon(
+                    ui,
+                    name,
+                    pos2(x, y + (row_h - 20.0) / 2.0),
+                    20.0,
+                    t.text_normal,
+                );
                 let gy = y + (row_h - g.size().y) / 2.0;
                 ui.painter().galley(pos2(x + 24.0, gy), g, t.text_normal);
             }
             y += row_h + 12.0;
         }
         if let Some(p) = enable {
-            let b = Rect::from_min_size(pos2(r.left() + 32.0, r.bottom() - 16.0 - 40.0), vec2(r.width() - 64.0, 40.0));
+            let b = Rect::from_min_size(
+                pos2(r.left() + 32.0, r.bottom() - 16.0 - 40.0),
+                vec2(r.width() - 64.0, 40.0),
+            );
             let ok = missing.is_none() && !busy;
-            let resp = button_bg(ui, t, b, egui::Id::new("boost_perks_enable"), Look::Primary, 1.0, ok);
-            enable_label(ui, b, "Enable", "gem", p.cost, fade(Color32::WHITE, if ok { 1.0 } else { 0.5 }));
+            let resp = button_bg(
+                ui,
+                t,
+                b,
+                egui::Id::new("boost_perks_enable"),
+                Look::Primary,
+                1.0,
+                ok,
+            );
+            enable_label(
+                ui,
+                b,
+                "Enable",
+                "gem",
+                p.cost,
+                fade(Color32::WHITE, if ok { 1.0 } else { 0.5 }),
+            );
             let resp = match &missing {
                 Some(m) => resp.on_hover_text(format!("You need to activate {m} first.")),
                 None => resp,
@@ -1960,11 +2647,27 @@ fn level_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx, n: 
 /// buttons of people who manage the server (Enable, or Disable and Configure),
 /// and an example message on the right.
 #[allow(clippy::too_many_arguments)]
-fn perk_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx, sku: &str, me: Option<&User>, my_name: &str, busy: bool) -> (bool, Option<Go>) {
-    let Some(perk) = d.powerup(sku).cloned() else { return (true, None) };
+fn perk_modal(
+    ctx: &egui::Context,
+    t: &Theme,
+    d: &BoostsData,
+    c: &BoostCtx,
+    sku: &str,
+    me: Option<&User>,
+    my_name: &str,
+    busy: bool,
+) -> (bool, Option<Go>) {
+    let Some(perk) = d.powerup(sku).cloned() else {
+        return (true, None);
+    };
     let (mut close, mut go) = (false, None);
     let (status, _) = d.status(&perk, c.tier, c.tier_override);
-    let missing = perk.dependency.as_deref().filter(|dep| !d.unlocked.contains_key(*dep)).and_then(|dep| d.powerup(dep)).map(|m| m.title.clone());
+    let missing = perk
+        .dependency
+        .as_deref()
+        .filter(|dep| !d.unlocked.contains_key(*dep))
+        .and_then(|dep| d.powerup(dep))
+        .map(|m| m.title.clone());
     let manage = c.admin && status != Status::Override;
     let pack = SKU_BADGE_PACKS.contains(&sku);
     let configurable = sku != SKU_UPLOADS_250;
@@ -1975,30 +2678,89 @@ fn perk_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx, sku:
         let (r, _) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
         let left = Rect::from_min_size(r.min, vec2(350.0, h));
         let right = Rect::from_min_max(pos2(left.right(), r.top()), r.max);
-        ui.painter().rect_filled(right, Rounding { ne: 11.0, se: 11.0, ..Rounding::ZERO }, t.bg_primary);
-        let desc = (!perk.description.is_empty() && perk.description != perk.title).then(|| wrapped(ui, &perk.description, FontId::proportional(16.0), t.text_normal, 286.0, 20.0, false));
-        let name = wrapped(ui, &perk.title, strong(24.0), t.header_primary, 286.0, 32.0, false);
+        ui.painter().rect_filled(
+            right,
+            Rounding {
+                ne: 11.0,
+                se: 11.0,
+                ..Rounding::ZERO
+            },
+            t.bg_primary,
+        );
+        let desc = (!perk.description.is_empty() && perk.description != perk.title).then(|| {
+            wrapped(
+                ui,
+                &perk.description,
+                FontId::proportional(16.0),
+                t.text_normal,
+                286.0,
+                20.0,
+                false,
+            )
+        });
+        let name = wrapped(
+            ui,
+            &perk.title,
+            strong(24.0),
+            t.header_primary,
+            286.0,
+            32.0,
+            false,
+        );
         let name_h = name.size().y.max(32.0);
-        let content_h = 32.0 + name_h + desc.as_ref().map_or(0.0, |g| 4.0 + g.size().y) + if manage { 24.0 + 40.0 } else { 0.0 } + 32.0;
+        let content_h = 32.0
+            + name_h
+            + desc.as_ref().map_or(0.0, |g| 4.0 + g.size().y)
+            + if manage { 24.0 + 40.0 } else { 0.0 }
+            + 32.0;
         let art = Rect::from_min_max(left.min, pos2(left.right(), left.bottom() - content_h));
         purple_glow(ui.painter(), art);
         if let Some(url) = &perk.image {
-            let iw = if sku == SKU_ROLE_STYLES { 318.0 } else if pack { 240.0 } else { 350.0 };
+            let iw = if sku == SKU_ROLE_STYLES {
+                318.0
+            } else if pack {
+                240.0
+            } else {
+                350.0
+            };
             let ih = if pack { iw * 125.0 / 170.0 } else { iw / 2.0 };
-            egui::Image::new(url.as_str()).texture_options(super::SMOOTH).show_loading_spinner(false).paint_at(ui, Rect::from_center_size(art.center(), vec2(iw, ih)));
+            egui::Image::new(url.as_str())
+                .texture_options(super::SMOOTH)
+                .show_loading_spinner(false)
+                .paint_at(ui, Rect::from_center_size(art.center(), vec2(iw, ih)));
         }
         let mut y = art.bottom() + 32.0;
-        ui.painter().galley(pos2(left.left() + 32.0, y), name, t.header_primary);
+        ui.painter()
+            .galley(pos2(left.left() + 32.0, y), name, t.header_primary);
         y += name_h + 4.0;
         if let Some(g) = desc {
-            ui.painter().galley(pos2(left.left() + 32.0, y), g, t.text_normal);
+            ui.painter()
+                .galley(pos2(left.left() + 32.0, y), g, t.text_normal);
         }
         if manage {
-            let row = Rect::from_min_size(pos2(left.left() + 32.0, left.bottom() - 32.0 - 40.0), vec2(286.0, 40.0));
+            let row = Rect::from_min_size(
+                pos2(left.left() + 32.0, left.bottom() - 32.0 - 40.0),
+                vec2(286.0, 40.0),
+            );
             if status == Status::Inactive {
                 let ok = missing.is_none() && !busy;
-                let resp = button_bg(ui, t, row, egui::Id::new("boost_perk_enable"), Look::Primary, 1.0, ok);
-                enable_label(ui, row, "Enable", "gem", perk.cost, fade(Color32::WHITE, if ok { 1.0 } else { 0.5 }));
+                let resp = button_bg(
+                    ui,
+                    t,
+                    row,
+                    egui::Id::new("boost_perk_enable"),
+                    Look::Primary,
+                    1.0,
+                    ok,
+                );
+                enable_label(
+                    ui,
+                    row,
+                    "Enable",
+                    "gem",
+                    perk.cost,
+                    fade(Color32::WHITE, if ok { 1.0 } else { 0.5 }),
+                );
                 let resp = match &missing {
                     Some(m) => resp.on_hover_text(format!("You need to activate {m} first.")),
                     None => resp,
@@ -2009,22 +2771,58 @@ fn perk_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx, sku:
             } else {
                 // Disable (the slashed gem and what comes back), then Configure.
                 let can_disable = status == Status::Active && !busy;
-                let off = if configurable { Rect::from_min_size(row.min, vec2(65.0, 40.0)) } else { row };
-                let resp = button_bg(ui, t, off, egui::Id::new("boost_perk_disable"), Look::Quiet, 1.0, can_disable);
+                let off = if configurable {
+                    Rect::from_min_size(row.min, vec2(65.0, 40.0))
+                } else {
+                    row
+                };
+                let resp = button_bg(
+                    ui,
+                    t,
+                    off,
+                    egui::Id::new("boost_perk_disable"),
+                    Look::Quiet,
+                    1.0,
+                    can_disable,
+                );
                 let fg = fade(t.text_normal, if can_disable { 1.0 } else { 0.5 });
                 let cost = perk.cost.to_string();
                 let cw = width(ui, &cost, medium(16.0));
                 let x = off.center().x - (18.0 + 4.0 + cw) / 2.0;
                 paint_icon(ui, "gem-slash", pos2(x, off.center().y - 9.0), 18.0, fg);
-                ui.painter().text(pos2(x + 22.0, off.center().y), Align2::LEFT_CENTER, &cost, medium(16.0), fg);
-                let tip = if status == Status::Level { "Can't Disable: Included in Level 3".to_string() } else { format!("Disable Perk. Get {} back.", cost_text(perk.cost, false)) };
+                ui.painter().text(
+                    pos2(x + 22.0, off.center().y),
+                    Align2::LEFT_CENTER,
+                    &cost,
+                    medium(16.0),
+                    fg,
+                );
+                let tip = if status == Status::Level {
+                    "Can't Disable: Included in Level 3".to_string()
+                } else {
+                    format!("Disable Perk. Get {} back.", cost_text(perk.cost, false))
+                };
                 if resp.on_hover_text(tip).clicked() {
                     go = Some(Go::AskDisable(perk.sku.clone()));
                 }
                 if configurable {
                     let b = Rect::from_min_max(pos2(off.right() + 8.0, row.top()), row.max);
-                    if text_button(ui, t, b, egui::Id::new("boost_perk_configure"), Look::Primary, "Configure", true).clicked() {
-                        go = Some(Go::Configure(if pack { SKU_SERVER_TAG.to_string() } else { perk.sku.clone() }));
+                    if text_button(
+                        ui,
+                        t,
+                        b,
+                        egui::Id::new("boost_perk_configure"),
+                        Look::Primary,
+                        "Configure",
+                        true,
+                    )
+                    .clicked()
+                    {
+                        go = Some(Go::Configure(if pack {
+                            SKU_SERVER_TAG.to_string()
+                        } else {
+                            perk.sku.clone()
+                        }));
                     }
                 }
             }
@@ -2033,25 +2831,65 @@ fn perk_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx, sku:
         let mw = (right.width() - 48.0).min(352.0);
         let m = Rect::from_center_size(right.center(), vec2(mw, 66.0));
         ui.painter().rect_filled(m, 8.0, modc(0.08));
-        ui.painter().rect_stroke(m.shrink(0.5), 8.0, Stroke::new(1.0_f32, t.border_subtle));
+        ui.painter()
+            .rect_stroke(m.shrink(0.5), 8.0, Stroke::new(1.0_f32, t.border_subtle));
         let av = Rect::from_min_size(m.min + vec2(13.0, 13.0), vec2(40.0, 40.0));
         if let Some(me) = me {
             super::paint_avatar(ui, av, Some(me.avatar_or_default(80)), my_name);
         }
         let tx = av.right() + 12.0;
         let mp = ui.painter_at(m.shrink(8.0));
-        let name_color = if sku == SKU_ROLE_STYLES { Color32::from_rgb(158, 107, 255) } else { t.header_primary };
-        let nr = line(&mp, pos2(tx, m.top() + 13.0), 20.0, my_name, strong(16.0), name_color);
+        let name_color = if sku == SKU_ROLE_STYLES {
+            Color32::from_rgb(158, 107, 255)
+        } else {
+            t.header_primary
+        };
+        let nr = line(
+            &mp,
+            pos2(tx, m.top() + 13.0),
+            20.0,
+            my_name,
+            strong(16.0),
+            name_color,
+        );
         if sku == SKU_SERVER_TAG || pack {
             // The server's tag next to your name (its initials stand in for the badge).
-            let tag: String = c.name.chars().filter(|ch| ch.is_alphanumeric()).take(4).collect::<String>().to_uppercase();
+            let tag: String = c
+                .name
+                .chars()
+                .filter(|ch| ch.is_alphanumeric())
+                .take(4)
+                .collect::<String>()
+                .to_uppercase();
             let g = mp.layout_no_wrap(tag, strong(12.0), t.text_normal);
-            let chip = Rect::from_min_size(pos2(nr.right() + 4.0, m.top() + 15.0), vec2(g.size().x + 8.0, 16.0));
+            let chip = Rect::from_min_size(
+                pos2(nr.right() + 4.0, m.top() + 15.0),
+                vec2(g.size().x + 8.0, 16.0),
+            );
             mp.rect_filled(chip, 4.0, modc(0.2));
-            mp.galley(pos2(chip.left() + 4.0, chip.center().y - g.size().y / 2.0), g, t.text_normal);
+            mp.galley(
+                pos2(chip.left() + 4.0, chip.center().y - g.size().y / 2.0),
+                g,
+                t.text_normal,
+            );
         }
-        line(&mp, pos2(tx, m.top() + 33.0), 20.0, "wow, this looks so cool", medium(16.0), t.text_normal);
-        close |= close_x(ui, t, Rect::from_min_size(pos2(r.right() - 17.0 - 32.0, r.top() + 17.0), vec2(32.0, 32.0)), egui::Id::new("boost_perk_close"));
+        line(
+            &mp,
+            pos2(tx, m.top() + 33.0),
+            20.0,
+            "wow, this looks so cool",
+            medium(16.0),
+            t.text_normal,
+        );
+        close |= close_x(
+            ui,
+            t,
+            Rect::from_min_size(
+                pos2(r.right() - 17.0 - 32.0, r.top() + 17.0),
+                vec2(32.0, 32.0),
+            ),
+            egui::Id::new("boost_perk_close"),
+        );
     });
     (close || dim, go)
 }
@@ -2060,18 +2898,59 @@ fn perk_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx, sku:
 /// the pack), and the way to the Server Tag itself.
 fn packs_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx) -> (bool, Option<Go>) {
     let (mut close, mut go) = (false, None);
-    let packs: Vec<Powerup> = d.perks.iter().find_map(|l| if let Listing::BadgePacks(v) = l { Some(v.clone()) } else { None }).unwrap_or_default();
+    let packs: Vec<Powerup> = d
+        .perks
+        .iter()
+        .find_map(|l| {
+            if let Listing::BadgePacks(v) = l {
+                Some(v.clone())
+            } else {
+                None
+            }
+        })
+        .unwrap_or_default();
     let rows = packs.len().div_ceil(2).max(1) as f32;
     let foot = if c.admin { 72.0 } else { 0.0 };
     let w = 480.0 - 2.0;
     let dim = modal_frame(ctx, t, "boost_packs", w, |ui| {
-        let (r, _) = ui.allocate_exact_size(vec2(w, 100.0 + rows * 206.0 - 4.0 + 16.0 + foot), Sense::hover());
+        let (r, _) = ui.allocate_exact_size(
+            vec2(w, 100.0 + rows * 206.0 - 4.0 + 16.0 + foot),
+            Sense::hover(),
+        );
         let p = ui.painter();
-        line(p, pos2(r.left() + 24.0, r.top() + 24.0), 24.0, "Server Tag Badge Packs", strong(20.0), t.header_primary);
-        line(p, pos2(r.left() + 24.0, r.top() + 56.0), 20.0, "Make your Server Tag stand out with exclusive icons.", FontId::proportional(16.0), t.interactive_normal);
-        close |= close_x(ui, t, Rect::from_min_size(pos2(r.right() - 8.0 - 40.0, r.top() + 8.0), vec2(40.0, 40.0)), egui::Id::new("boost_packs_close"));
+        line(
+            p,
+            pos2(r.left() + 24.0, r.top() + 24.0),
+            24.0,
+            "Server Tag Badge Packs",
+            strong(20.0),
+            t.header_primary,
+        );
+        line(
+            p,
+            pos2(r.left() + 24.0, r.top() + 56.0),
+            20.0,
+            "Make your Server Tag stand out with exclusive icons.",
+            FontId::proportional(16.0),
+            t.interactive_normal,
+        );
+        close |= close_x(
+            ui,
+            t,
+            Rect::from_min_size(
+                pos2(r.right() - 8.0 - 40.0, r.top() + 8.0),
+                vec2(40.0, 40.0),
+            ),
+            egui::Id::new("boost_packs_close"),
+        );
         for (i, pack) in packs.iter().enumerate() {
-            let cell = Rect::from_min_size(pos2(r.left() + 16.0 + (i % 2) as f32 * 224.0, r.top() + 100.0 + (i / 2) as f32 * 206.0), vec2(220.0, 202.0));
+            let cell = Rect::from_min_size(
+                pos2(
+                    r.left() + 16.0 + (i % 2) as f32 * 224.0,
+                    r.top() + 100.0 + (i / 2) as f32 * 206.0,
+                ),
+                vec2(220.0, 202.0),
+            );
             let resp = ui.interact(cell, egui::Id::new(("boost_pack", i)), Sense::click());
             let p = ui.painter();
             if resp.hovered() {
@@ -2080,28 +2959,91 @@ fn packs_modal(ctx: &egui::Context, t: &Theme, d: &BoostsData, c: &BoostCtx) -> 
             let art = Rect::from_min_size(cell.min + vec2(8.0, 8.0), vec2(204.0, 140.0));
             p.rect_stroke(art.shrink(0.5), 12.0, Stroke::new(1.0_f32, t.border_subtle));
             if let Some(url) = &pack.image {
-                egui::Image::new(url.as_str()).texture_options(super::SMOOTH).show_loading_spinner(false).paint_at(ui, Rect::from_center_size(art.center(), vec2(170.0, 125.0)));
+                egui::Image::new(url.as_str())
+                    .texture_options(super::SMOOTH)
+                    .show_loading_spinner(false)
+                    .paint_at(ui, Rect::from_center_size(art.center(), vec2(170.0, 125.0)));
             }
             let tp = ui.painter_at(cell.shrink2(vec2(8.0, 0.0)));
-            line(&tp, pos2(cell.left() + 8.0, cell.top() + 156.0), 18.0, &pack.title, medium(14.0), t.interactive_normal);
+            line(
+                &tp,
+                pos2(cell.left() + 8.0, cell.top() + 156.0),
+                18.0,
+                &pack.title,
+                medium(14.0),
+                t.interactive_normal,
+            );
             if d.status(pack, c.tier, c.tier_override).0 != Status::Inactive {
-                paint_icon(ui, "check", pos2(cell.left() + 8.0, cell.top() + 177.0), 16.0, POSITIVE);
-                line(&tp, pos2(cell.left() + 30.0, cell.top() + 176.0), 18.0, "Enabled", strong(14.0), t.tint_text(POSITIVE_TEXT));
+                paint_icon(
+                    ui,
+                    "check",
+                    pos2(cell.left() + 8.0, cell.top() + 177.0),
+                    16.0,
+                    POSITIVE,
+                );
+                line(
+                    &tp,
+                    pos2(cell.left() + 30.0, cell.top() + 176.0),
+                    18.0,
+                    "Enabled",
+                    strong(14.0),
+                    t.tint_text(POSITIVE_TEXT),
+                );
             } else {
-                paint_icon(ui, "gem", pos2(cell.left() + 8.0, cell.top() + 176.0), 18.0, PINK);
-                line(&tp, pos2(cell.left() + 30.0, cell.top() + 176.0), 18.0, &cost_text(pack.cost, false), medium(14.0), t.interactive_normal);
+                paint_icon(
+                    ui,
+                    "gem",
+                    pos2(cell.left() + 8.0, cell.top() + 176.0),
+                    18.0,
+                    PINK,
+                );
+                line(
+                    &tp,
+                    pos2(cell.left() + 30.0, cell.top() + 176.0),
+                    18.0,
+                    &cost_text(pack.cost, false),
+                    medium(14.0),
+                    t.interactive_normal,
+                );
             }
-            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            if resp
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .clicked()
+            {
                 go = Some(Go::Open(Modal::Perk(pack.sku.clone())));
             }
         }
         if c.admin {
-            let b = Rect::from_min_size(pos2(r.left() + 24.0, r.bottom() - 16.0 - 40.0), vec2(r.width() - 48.0, 40.0));
+            let b = Rect::from_min_size(
+                pos2(r.left() + 24.0, r.bottom() - 16.0 - 40.0),
+                vec2(r.width() - 48.0, 40.0),
+            );
             if c.has_tags {
-                if text_button(ui, t, b, egui::Id::new("boost_packs_tag"), Look::Quiet, "Edit Server Tag", true).clicked() {
+                if text_button(
+                    ui,
+                    t,
+                    b,
+                    egui::Id::new("boost_packs_tag"),
+                    Look::Quiet,
+                    "Edit Server Tag",
+                    true,
+                )
+                .clicked()
+                {
                     go = Some(Go::Configure(SKU_SERVER_TAG.to_string()));
                 }
-            } else if text_button(ui, t, b, egui::Id::new("boost_packs_tag"), Look::Primary, "View Server Tag", true).on_hover_text("The Server Tag perk is required to unlock Badge Packs.").clicked() {
+            } else if text_button(
+                ui,
+                t,
+                b,
+                egui::Id::new("boost_packs_tag"),
+                Look::Primary,
+                "View Server Tag",
+                true,
+            )
+            .on_hover_text("The Server Tag perk is required to unlock Badge Packs.")
+            .clicked()
+            {
                 go = Some(Go::Open(Modal::Perk(SKU_SERVER_TAG.to_string())));
             }
         }
@@ -2115,7 +3057,15 @@ mod tests {
     use serde_json::json;
 
     fn perk(sku: &str, cost: u32) -> Powerup {
-        Powerup { sku: sku.into(), level: false, title: sku.into(), description: String::new(), cost, dependency: None, image: None }
+        Powerup {
+            sku: sku.into(),
+            level: false,
+            title: sku.into(),
+            description: String::new(),
+            cost,
+            dependency: None,
+            image: None,
+        }
     }
 
     #[test]
@@ -2132,11 +3082,17 @@ mod tests {
               "sku": { "id": "9999999999999999999", "powerup_metadata": { "boost_price": 1 } } },
         ]);
         let (levels, perks) = parse_catalog(&v).expect("catalog");
-        assert_eq!(levels.iter().map(|p| p.title.as_str()).collect::<Vec<_>>(), ["Level 1", "Level 2"]);
+        assert_eq!(
+            levels.iter().map(|p| p.title.as_str()).collect::<Vec<_>>(),
+            ["Level 1", "Level 2"]
+        );
         assert_eq!(levels[1].dependency.as_deref(), Some(SKU_LEVELS[0]));
         assert_eq!(levels[1].cost, 5);
         assert_eq!(perks[0].title, "Server Tag");
-        assert_eq!(perks[0].image.as_deref(), Some("https://cdn.discordapp.com/x.png"));
+        assert_eq!(
+            perks[0].image.as_deref(),
+            Some("https://cdn.discordapp.com/x.png")
+        );
         // Only https pictures are ever fetched.
         assert_eq!(perks[1].image, None);
         assert!(parse_catalog(&json!({ "message": "401" })).is_none());
@@ -2150,14 +3106,19 @@ mod tests {
         assert_eq!(cards.len(), 3);
         assert!(matches!(&cards[0], Listing::Perk(p) if p.sku == SKU_SERVER_TAG));
         match &cards[1] {
-            Listing::BadgePacks(v) => assert_eq!(v.iter().map(|p| p.sku.as_str()).collect::<Vec<_>>(), SKU_BADGE_PACKS),
+            Listing::BadgePacks(v) => assert_eq!(
+                v.iter().map(|p| p.sku.as_str()).collect::<Vec<_>>(),
+                SKU_BADGE_PACKS
+            ),
             other => panic!("expected the badge packs, got {other:?}"),
         }
         assert!(matches!(&cards[2], Listing::Perk(p) if p.sku == SKU_ROLE_STYLES));
         // The server theme, when Discord sells it, goes first.
         let mut with_theme = builtin_catalog().1;
         with_theme.push(perk(SKU_GUILD_THEME, 3));
-        assert!(matches!(&arrange_perks(with_theme)[0], Listing::Perk(p) if p.sku == SKU_GUILD_THEME));
+        assert!(
+            matches!(&arrange_perks(with_theme)[0], Listing::Perk(p) if p.sku == SKU_GUILD_THEME)
+        );
     }
 
     #[test]
@@ -2165,21 +3126,44 @@ mod tests {
         let day = 86_400_000;
         let now = 100 * day;
         // Running: filed when it was given.
-        assert_eq!(boost_phase(10 * day, None, false, now), (Phase::Gave, 10 * day));
+        assert_eq!(
+            boost_phase(10 * day, None, false, now),
+            (Phase::Gave, 10 * day)
+        );
         // Cancelled but more than three days left: still "gave".
-        assert_eq!(boost_phase(10 * day, Some(now + 4 * day), false, now), (Phase::Gave, 10 * day));
+        assert_eq!(
+            boost_phase(10 * day, Some(now + 4 * day), false, now),
+            (Phase::Gave, 10 * day)
+        );
         // Ending within three days: "expiring", filed three days before the end.
-        assert_eq!(boost_phase(10 * day, Some(now + 2 * day), false, now), (Phase::Expiring(now + 2 * day), now - day));
+        assert_eq!(
+            boost_phase(10 * day, Some(now + 2 * day), false, now),
+            (Phase::Expiring(now + 2 * day), now - day)
+        );
         // Past its end, or marked ended: "expired" at its end.
-        assert_eq!(boost_phase(10 * day, Some(now - day), false, now), (Phase::Expired, now - day));
-        assert_eq!(boost_phase(10 * day, Some(now + 2 * day), true, now), (Phase::Expired, now + 2 * day));
-        assert_eq!(boost_phase(10 * day, None, true, now), (Phase::Expired, 10 * day));
+        assert_eq!(
+            boost_phase(10 * day, Some(now - day), false, now),
+            (Phase::Expired, now - day)
+        );
+        assert_eq!(
+            boost_phase(10 * day, Some(now + 2 * day), true, now),
+            (Phase::Expired, now + 2 * day)
+        );
+        assert_eq!(
+            boost_phase(10 * day, None, true, now),
+            (Phase::Expired, 10 * day)
+        );
     }
 
     #[test]
     fn spent_and_goal_match_discord() {
         let (levels, perks) = builtin_catalog();
-        let mut d = BoostsData { levels, perks: arrange_perks(perks), unlocked_known: true, ..Default::default() };
+        let mut d = BoostsData {
+            levels,
+            perks: arrange_perks(perks),
+            unlocked_known: true,
+            ..Default::default()
+        };
         let mut g = Guild::default();
         // A server seen at Level 3 with a Server Tag: 17 spent of 33.
         g.boost_features = Some(vec!["GUILD_TAGS".into()]);
@@ -2199,7 +3183,12 @@ mod tests {
     #[test]
     fn powerup_status() {
         let (levels, perks) = builtin_catalog();
-        let mut d = BoostsData { levels, perks: arrange_perks(perks), unlocked_known: true, ..Default::default() };
+        let mut d = BoostsData {
+            levels,
+            perks: arrange_perks(perks),
+            unlocked_known: true,
+            ..Default::default()
+        };
         let l1 = d.levels[0].clone();
         let l2 = d.levels[1].clone();
         assert_eq!(d.status(&l1, 0, false), (Status::Inactive, None));
@@ -2209,12 +3198,21 @@ mod tests {
         // A level that is running out keeps its end.
         assert_eq!(d.status(&l2, 2, false), (Status::Active, Some(42)));
         // Before Discord answers, the server's level decides.
-        let unknown = BoostsData { levels: d.levels.clone(), ..Default::default() };
+        let unknown = BoostsData {
+            levels: d.levels.clone(),
+            ..Default::default()
+        };
         assert_eq!(unknown.status(&l2, 2, false).0, Status::Active);
         assert_eq!(unknown.status(&d.levels[2], 2, false).0, Status::Inactive);
         // Level 3 includes the custom invite link.
-        assert_eq!(d.status(&perk(SKU_INVITE_LINK, 5), 3, false).0, Status::Level);
-        assert_eq!(d.status(&perk(SKU_INVITE_LINK, 5), 2, false).0, Status::Inactive);
+        assert_eq!(
+            d.status(&perk(SKU_INVITE_LINK, 5), 3, false).0,
+            Status::Level
+        );
+        assert_eq!(
+            d.status(&perk(SKU_INVITE_LINK, 5), 2, false).0,
+            Status::Inactive
+        );
         assert_eq!(d.status(&l1, 3, true).0, Status::Override);
     }
 }

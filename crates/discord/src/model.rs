@@ -87,7 +87,10 @@ pub mod channel_kind {
     pub const GUILD_APP: u8 = 21;
 
     pub fn is_thread(k: u8) -> bool {
-        matches!(k, ANNOUNCEMENT_THREAD | PUBLIC_THREAD | PRIVATE_THREAD | MEDIA_THREAD)
+        matches!(
+            k,
+            ANNOUNCEMENT_THREAD | PUBLIC_THREAD | PRIVATE_THREAD | MEDIA_THREAD
+        )
     }
     /// Thread-only channels: forum and media channels, whose content is posts.
     pub fn is_forum(k: u8) -> bool {
@@ -99,7 +102,15 @@ pub mod channel_kind {
     pub fn is_listed(k: u8) -> bool {
         matches!(
             k,
-            GUILD_TEXT | GUILD_VOICE | GUILD_CATEGORY | GUILD_ANNOUNCEMENT | GUILD_STAGE_VOICE | GUILD_DIRECTORY | GUILD_FORUM | GUILD_MEDIA | GUILD_APP
+            GUILD_TEXT
+                | GUILD_VOICE
+                | GUILD_CATEGORY
+                | GUILD_ANNOUNCEMENT
+                | GUILD_STAGE_VOICE
+                | GUILD_DIRECTORY
+                | GUILD_FORUM
+                | GUILD_MEDIA
+                | GUILD_APP
         )
     }
     pub fn is_voice(k: u8) -> bool {
@@ -174,7 +185,9 @@ pub struct ActivityTimestamps {
 }
 
 /// `null` (as well as a missing field) reads as the type's default.
-fn null_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(d: D) -> Result<T, D::Error> {
+fn null_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(
+    d: D,
+) -> Result<T, D::Error> {
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
 
@@ -183,7 +196,9 @@ fn null_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(d: D) 
 /// `gateway::ready_lite`) and are read from it straight into these records:
 /// as a `Value` tree first, they took ten times the memory (53 MB for 130
 /// servers, twice per start: the saved copy and the live one). Null is empty.
-fn list_or_text<'de, D: Deserializer<'de>, T: de::DeserializeOwned>(d: D) -> Result<Vec<T>, D::Error> {
+fn list_or_text<'de, D: Deserializer<'de>, T: de::DeserializeOwned>(
+    d: D,
+) -> Result<Vec<T>, D::Error> {
     struct ListOrText<T>(std::marker::PhantomData<T>);
     impl<'de, T: de::DeserializeOwned> de::Visitor<'de> for ListOrText<T> {
         type Value = Vec<T>;
@@ -235,7 +250,9 @@ impl Activity {
             return Some(format!("https://i.scdn.co/image/{rest}"));
         }
         if let Some(rest) = key.strip_prefix("twitch:") {
-            return Some(format!("https://static-cdn.jtvnw.net/previews-ttv/live_user_{rest}-640x360.jpg"));
+            return Some(format!(
+                "https://static-cdn.jtvnw.net/previews-ttv/live_user_{rest}-640x360.jpg"
+            ));
         }
         if let Some(rest) = key.strip_prefix("youtube:") {
             return Some(format!("https://i.ytimg.com/vi/{rest}/hqdefault_live.jpg"));
@@ -243,7 +260,10 @@ impl Activity {
         if key.is_empty() || !key.chars().all(|c| c.is_ascii_digit()) {
             return None;
         }
-        Some(format!("https://cdn.discordapp.com/app-assets/{}/{key}.png?size=160", self.application_id?))
+        Some(format!(
+            "https://cdn.discordapp.com/app-assets/{}/{key}.png?size=160",
+            self.application_id?
+        ))
     }
 
     pub fn large_image_url(&self) -> Option<String> {
@@ -338,20 +358,35 @@ impl GuildProfile {
     pub fn icon_url(&self) -> Option<String> {
         let h = self.icon_hash.as_deref()?;
         let ext = if h.starts_with("a_") { "gif" } else { "png" };
-        Some(format!("https://cdn.discordapp.com/icons/{}/{h}.{ext}?size=128", self.id))
+        Some(format!(
+            "https://cdn.discordapp.com/icons/{}/{h}.{ext}?size=128",
+            self.id
+        ))
     }
 
     pub fn badge_url(&self) -> Option<String> {
-        Some(format!("https://cdn.discordapp.com/guild-tag-badges/{}/{}.png?size=32", self.id, self.badge_hash.as_deref()?))
+        Some(format!(
+            "https://cdn.discordapp.com/guild-tag-badges/{}/{}.png?size=32",
+            self.id,
+            self.badge_hash.as_deref()?
+        ))
     }
 
     pub fn banner_url(&self) -> Option<String> {
-        Some(format!("https://cdn.discordapp.com/discovery-splashes/{}/{}.png?size=600", self.id, self.custom_banner_hash.as_deref()?))
+        Some(format!(
+            "https://cdn.discordapp.com/discovery-splashes/{}/{}.png?size=600",
+            self.id,
+            self.custom_banner_hash.as_deref()?
+        ))
     }
 
     /// Brand colour as 0xRRGGBB.
     pub fn brand_color(&self) -> Option<u32> {
-        u32::from_str_radix(self.brand_color_primary.as_deref()?.trim_start_matches('#'), 16).ok()
+        u32::from_str_radix(
+            self.brand_color_primary.as_deref()?.trim_start_matches('#'),
+            16,
+        )
+        .ok()
     }
 }
 
@@ -382,7 +417,10 @@ impl Gif {
 
     /// Image for the grid tile (still frame if Discord gave one).
     pub fn still(&self) -> &str {
-        self.preview.as_deref().filter(|s| !s.is_empty()).unwrap_or_else(|| self.animated())
+        self.preview
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| self.animated())
     }
 }
 
@@ -478,15 +516,31 @@ impl User {
 
     /// Still image of the user's nameplate, if they have one.
     pub fn nameplate_url(&self) -> Option<String> {
-        let np = self.collectibles.as_ref()?.nameplate.as_ref().filter(|n| !n.asset.is_empty())?;
-        let asset = if np.asset.ends_with('/') { np.asset.clone() } else { format!("{}/", np.asset) };
-        Some(format!("https://cdn.discordapp.com/assets/collectibles/{asset}static.png"))
+        let np = self
+            .collectibles
+            .as_ref()?
+            .nameplate
+            .as_ref()
+            .filter(|n| !n.asset.is_empty())?;
+        let asset = if np.asset.ends_with('/') {
+            np.asset.clone()
+        } else {
+            format!("{}/", np.asset)
+        };
+        Some(format!(
+            "https://cdn.discordapp.com/assets/collectibles/{asset}static.png"
+        ))
     }
 
     /// The nameplate's palette colour (Discord's dark-theme background, 0xRRGGBB):
     /// the tint behind the picture and the plated buttons' hover.
     pub fn nameplate_color(&self) -> Option<u32> {
-        let np = self.collectibles.as_ref()?.nameplate.as_ref().filter(|n| !n.asset.is_empty())?;
+        let np = self
+            .collectibles
+            .as_ref()?
+            .nameplate
+            .as_ref()
+            .filter(|n| !n.asset.is_empty())?;
         Some(match np.palette.as_deref()? {
             "crimson" => 0x900007,
             "berry" => 0x893A99,
@@ -506,7 +560,10 @@ impl User {
 
     /// Colours of a Nitro display name style (gradient when there are two).
     pub fn name_colors(&self) -> Option<&[u32]> {
-        self.display_name_styles.as_ref().map(|s| s.colors.as_slice()).filter(|c| !c.is_empty())
+        self.display_name_styles
+            .as_ref()
+            .map(|s| s.colors.as_slice())
+            .filter(|c| !c.is_empty())
     }
 }
 
@@ -579,7 +636,10 @@ impl ConnectedAccount {
     /// `getPlatformUserUrl` (web module 573648, read 2026-11-27). Xbox,
     /// PlayStation, Battle.net, Epic, Riot, PayPal and the like have none.
     pub fn link(&self) -> Option<String> {
-        let (n, id) = (crate::http::url_encode(&self.name), crate::http::url_encode(&self.id));
+        let (n, id) = (
+            crate::http::url_encode(&self.name),
+            crate::http::url_encode(&self.id),
+        );
         Some(match self.kind.as_str() {
             "twitch" => format!("https://www.twitch.tv/{n}"),
             "youtube" => format!("https://www.youtube.com/channel/{id}"),
@@ -659,18 +719,29 @@ pub struct AppInfo {
 
 impl AppInfo {
     pub fn icon_url(&self) -> Option<String> {
-        Some(format!("https://cdn.discordapp.com/app-icons/{}/{}.png?size=64", self.id, self.icon.as_deref()?))
+        Some(format!(
+            "https://cdn.discordapp.com/app-icons/{}/{}.png?size=64",
+            self.id,
+            self.icon.as_deref()?
+        ))
     }
 
     /// Cover art if the app has one, else its icon (larger).
     /// One entry of `GET /games`: its name, icon and box art.
     pub fn from_game(game: &serde_json::Value) -> Option<Self> {
         let media = &game["media"];
-        let cover = media["cover_url"].as_str().or_else(|| media["cover"]["value"].as_str().filter(|_| media["cover"]["type"] == "url"));
+        let cover = media["cover_url"].as_str().or_else(|| {
+            media["cover"]["value"]
+                .as_str()
+                .filter(|_| media["cover"]["type"] == "url")
+        });
         Some(Self {
             id: Id::from_value(&game["id"])?,
             name: game["name"].as_str().unwrap_or_default().to_string(),
-            icon: media["icon"]["value"].as_str().filter(|_| media["icon"]["type"] == "hash").map(str::to_string),
+            icon: media["icon"]["value"]
+                .as_str()
+                .filter(|_| media["icon"]["type"] == "hash")
+                .map(str::to_string),
             cover_image: None,
             game_cover: cover.map(str::to_string),
         })
@@ -683,15 +754,23 @@ impl AppInfo {
             return Some(format!("{art}?keep_aspect_ratio=true&format=webp"));
         }
         match self.cover_image.as_deref() {
-            Some(c) => Some(format!("https://cdn.discordapp.com/app-icons/{}/{c}.png?size=256", self.id)),
-            None => Some(format!("https://cdn.discordapp.com/app-icons/{}/{}.png?size=256", self.id, self.icon.as_deref()?)),
+            Some(c) => Some(format!(
+                "https://cdn.discordapp.com/app-icons/{}/{c}.png?size=256",
+                self.id
+            )),
+            None => Some(format!(
+                "https://cdn.discordapp.com/app-icons/{}/{}.png?size=256",
+                self.id,
+                self.icon.as_deref()?
+            )),
         }
     }
 }
 
 impl UserProfile {
     fn pick<'a>(&'a self, f: impl Fn(&'a ProfileMeta) -> Option<&'a String>) -> Option<&'a str> {
-        let nonempty = |s: Option<&'a String>| s.map(String::as_str).filter(|s| !s.trim().is_empty());
+        let nonempty =
+            |s: Option<&'a String>| s.map(String::as_str).filter(|s| !s.trim().is_empty());
         nonempty(self.guild_member_profile.as_ref().and_then(&f))
             .or_else(|| nonempty(self.user_profile.as_ref().and_then(&f)))
     }
@@ -712,11 +791,17 @@ impl UserProfile {
             .and_then(|p| p.banner.clone())
             .or_else(|| self.user.banner.clone())?;
         let ext = if hash.starts_with("a_") { "gif" } else { "png" };
-        Some(format!("https://cdn.discordapp.com/banners/{}/{}.{ext}?size=600", self.user.id, hash))
+        Some(format!(
+            "https://cdn.discordapp.com/banners/{}/{}.{ext}?size=600",
+            self.user.id, hash
+        ))
     }
 
     pub fn accent_color(&self) -> Option<u32> {
-        self.user_profile.as_ref().and_then(|p| p.accent_color).or(self.user.accent_color)
+        self.user_profile
+            .as_ref()
+            .and_then(|p| p.accent_color)
+            .or(self.user.accent_color)
     }
 
     /// Nitro profile theme (primary, accent).
@@ -725,7 +810,11 @@ impl UserProfile {
             .guild_member_profile
             .as_ref()
             .and_then(|p| p.theme_colors.clone())
-            .or_else(|| self.user_profile.as_ref().and_then(|p| p.theme_colors.clone()))?;
+            .or_else(|| {
+                self.user_profile
+                    .as_ref()
+                    .and_then(|p| p.theme_colors.clone())
+            })?;
         Some((*c.first()?, *c.get(1).or(c.first())?))
     }
 
@@ -749,7 +838,11 @@ impl UserProfile {
         self.guild_member_profile
             .as_ref()
             .and_then(|p| p.profile_effect.as_ref())
-            .or_else(|| self.user_profile.as_ref().and_then(|p| p.profile_effect.as_ref()))
+            .or_else(|| {
+                self.user_profile
+                    .as_ref()
+                    .and_then(|p| p.profile_effect.as_ref())
+            })
             .map(|e| e.sku_id.unwrap_or(e.id))
             .filter(|id| id.0 != 0)
     }
@@ -760,7 +853,9 @@ impl User {
     /// The server the user's tag belongs to.
     pub fn server_tag_guild(&self) -> Option<Id> {
         let pg = self.primary_guild.as_ref().or(self.clan.as_ref())?;
-        pg.identity_guild_id.filter(|_| pg.identity_enabled != Some(false) && pg.tag.as_deref().is_some_and(|t| !t.is_empty()))
+        pg.identity_guild_id.filter(|_| {
+            pg.identity_enabled != Some(false) && pg.tag.as_deref().is_some_and(|t| !t.is_empty())
+        })
     }
 
     pub fn server_tag(&self) -> Option<(String, Option<String>)> {
@@ -770,7 +865,9 @@ impl User {
         }
         let tag = pg.tag.clone().filter(|t| !t.is_empty())?;
         let badge = match (pg.identity_guild_id, &pg.badge) {
-            (Some(g), Some(b)) => Some(format!("https://cdn.discordapp.com/guild-tag-badges/{g}/{b}.png?size=32")),
+            (Some(g), Some(b)) => Some(format!(
+                "https://cdn.discordapp.com/guild-tag-badges/{g}/{b}.png?size=32"
+            )),
             _ => None,
         };
         Some((tag, badge))
@@ -856,7 +953,9 @@ impl Serialize for RoleTags {
 impl<'de> Deserialize<'de> for RoleTags {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = Value::deserialize(d)?;
-        Ok(RoleTags { premium_subscriber: v.get("premium_subscriber").is_some() })
+        Ok(RoleTags {
+            premium_subscriber: v.get("premium_subscriber").is_some(),
+        })
     }
 }
 
@@ -871,9 +970,12 @@ impl Role {
     }
 
     pub fn icon_url(&self) -> Option<String> {
-        self.icon
-            .as_ref()
-            .map(|h| format!("https://cdn.discordapp.com/role-icons/{}/{}.png?size=40", self.id, h))
+        self.icon.as_ref().map(|h| {
+            format!(
+                "https://cdn.discordapp.com/role-icons/{}/{}.png?size=40",
+                self.id, h
+            )
+        })
     }
 }
 
@@ -897,14 +999,20 @@ impl GuildEmoji {
 
 /// CDN URL of a custom emoji (`.gif` when animated).
 pub fn emoji_url(id: Id, animated: bool, size: u32) -> String {
-    format!("https://cdn.discordapp.com/emojis/{id}.{}?size={size}", if animated { "gif" } else { "png" })
+    format!(
+        "https://cdn.discordapp.com/emojis/{id}.{}?size={size}",
+        if animated { "gif" } else { "png" }
+    )
 }
 
 impl User {
     /// Animated avatar (`a_` hash) as a GIF, else the normal one.
     pub fn avatar_animated(&self, size: u32) -> String {
         match self.avatar.as_deref() {
-            Some(h) if h.starts_with("a_") => format!("https://cdn.discordapp.com/avatars/{}/{h}.gif?size={size}", self.id),
+            Some(h) if h.starts_with("a_") => format!(
+                "https://cdn.discordapp.com/avatars/{}/{h}.gif?size={size}",
+                self.id
+            ),
             _ => self.avatar_or_default(size),
         }
     }
@@ -970,26 +1078,40 @@ pub struct Guild {
 /// Typed guild event metadata received through the normal gateway.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ScheduledEvent {
-    pub id:Id,
-    pub guild_id:Id,
-    pub channel_id:Option<Id>,
-    pub name:String,
-    pub description:Option<String>,
-    pub scheduled_start_time:String,
-    pub scheduled_end_time:Option<String>,
-    pub status:u8,
-    pub entity_type:u8,
-    pub privacy_level:u8,
-    pub user_count:Option<u32>,
+    pub id: Id,
+    pub guild_id: Id,
+    pub channel_id: Option<Id>,
+    pub name: String,
+    pub description: Option<String>,
+    pub scheduled_start_time: String,
+    pub scheduled_end_time: Option<String>,
+    pub status: u8,
+    pub entity_type: u8,
+    pub privacy_level: u8,
+    pub user_count: Option<u32>,
 }
 impl ScheduledEvent {
-    pub fn valid(&self,guild:Id)->bool {
-        self.id.0!=0&&guild.0!=0&&self.guild_id==guild&&self.privacy_level==2&&
-        !self.name.is_empty()&&self.name.len()<=400&&self.description.as_ref().is_none_or(|s|s.len()<=4096)&&
-        self.scheduled_start_time.len()<=64&&!self.scheduled_start_time.is_empty()&&
-        self.scheduled_end_time.as_ref().is_none_or(|s|s.len()<=64)&&
-        matches!(self.status,1..=4)&&matches!(self.entity_type,1..=3)&&
-        (if self.entity_type==3 {self.channel_id.is_none()} else {self.channel_id.is_some_and(|id|id.0!=0)})
+    pub fn valid(&self, guild: Id) -> bool {
+        self.id.0 != 0
+            && guild.0 != 0
+            && self.guild_id == guild
+            && self.privacy_level == 2
+            && !self.name.is_empty()
+            && self.name.len() <= 400
+            && self.description.as_ref().is_none_or(|s| s.len() <= 4096)
+            && self.scheduled_start_time.len() <= 64
+            && !self.scheduled_start_time.is_empty()
+            && self
+                .scheduled_end_time
+                .as_ref()
+                .is_none_or(|s| s.len() <= 64)
+            && matches!(self.status, 1..=4)
+            && matches!(self.entity_type, 1..=3)
+            && (if self.entity_type == 3 {
+                self.channel_id.is_none()
+            } else {
+                self.channel_id.is_some_and(|id| id.0 != 0)
+            })
     }
 }
 /// A server's own tag: the letters and the badge image hash.
@@ -1017,25 +1139,44 @@ impl Guild {
             self.premium_progress_bar_enabled = Some(b);
         }
         if let Some(f) = v["features"].as_array() {
-            self.features = Some(f.iter().filter_map(|s| s.as_str().map(String::from)).collect());
+            self.features = Some(
+                f.iter()
+                    .filter_map(|s| s.as_str().map(String::from))
+                    .collect(),
+            );
         }
         if let Some(f) = v["premium_features"]["features"].as_array() {
-            self.boost_features = Some(f.iter().filter_map(|s| s.as_str().map(String::from)).collect());
+            self.boost_features = Some(
+                f.iter()
+                    .filter_map(|s| s.as_str().map(String::from))
+                    .collect(),
+            );
         }
         if v.get("profile").is_some() {
-            self.profile = Option::<GuildTag>::deserialize(&v["profile"]).ok().flatten();
+            self.profile = Option::<GuildTag>::deserialize(&v["profile"])
+                .ok()
+                .flatten();
         }
     }
 
     /// (letters, badge image URL) of the tag members can wear: Discord
     /// offers it only with the GUILD_TAGS feature and letters set.
     pub fn tag(&self) -> Option<(&str, Option<String>)> {
-        if !self.features.as_ref().is_some_and(|f| f.iter().any(|f| f == "GUILD_TAGS")) {
+        if !self
+            .features
+            .as_ref()
+            .is_some_and(|f| f.iter().any(|f| f == "GUILD_TAGS"))
+        {
             return None;
         }
         let p = self.profile.as_ref()?;
         let tag = p.tag.as_deref().filter(|t| !t.is_empty())?;
-        let badge = p.badge.as_ref().map(|b| format!("https://cdn.discordapp.com/guild-tag-badges/{}/{b}.png?size=32", self.id));
+        let badge = p.badge.as_ref().map(|b| {
+            format!(
+                "https://cdn.discordapp.com/guild-tag-badges/{}/{b}.png?size=32",
+                self.id
+            )
+        });
         Some((tag, badge))
     }
 }
@@ -1061,9 +1202,15 @@ impl Sticker {
     /// drawn from [`Sticker::animated_url`]'s JSON).
     pub fn image_url(id: Id, format_type: u8, size: u32) -> Option<String> {
         match format_type {
-            1 => Some(format!("https://media.discordapp.net/stickers/{id}.png?size={size}")),
-            2 => Some(format!("https://media.discordapp.net/stickers/{id}.png?size={size}&passthrough=false")),
-            4 => Some(format!("https://media.discordapp.net/stickers/{id}.gif?size={size}")),
+            1 => Some(format!(
+                "https://media.discordapp.net/stickers/{id}.png?size={size}"
+            )),
+            2 => Some(format!(
+                "https://media.discordapp.net/stickers/{id}.png?size={size}&passthrough=false"
+            )),
+            4 => Some(format!(
+                "https://media.discordapp.net/stickers/{id}.gif?size={size}"
+            )),
             _ => None,
         }
     }
@@ -1073,9 +1220,13 @@ impl Sticker {
     /// there directly). None for a plain PNG.
     pub fn animated_url(id: Id, format_type: u8, size: u32) -> Option<String> {
         match format_type {
-            2 => Some(format!("https://media.discordapp.net/stickers/{id}.png?size={size}")),
+            2 => Some(format!(
+                "https://media.discordapp.net/stickers/{id}.png?size={size}"
+            )),
             3 => Some(format!("https://cdn.discordapp.com/stickers/{id}.json")),
-            4 => Some(format!("https://media.discordapp.net/stickers/{id}.gif?size={size}")),
+            4 => Some(format!(
+                "https://media.discordapp.net/stickers/{id}.gif?size={size}"
+            )),
             _ => None,
         }
     }
@@ -1320,7 +1471,10 @@ pub struct UnfurledMedia {
 
 impl UnfurledMedia {
     pub fn best_url(&self) -> String {
-        self.proxy_url.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| self.url.clone())
+        self.proxy_url
+            .clone()
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| self.url.clone())
     }
 }
 
@@ -1363,17 +1517,26 @@ pub struct Embed {
 impl Embed {
     /// An actual GIF file among the embed's media, if there is one.
     pub fn gif_url(&self) -> Option<String> {
-        [self.image.as_ref(), self.thumbnail.as_ref()].into_iter().flatten().find_map(|m| {
-            let path = m.url.split(['?', '#']).next().unwrap_or(&m.url);
-            path.ends_with(".gif").then(|| m.proxy_url.clone().unwrap_or_else(|| m.url.clone()))
-        })
+        [self.image.as_ref(), self.thumbnail.as_ref()]
+            .into_iter()
+            .flatten()
+            .find_map(|m| {
+                let path = m.url.split(['?', '#']).next().unwrap_or(&m.url);
+                path.ends_with(".gif")
+                    .then(|| m.proxy_url.clone().unwrap_or_else(|| m.url.clone()))
+            })
     }
 
     /// The clip of a GIF embed (`gifv` is an MP4 that Discord loops),
     /// through Discord's media proxy like the official client.
     pub fn video_url(&self) -> Option<String> {
         let v = self.video.as_ref()?;
-        Some(v.proxy_url.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| v.url.clone()))
+        Some(
+            v.proxy_url
+                .clone()
+                .filter(|u| !u.is_empty())
+                .unwrap_or_else(|| v.url.clone()),
+        )
     }
 }
 
@@ -1389,7 +1552,11 @@ pub struct ReactionEmoji {
 
 impl ReactionEmoji {
     pub fn unicode(s: &str) -> Self {
-        Self { id: None, name: Some(s.to_string()), animated: false }
+        Self {
+            id: None,
+            name: Some(s.to_string()),
+            animated: false,
+        }
     }
 
     /// Same emoji? Custom emoji compare by id, Unicode ones by name.
@@ -1410,7 +1577,9 @@ impl ReactionEmoji {
         };
         raw.bytes()
             .map(|b| match b {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b':' => (b as char).to_string(),
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b':' => {
+                    (b as char).to_string()
+                }
                 _ => format!("%{b:02X}"),
             })
             .collect()
@@ -1567,11 +1736,15 @@ impl Poll {
     }
 
     pub fn total_votes(&self) -> u32 {
-        self.results.as_ref().map_or(0, |r| r.answer_counts.iter().map(|c| c.count).sum())
+        self.results
+            .as_ref()
+            .map_or(0, |r| r.answer_counts.iter().map(|c| c.count).sum())
     }
 
     pub fn voted(&self) -> bool {
-        self.results.as_ref().is_some_and(|r| r.answer_counts.iter().any(|c| c.me_voted))
+        self.results
+            .as_ref()
+            .is_some_and(|r| r.answer_counts.iter().any(|c| c.me_voted))
     }
 
     pub fn finalized(&self) -> bool {
@@ -1584,7 +1757,11 @@ impl Poll {
         let i = match results.answer_counts.iter().position(|c| c.id == answer) {
             Some(i) => i,
             None => {
-                results.answer_counts.push(PollAnswerCount { id: answer, count: 0, me_voted: false });
+                results.answer_counts.push(PollAnswerCount {
+                    id: answer,
+                    count: 0,
+                    me_voted: false,
+                });
                 results.answer_counts.len() - 1
             }
         };
@@ -1593,7 +1770,11 @@ impl Poll {
         if mine && c.me_voted == add {
             return;
         }
-        c.count = if add { c.count + 1 } else { c.count.saturating_sub(1) };
+        c.count = if add {
+            c.count + 1
+        } else {
+            c.count.saturating_sub(1)
+        };
         if mine {
             c.me_voted = add;
         }
@@ -1637,12 +1818,19 @@ pub struct MessageSnapshot {
 
 impl Message {
     pub fn is_forward(&self) -> bool {
-        self.message_reference.as_ref().is_some_and(|r| r.kind == 1) && !self.message_snapshots.is_empty()
+        self.message_reference.as_ref().is_some_and(|r| r.kind == 1)
+            && !self.message_snapshots.is_empty()
     }
 
     pub fn link(&self) -> String {
-        let guild = self.guild_id.map(|g| g.to_string()).unwrap_or_else(|| "@me".into());
-        format!("https://discord.com/channels/{guild}/{}/{}", self.channel_id, self.id)
+        let guild = self
+            .guild_id
+            .map(|g| g.to_string())
+            .unwrap_or_else(|| "@me".into());
+        format!(
+            "https://discord.com/channels/{guild}/{}/{}",
+            self.channel_id, self.id
+        )
     }
 }
 
@@ -1805,9 +1993,18 @@ mod activity_tests {
 
     #[test]
     fn activity_pictures_only_come_through_known_places() {
-        let a = Activity { application_id: Some(Id(7)), ..Default::default() };
-        assert_eq!(a.asset_url("mp:external/abc/x.png").as_deref(), Some("https://media.discordapp.net/external/abc/x.png"));
-        assert_eq!(a.asset_url("123").as_deref(), Some("https://cdn.discordapp.com/app-assets/7/123.png?size=160"));
+        let a = Activity {
+            application_id: Some(Id(7)),
+            ..Default::default()
+        };
+        assert_eq!(
+            a.asset_url("mp:external/abc/x.png").as_deref(),
+            Some("https://media.discordapp.net/external/abc/x.png")
+        );
+        assert_eq!(
+            a.asset_url("123").as_deref(),
+            Some("https://cdn.discordapp.com/app-assets/7/123.png?size=160")
+        );
         assert_eq!(a.asset_url("https://ip-logger.example/pixel.png"), None);
         assert_eq!(a.asset_url("http://ip-logger.example/pixel.png"), None);
     }

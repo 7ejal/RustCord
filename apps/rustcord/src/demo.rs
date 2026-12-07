@@ -46,7 +46,10 @@ const DM_SYSTEM: u64 = 33;
 const DM_REQUEST: u64 = 34;
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 fn iso(ms: u64) -> String {
@@ -96,8 +99,16 @@ fn user(id: u64) -> Value {
 fn profile(user_id: u64, guild: Option<u64>) -> Value {
     let (bio, pronouns, accent) = match user_id {
         ME => ("Trying out **RustCord** 🦀", "they/them", 0x5865F2),
-        FERRIS => ("Rust's unofficial mascot. I like `cargo`, crabs and *memory safety*.", "it/its", 0xE8590C),
-        CLIPPY => ("It looks like you're reading my bio. Would you like help with that? 📎", "he/him", 0xFEE75C),
+        FERRIS => (
+            "Rust's unofficial mascot. I like `cargo`, crabs and *memory safety*.",
+            "it/its",
+            0xE8590C,
+        ),
+        CLIPPY => (
+            "It looks like you're reading my bio. Would you like help with that? 📎",
+            "he/him",
+            0xFEE75C,
+        ),
         CORRO => ("unsafe { be_spiky() }", "they/them", 0xEB459E),
         BOT => ("I answer `ping`.", "", 0x57F287),
         _ => ("", "", 0x5865F2),
@@ -121,7 +132,9 @@ const ROLES: &[(u64, u64, &str, u32, i32, Option<&str>)] = &[
 ];
 
 fn roles_json(guild: u64) -> Value {
-    let mut roles = vec![json!({ "id": guild.to_string(), "name": "@everyone", "permissions": "3072", "position": 0 })];
+    let mut roles = vec![
+        json!({ "id": guild.to_string(), "name": "@everyone", "permissions": "3072", "position": 0 }),
+    ];
     for (rust, ven, name, color, pos, emoji) in ROLES {
         let id = if guild == G_RUST { rust } else { ven };
         roles.push(json!({ "id": id.to_string(), "name": name, "color": color, "position": pos, "permissions": "0", "unicode_emoji": emoji }));
@@ -191,7 +204,9 @@ fn sticker_api(path: &str) -> Result<Value, String> {
         "/stickers/823974530686648440" => Ok(pack("823974530686648440", "Screaming")),
         "/stickers/1317593362869522502" => Ok(here("1317593362869522502", "TurtleDance", 4)),
         "/stickers/865264423663697941" => Ok(here("865264423663697941", "DogChamp", 1)),
-        "/stickers/859902015018237973" => Ok(json!({ "id": "859902015018237973", "name": "CaughtIn4k", "format_type": 2, "type": 2, "guild_id": "321845546534830085", "available": true })),
+        "/stickers/859902015018237973" => Ok(
+            json!({ "id": "859902015018237973", "name": "CaughtIn4k", "format_type": 2, "type": 2, "guild_id": "321845546534830085", "available": true }),
+        ),
         "/stickers/859902015018237973/guild" => Ok(json!({
             "id": "321845546534830085", "name": "Emoji.gg", "icon": null, "approximate_presence_count": 12345,
             "approximate_member_count": 98765, "features": ["DISCOVERABLE"],
@@ -226,52 +241,72 @@ fn message(id: u64, channel: u64, author: u64, content: &str) -> Value {
     }
     // "[[sticker:id:format:name]]": a sticker message (Discord's own Lottie
     // stickers and server APNG / GIF ones animate).
-    if let Some(spec) = content.strip_prefix("[[sticker:").and_then(|r| r.strip_suffix("]]")) {
+    if let Some(spec) = content
+        .strip_prefix("[[sticker:")
+        .and_then(|r| r.strip_suffix("]]"))
+    {
         let mut parts = spec.splitn(3, ':');
-        let (sid, format, name) = (parts.next().unwrap_or("0"), parts.next().unwrap_or("1"), parts.next().unwrap_or(""));
+        let (sid, format, name) = (
+            parts.next().unwrap_or("0"),
+            parts.next().unwrap_or("1"),
+            parts.next().unwrap_or(""),
+        );
         let mut v = message(id, channel, author, "");
-        v["sticker_items"] = json!([{ "id": sid, "name": name, "format_type": format.parse::<u8>().unwrap_or(1) }]);
+        v["sticker_items"] =
+            json!([{ "id": sid, "name": name, "format_type": format.parse::<u8>().unwrap_or(1) }]);
         return v;
     }
-    if let Some(which) = content.strip_prefix("[[embed:").and_then(|r| r.strip_suffix("]]")) {
+    if let Some(which) = content
+        .strip_prefix("[[embed:")
+        .and_then(|r| r.strip_suffix("]]"))
+    {
         // Embeds as Discord's API delivers them, one per kind RustCord draws.
         let cdn = |n: u32| format!("https://cdn.discordapp.com/embed/avatars/{n}.png");
         let (text, embeds): (String, Value) = match which {
             // Everything a bot's rich embed can carry.
-            "rich" => (String::new(), json!([{
-                "type": "rich", "color": 0x57F287, "url": "https://www.rust-lang.org",
-                "author": { "name": "Ferris the Crab", "url": "https://rustacean.net", "icon_url": cdn(0), "proxy_icon_url": cdn(0) },
-                "title": "Release notes: **RustCord** embeds",
-                "description": "A description with *markdown*, `code`, a [masked link](https://example.com), a mention <@1001> and a channel <#12>.\n> and a quote\n- a list item",
-                "fields": [
-                    { "name": "Inline one", "value": "first of three", "inline": true },
-                    { "name": "Inline two", "value": "`second`", "inline": true },
-                    { "name": "Inline three", "value": "third", "inline": true },
-                    { "name": "Half", "value": "two share a row", "inline": true },
-                    { "name": "Half", "value": "as halves", "inline": true },
-                    { "name": "Full width", "value": "A field that isn't inline takes the whole row.", "inline": false },
-                ],
-                "thumbnail": { "url": cdn(1), "proxy_url": cdn(1), "width": 256, "height": 256 },
-                "image": { "url": "https://rustacean.net/assets/rustacean-flat-happy.png", "width": 1200, "height": 800 },
-                "footer": { "text": "Footer text", "icon_url": cdn(2), "proxy_icon_url": cdn(2) },
-                "timestamp": iso(now_ms() - 3_600_000),
-            }])),
+            "rich" => (
+                String::new(),
+                json!([{
+                    "type": "rich", "color": 0x57F287, "url": "https://www.rust-lang.org",
+                    "author": { "name": "Ferris the Crab", "url": "https://rustacean.net", "icon_url": cdn(0), "proxy_icon_url": cdn(0) },
+                    "title": "Release notes: **RustCord** embeds",
+                    "description": "A description with *markdown*, `code`, a [masked link](https://example.com), a mention <@1001> and a channel <#12>.\n> and a quote\n- a list item",
+                    "fields": [
+                        { "name": "Inline one", "value": "first of three", "inline": true },
+                        { "name": "Inline two", "value": "`second`", "inline": true },
+                        { "name": "Inline three", "value": "third", "inline": true },
+                        { "name": "Half", "value": "two share a row", "inline": true },
+                        { "name": "Half", "value": "as halves", "inline": true },
+                        { "name": "Full width", "value": "A field that isn't inline takes the whole row.", "inline": false },
+                    ],
+                    "thumbnail": { "url": cdn(1), "proxy_url": cdn(1), "width": 256, "height": 256 },
+                    "image": { "url": "https://rustacean.net/assets/rustacean-flat-happy.png", "width": 1200, "height": 800 },
+                    "footer": { "text": "Footer text", "icon_url": cdn(2), "proxy_icon_url": cdn(2) },
+                    "timestamp": iso(now_ms() - 3_600_000),
+                }]),
+            ),
             // A link preview: site name, title, description, small thumbnail.
-            "link" => ("https://www.rust-lang.org/learn".into(), json!([{
-                "type": "link", "url": "https://www.rust-lang.org/learn",
-                "provider": { "name": "Rust Programming Language", "url": "https://www.rust-lang.org" },
-                "title": "Learn Rust",
-                "description": "A language empowering everyone to build reliable and efficient software.",
-                "thumbnail": { "url": cdn(3), "proxy_url": cdn(3), "width": 256, "height": 256 },
-            }])),
+            "link" => (
+                "https://www.rust-lang.org/learn".into(),
+                json!([{
+                    "type": "link", "url": "https://www.rust-lang.org/learn",
+                    "provider": { "name": "Rust Programming Language", "url": "https://www.rust-lang.org" },
+                    "title": "Learn Rust",
+                    "description": "A language empowering everyone to build reliable and efficient software.",
+                    "thumbnail": { "url": cdn(3), "proxy_url": cdn(3), "width": 256, "height": 256 },
+                }]),
+            ),
             // An article: its thumbnail is the big picture.
-            "article" => ("https://github.com/rust-lang/rust".into(), json!([{
-                "type": "article", "url": "https://github.com/rust-lang/rust",
-                "provider": { "name": "GitHub" },
-                "title": "GitHub - rust-lang/rust: Empowering everyone to build reliable and efficient software.",
-                "description": "Empowering everyone to build reliable and efficient software. - rust-lang/rust",
-                "thumbnail": { "url": "https://opengraph.githubassets.com/1/rust-lang/rust", "width": 1200, "height": 600 },
-            }])),
+            "article" => (
+                "https://github.com/rust-lang/rust".into(),
+                json!([{
+                    "type": "article", "url": "https://github.com/rust-lang/rust",
+                    "provider": { "name": "GitHub" },
+                    "title": "GitHub - rust-lang/rust: Empowering everyone to build reliable and efficient software.",
+                    "description": "Empowering everyone to build reliable and efficient software. - rust-lang/rust",
+                    "thumbnail": { "url": "https://opengraph.githubassets.com/1/rust-lang/rust", "width": 1200, "height": 600 },
+                }]),
+            ),
             // Four embeds sharing a URL merge into one gallery (a tweet's photos).
             "gallery" => (String::new(), {
                 let img = |n: u32| json!({ "url": cdn(n), "proxy_url": cdn(n), "width": 256, "height": 256 });
@@ -286,39 +321,54 @@ fn message(id: u64, channel: u64, author: u64, content: &str) -> Value {
                 ])
             }),
             // A link inside a spoiler hides its embed too.
-            "spoiler" => ("the ending: ||https://www.rust-lang.org/learn||".into(), json!([{
-                "type": "link", "url": "https://www.rust-lang.org/learn", "title": "Learn Rust",
-                "description": "Hidden until you click it.",
-            }])),
-            "spotify" => ("https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT".into(), json!([{
-                "type": "link", "url": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
-                "provider": { "name": "Spotify", "url": "https://spotify.com/" },
-                "title": "Never Gonna Give You Up", "description": "Rick Astley · Whenever You Need Somebody · Song · 1987",
-                "thumbnail": { "url": "https://i.scdn.co/image/ab67616d0000b27315ebbedaacef61af53e4d38b", "width": 640, "height": 640 },
-            }])),
-            "soundcloud" => ("https://soundcloud.com/forss/flickermood".into(), json!([{
-                "type": "video", "url": "https://soundcloud.com/forss/flickermood", "color": 0xFF5500,
-                "provider": { "name": "SoundCloud", "url": "https://soundcloud.com/" },
-                "author": { "name": "Forss", "url": "https://soundcloud.com/forss" },
-                "title": "Flickermood", "description": "From the Soulhack album",
-                "thumbnail": { "url": "https://i1.sndcdn.com/artworks-000067273316-smsiqx-t500x500.jpg", "width": 500, "height": 500 },
-                "video": { "url": "https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F293&auto_play=false&show_artwork=true&visual=true&origin=twitter", "width": 435, "height": 400 },
-            }])),
-            "vimeo" => ("https://vimeo.com/76979871".into(), json!([{
-                "type": "video", "url": "https://vimeo.com/76979871", "color": 0x1AB7EA,
-                "provider": { "name": "Vimeo", "url": "https://vimeo.com/" },
-                "author": { "name": "Vimeo Staff", "url": "https://vimeo.com/staff" },
-                "title": "The New Vimeo Player (You Know, For Videos)",
-                "thumbnail": { "url": "https://i.vimeocdn.com/video/452001751-8216e0571c251a09d7a8387550942d89f7f86f6398f8ed886e639b0dd50d3c90-d_1280", "width": 1280, "height": 720 },
-                "video": { "url": "https://player.vimeo.com/video/76979871?app_id=122963", "width": 1280, "height": 720 },
-            }])),
+            "spoiler" => (
+                "the ending: ||https://www.rust-lang.org/learn||".into(),
+                json!([{
+                    "type": "link", "url": "https://www.rust-lang.org/learn", "title": "Learn Rust",
+                    "description": "Hidden until you click it.",
+                }]),
+            ),
+            "spotify" => (
+                "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT".into(),
+                json!([{
+                    "type": "link", "url": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT",
+                    "provider": { "name": "Spotify", "url": "https://spotify.com/" },
+                    "title": "Never Gonna Give You Up", "description": "Rick Astley · Whenever You Need Somebody · Song · 1987",
+                    "thumbnail": { "url": "https://i.scdn.co/image/ab67616d0000b27315ebbedaacef61af53e4d38b", "width": 640, "height": 640 },
+                }]),
+            ),
+            "soundcloud" => (
+                "https://soundcloud.com/forss/flickermood".into(),
+                json!([{
+                    "type": "video", "url": "https://soundcloud.com/forss/flickermood", "color": 0xFF5500,
+                    "provider": { "name": "SoundCloud", "url": "https://soundcloud.com/" },
+                    "author": { "name": "Forss", "url": "https://soundcloud.com/forss" },
+                    "title": "Flickermood", "description": "From the Soulhack album",
+                    "thumbnail": { "url": "https://i1.sndcdn.com/artworks-000067273316-smsiqx-t500x500.jpg", "width": 500, "height": 500 },
+                    "video": { "url": "https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Ftracks%2F293&auto_play=false&show_artwork=true&visual=true&origin=twitter", "width": 435, "height": 400 },
+                }]),
+            ),
+            "vimeo" => (
+                "https://vimeo.com/76979871".into(),
+                json!([{
+                    "type": "video", "url": "https://vimeo.com/76979871", "color": 0x1AB7EA,
+                    "provider": { "name": "Vimeo", "url": "https://vimeo.com/" },
+                    "author": { "name": "Vimeo Staff", "url": "https://vimeo.com/staff" },
+                    "title": "The New Vimeo Player (You Know, For Videos)",
+                    "thumbnail": { "url": "https://i.vimeocdn.com/video/452001751-8216e0571c251a09d7a8387550942d89f7f86f6398f8ed886e639b0dd50d3c90-d_1280", "width": 1280, "height": 720 },
+                    "video": { "url": "https://player.vimeo.com/video/76979871?app_id=122963", "width": 1280, "height": 720 },
+                }]),
+            ),
             // A link straight to a video file: Discord proxies it and plays it itself.
-            "mp4" => ("https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4".into(), json!([{
-                "type": "video", "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-                "video": { "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-                           "proxy_url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "width": 960, "height": 540 },
-                "thumbnail": { "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.jpg", "width": 960, "height": 540 },
-            }])),
+            "mp4" => (
+                "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4".into(),
+                json!([{
+                    "type": "video", "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+                    "video": { "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+                               "proxy_url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "width": 960, "height": 540 },
+                    "thumbnail": { "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.jpg", "width": 960, "height": 540 },
+                }]),
+            ),
             _ => (String::new(), json!([])),
         };
         let mut v = message(id, channel, author, &text);
@@ -332,7 +382,12 @@ fn message(id: u64, channel: u64, author: u64, content: &str) -> Value {
         return v;
     }
     if content.starts_with("[[attvideo]]") {
-        let mut v = message(id, channel, author, "a video attachment, and a spoilered picture");
+        let mut v = message(
+            id,
+            channel,
+            author,
+            "a video attachment, and a spoilered picture",
+        );
         v["attachments"] = json!([
             { "id": "901", "filename": "flower.mp4", "size": 1_113_000,
               "url": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
@@ -377,7 +432,10 @@ fn message(id: u64, channel: u64, author: u64, content: &str) -> Value {
         }]);
         return v;
     }
-    if let Some(gid) = content.strip_prefix("[[gifv:").and_then(|r| r.strip_suffix("]]")) {
+    if let Some(gid) = content
+        .strip_prefix("[[gifv:")
+        .and_then(|r| r.strip_suffix("]]"))
+    {
         // Any Giphy clip by id (the #gifs channel).
         let link = format!("https://giphy.com/gifs/{gid}");
         let mut v = message(id, channel, author, &link);
@@ -388,7 +446,10 @@ fn message(id: u64, channel: u64, author: u64, content: &str) -> Value {
         }]);
         return v;
     }
-    if let Some(gid) = content.strip_prefix("[[gif:").and_then(|r| r.strip_suffix("]]")) {
+    if let Some(gid) = content
+        .strip_prefix("[[gif:")
+        .and_then(|r| r.strip_suffix("]]"))
+    {
         // A GIF file, as an attachment.
         let url = format!("https://media.giphy.com/media/{gid}/giphy.gif");
         let mut v = message(id, channel, author, "");
@@ -445,7 +506,8 @@ fn message(id: u64, channel: u64, author: u64, content: &str) -> Value {
 
 fn chan(id: u64, kind: u8, name: &str, parent: Option<u64>, position: i32) -> Value {
     // A couple of channels start with unread messages.
-    let last = matches!(id, C_RENCORD | C_VEN_CHAT).then(|| Id::from_timestamp_ms(now_ms() - 60_000).0.to_string());
+    let last = matches!(id, C_RENCORD | C_VEN_CHAT)
+        .then(|| Id::from_timestamp_ms(now_ms() - 60_000).0.to_string());
     json!({
         "id": id.to_string(), "type": kind, "name": name, "position": position,
         "parent_id": parent.map(|p| p.to_string()), "permission_overwrites": [],
@@ -457,7 +519,8 @@ fn ready() -> Value {
     let mut mod_only = chan(C_MOD_ONLY, 0, "mod-only", Some(C_VEN_CAT), 3);
     // @everyone is denied VIEW_CHANNEL here, so RustCord's permission
     // calculation hides it like the official client would.
-    mod_only["permission_overwrites"] = json!([{ "id": G_VEN.to_string(), "type": 0, "allow": "0", "deny": "1024" }]);
+    mod_only["permission_overwrites"] =
+        json!([{ "id": G_VEN.to_string(), "type": 0, "allow": "0", "deny": "1024" }]);
     // A user limit, for Discord's "people / limit" pill on the row.
     let mut hangout = chan(C_HANGOUT, 2, "Hangout", Some(C_RUST_VOICE_CAT), 0);
     hangout["user_limit"] = json!(5);
@@ -532,24 +595,45 @@ fn ready() -> Value {
 /// The member list Discord would stream for a server (grouped by hoisted role).
 fn member_list(guild: u64) -> Value {
     let presence = |id: u64, status: &str, activities: Value| json!({ "user": { "id": id.to_string() }, "status": status, "activities": activities });
-    let member = |id: u64, status: &str, activities: Value| json!({ "member": {
+    let member = |id: u64, status: &str, activities: Value| {
+        json!({ "member": {
         "user": user(id), "roles": member_roles(id, guild), "presence": presence(id, status, activities),
         // Clippy boosts the server (the gem after the name).
         "premium_since": if id == CLIPPY { json!("2026-03-04T18:00:00+00:00") } else { Value::Null },
-    } });
+    } })
+    };
     let group = |id: String, count: u32| json!({ "group": { "id": id, "count": count } });
-    let role = |i: usize| (if guild == G_RUST { ROLES[i].0 } else { ROLES[i].1 }).to_string();
+    let role = |i: usize| {
+        (if guild == G_RUST {
+            ROLES[i].0
+        } else {
+            ROLES[i].1
+        })
+        .to_string()
+    };
     let items = json!([
         group(role(0), 1),
-        member(FERRIS, "online", json!([{ "type": 4, "name": "Custom Status", "state": "rewriting it in Rust", "emoji": { "name": "🦀" } }])),
+        member(
+            FERRIS,
+            "online",
+            json!([{ "type": 4, "name": "Custom Status", "state": "rewriting it in Rust", "emoji": { "name": "🦀" } }])
+        ),
         group(role(1), 1),
-        member(CLIPPY, "idle", json!([{ "type": 0, "name": "Visual Studio Code" }, { "type": 2, "name": "Spotify" }])),
+        member(
+            CLIPPY,
+            "idle",
+            json!([{ "type": 0, "name": "Visual Studio Code" }, { "type": 2, "name": "Spotify" }])
+        ),
         group(role(2), 1),
         member(CORRO, "dnd", json!([])),
         group(role(3), 1),
         member(BOT, "online", json!([{ "type": 0, "name": "with crabs" }])),
         group("online".into(), 1),
-        member(ME, "online", json!([{ "type": 4, "name": "Custom Status", "state": "rewriting it in Rust", "emoji": { "name": "🦀" } }])),
+        member(
+            ME,
+            "online",
+            json!([{ "type": 4, "name": "Custom Status", "state": "rewriting it in Rust", "emoji": { "name": "🦀" } }])
+        ),
     ]);
     json!({
         "guild_id": guild.to_string(), "id": "everyone", "member_count": 5, "online_count": 5,
@@ -567,17 +651,24 @@ fn demo_settings() -> discord::settings_proto::UserSettings {
             guild_ids: vec![Id(G_RUST), Id(G_VEN)],
         }],
         "online",
-        Some(CustomStatus { text: "rewriting it in Rust".into(), emoji_name: Some("🦀".into()), ..Default::default() }),
+        Some(CustomStatus {
+            text: "rewriting it in Rust".into(),
+            emoji_name: Some("🦀".into()),
+            ..Default::default()
+        }),
     );
     // A pinned DM, two favourite channels and a Favourites category.
-    let fav = |id: u64, nickname: Option<&str>, category: bool, position: u32, parent: Option<u64>| Favorite {
-        id: Id(id),
-        nickname: nickname.map(String::from),
-        category,
-        position,
-        parent_id: parent.map(Id),
-        collapsed: false,
-    };
+    let fav =
+        |id: u64, nickname: Option<&str>, category: bool, position: u32, parent: Option<u64>| {
+            Favorite {
+                id: Id(id),
+                nickname: nickname.map(String::from),
+                category,
+                position,
+                parent_id: parent.map(Id),
+                collapsed: false,
+            }
+        };
     s.favorites.channels = vec![
         fav(DM_CLIPPY, None, false, 0, None),
         fav(C_GENERAL, Some("💬・talking"), false, 1, None),
@@ -708,10 +799,18 @@ fn history(channel: u64, before: Option<u64>) -> Vec<Value> {
     if lines.is_empty() {
         return Vec::new();
     }
-    let count = if channel == C_GENERAL || before.is_some() { PAGE } else { lines.len() as u64 };
+    let count = if channel == C_GENERAL || before.is_some() {
+        PAGE
+    } else {
+        lines.len() as u64
+    };
     // Scripted lines are minutes apart; older filler is hours apart so the
     // history spans several days (and date dividers show up).
-    let scripted = if before.is_none() { lines.len() as u64 } else { 0 };
+    let scripted = if before.is_none() {
+        lines.len() as u64
+    } else {
+        0
+    };
     (0..count)
         .map(|k| {
             let ts = if k < scripted {
@@ -746,7 +845,10 @@ fn demo_form(channel: Id) -> Value {
 }
 
 fn dispatch(em: &Emitter, name: &str, data: Value) {
-    em.emit(Event::Gateway(GatewayEvent::Dispatch { name: name.into(), data }));
+    em.emit(Event::Gateway(GatewayEvent::Dispatch {
+        name: name.into(),
+        data,
+    }));
 }
 
 enum Then {
@@ -782,9 +884,12 @@ impl DemoState {
     /// list them). Until you change them, the first two scripted messages
     /// of the channel are "pinned".
     fn pins(&self, channel: Id, change: Option<(Id, bool)>) -> Vec<Value> {
-        let Ok(mut all) = self.pins.lock() else { return Vec::new() };
+        let Ok(mut all) = self.pins.lock() else {
+            return Vec::new();
+        };
         let list = all.entry(channel.0).or_insert_with(|| {
-            let mut first: Vec<Value> = history(channel.0, None).into_iter().rev().take(2).collect();
+            let mut first: Vec<Value> =
+                history(channel.0, None).into_iter().rev().take(2).collect();
             first.iter_mut().for_each(|v| v["pinned"] = json!(true));
             first
         });
@@ -814,7 +919,11 @@ async fn live_script(em: Emitter, ids: Arc<IdGen>, state: Arc<DemoState>) {
         sleep(Duration::from_secs(8)).await;
         let (author, text, then) = &lines[i % lines.len()];
         i += 1;
-        dispatch(&em, "TYPING_START", json!({ "channel_id": C_GENERAL.to_string(), "user_id": author.to_string() }));
+        dispatch(
+            &em,
+            "TYPING_START",
+            json!({ "channel_id": C_GENERAL.to_string(), "user_id": author.to_string() }),
+        );
         sleep(Duration::from_secs(2)).await;
         let id = ids.next();
         let v = message(id, C_GENERAL, *author, text);
@@ -823,13 +932,21 @@ async fn live_script(em: Emitter, ids: Arc<IdGen>, state: Arc<DemoState>) {
         sleep(Duration::from_secs(5)).await;
         match then {
             Then::Nothing => {}
-            Then::Edit(new) => dispatch(&em, "MESSAGE_UPDATE", json!({
-                "id": id.to_string(), "channel_id": C_GENERAL.to_string(), "guild_id": G_RUST.to_string(),
-                "content": new, "edited_timestamp": iso(now_ms()),
-            })),
-            Then::Delete => dispatch(&em, "MESSAGE_DELETE", json!({
-                "id": id.to_string(), "channel_id": C_GENERAL.to_string(), "guild_id": G_RUST.to_string(),
-            })),
+            Then::Edit(new) => dispatch(
+                &em,
+                "MESSAGE_UPDATE",
+                json!({
+                    "id": id.to_string(), "channel_id": C_GENERAL.to_string(), "guild_id": G_RUST.to_string(),
+                    "content": new, "edited_timestamp": iso(now_ms()),
+                }),
+            ),
+            Then::Delete => dispatch(
+                &em,
+                "MESSAGE_DELETE",
+                json!({
+                    "id": id.to_string(), "channel_id": C_GENERAL.to_string(), "guild_id": G_RUST.to_string(),
+                }),
+            ),
         }
     }
 }
@@ -859,13 +976,27 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                 let (em, state) = (em.clone(), state.clone());
                 // (Dev aid: RUSTCORD_DEMO_HISTORY_MS slows older pages down, to
                 // watch the stand-in messages while they load.)
-                let wait = if before.is_some() { crate::diagnostics::dev_var("RUSTCORD_DEMO_HISTORY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(150) } else { 150 };
+                let wait = if before.is_some() {
+                    crate::diagnostics::dev_var("RUSTCORD_DEMO_HISTORY_MS")
+                        .ok()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(150)
+                } else {
+                    150
+                };
                 tokio::spawn(async move {
                     sleep(Duration::from_millis(wait)).await;
                     let page = history(channel.0, before.map(|b| b.0));
                     page.iter().for_each(|v| state.remember(v));
-                    let msgs: Vec<Message> = page.iter().filter_map(|v| Message::deserialize(v).ok()).collect();
-                    em.emit(Event::Messages { channel, before, result: Ok(msgs) });
+                    let msgs: Vec<Message> = page
+                        .iter()
+                        .filter_map(|v| Message::deserialize(v).ok())
+                        .collect();
+                    em.emit(Event::Messages {
+                        channel,
+                        before,
+                        result: Ok(msgs),
+                    });
                 });
             }
             Command::FetchBytes(url) => {
@@ -914,7 +1045,8 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                         .enumerate()
                         .map(|(i, u)| {
                             let uri = format!("bytes://demo-upload/{}/{}", out.nonce, u.filename);
-                            let bytes: Vec<u8> = u.read_all().map(|b| b.to_vec()).unwrap_or_default();
+                            let bytes: Vec<u8> =
+                                u.read_all().map(|b| b.to_vec()).unwrap_or_default();
                             if let Some(ctx) = em.ctx() {
                                 ctx.include_bytes(uri.clone(), bytes.clone());
                             }
@@ -937,13 +1069,24 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                     state.remember(&v);
                     dispatch(&em, "MESSAGE_CREATE", v);
                     sleep(Duration::from_millis(1500)).await;
-                    let (name, data) = reaction_event("MESSAGE_REACTION_ADD", out.channel_id, Id(id), FERRIS, "🦀");
+                    let (name, data) = reaction_event(
+                        "MESSAGE_REACTION_ADD",
+                        out.channel_id,
+                        Id(id),
+                        FERRIS,
+                        "🦀",
+                    );
                     dispatch(&em, &name, data);
                     if out.content.to_lowercase().contains("ping") {
-                        dispatch(&em, "TYPING_START", json!({ "channel_id": out.channel_id.to_string(), "user_id": BOT.to_string() }));
+                        dispatch(
+                            &em,
+                            "TYPING_START",
+                            json!({ "channel_id": out.channel_id.to_string(), "user_id": BOT.to_string() }),
+                        );
                         sleep(Duration::from_millis(900)).await;
                         let mut reply = message(ids.next(), out.channel_id.0, BOT, "pong! 🏓");
-                        reply["referenced_message"] = message(id, out.channel_id.0, ME, &out.content);
+                        reply["referenced_message"] =
+                            message(id, out.channel_id.0, ME, &out.content);
                         reply["type"] = json!(19);
                         dispatch(&em, "MESSAGE_CREATE", reply);
                     }
@@ -952,34 +1095,74 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                     }
                 });
             }
-            Command::Edit { channel, id, content } => dispatch(&em, "MESSAGE_UPDATE", json!({
-                "id": id.to_string(), "channel_id": channel.to_string(),
-                "guild_id": guild_of(channel.0).map(|g| g.to_string()),
-                "content": content, "edited_timestamp": iso(now_ms()),
-            })),
-            Command::Delete { channel, id } => dispatch(&em, "MESSAGE_DELETE", json!({
-                "id": id.to_string(), "channel_id": channel.to_string(),
-            })),
-            Command::React { channel, msg, emoji, add } => {
-                let event = if add { "MESSAGE_REACTION_ADD" } else { "MESSAGE_REACTION_REMOVE" };
+            Command::Edit {
+                channel,
+                id,
+                content,
+            } => dispatch(
+                &em,
+                "MESSAGE_UPDATE",
+                json!({
+                    "id": id.to_string(), "channel_id": channel.to_string(),
+                    "guild_id": guild_of(channel.0).map(|g| g.to_string()),
+                    "content": content, "edited_timestamp": iso(now_ms()),
+                }),
+            ),
+            Command::Delete { channel, id } => dispatch(
+                &em,
+                "MESSAGE_DELETE",
+                json!({
+                    "id": id.to_string(), "channel_id": channel.to_string(),
+                }),
+            ),
+            Command::React {
+                channel,
+                msg,
+                emoji,
+                add,
+            } => {
+                let event = if add {
+                    "MESSAGE_REACTION_ADD"
+                } else {
+                    "MESSAGE_REACTION_REMOVE"
+                };
                 let (name, mut data) = reaction_event(event, channel, msg, ME, "");
                 data["emoji"] = serde_json::to_value(&emoji).unwrap_or_default();
                 dispatch(&em, &name, data);
             }
-            Command::Pin { channel, msg, pinned } => {
+            Command::Pin {
+                channel,
+                msg,
+                pinned,
+            } => {
                 state.pins(channel, Some((msg, pinned)));
-                dispatch(&em, "MESSAGE_UPDATE", json!({
-                    "id": msg.to_string(), "channel_id": channel.to_string(), "pinned": pinned,
-                }));
-                dispatch(&em, "CHANNEL_PINS_UPDATE", json!({ "channel_id": channel.to_string(), "last_pin_timestamp": iso(now_ms()) }));
+                dispatch(
+                    &em,
+                    "MESSAGE_UPDATE",
+                    json!({
+                        "id": msg.to_string(), "channel_id": channel.to_string(), "pinned": pinned,
+                    }),
+                );
+                dispatch(
+                    &em,
+                    "CHANNEL_PINS_UPDATE",
+                    json!({ "channel_id": channel.to_string(), "last_pin_timestamp": iso(now_ms()) }),
+                );
             }
             Command::FetchProfile { user, guild } => {
                 let em = em.clone();
                 tokio::spawn(async move {
                     sleep(Duration::from_millis(200)).await;
-                    let result = discord::model::UserProfile::deserialize(&profile(user.0, guild.map(|g| g.0)))
-                        .map_err(|e| e.to_string());
-                    em.emit(Event::Profile { user, guild, result });
+                    let result = discord::model::UserProfile::deserialize(&profile(
+                        user.0,
+                        guild.map(|g| g.0),
+                    ))
+                    .map_err(|e| e.to_string());
+                    em.emit(Event::Profile {
+                        user,
+                        guild,
+                        result,
+                    });
                 });
             }
             Command::OpenDm(user) => {
@@ -991,8 +1174,15 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                 dispatch(&em, "GUILD_MEMBER_LIST_UPDATE", member_list(guild.0));
             }
             Command::FetchPins(channel) => {
-                let pinned: Vec<Message> = state.pins(channel, None).iter().filter_map(|v| Message::deserialize(v).ok()).collect();
-                em.emit(Event::Pins { channel, result: Ok(pinned) });
+                let pinned: Vec<Message> = state
+                    .pins(channel, None)
+                    .iter()
+                    .filter_map(|v| Message::deserialize(v).ok())
+                    .collect();
+                em.emit(Event::Pins {
+                    channel,
+                    result: Ok(pinned),
+                });
             }
             Command::Search { query, filters, .. } => {
                 // The words and who wrote it; the other filters aren't modelled.
@@ -1000,18 +1190,35 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                 let mut hits: Vec<Message> = state
                     .messages
                     .lock()
-                    .map(|m| m.values().filter(|v| v["content"].as_str().is_some_and(|c| c.to_lowercase().contains(&q))).cloned().collect::<Vec<_>>())
+                    .map(|m| {
+                        m.values()
+                            .filter(|v| {
+                                v["content"]
+                                    .as_str()
+                                    .is_some_and(|c| c.to_lowercase().contains(&q))
+                            })
+                            .cloned()
+                            .collect::<Vec<_>>()
+                    })
                     .unwrap_or_default()
                     .iter()
                     .filter_map(|v| Message::deserialize(v).ok())
-                    .filter(|m| filters.author_id.is_empty() || filters.author_id.contains(&m.author.id))
+                    .filter(|m| {
+                        filters.author_id.is_empty() || filters.author_id.contains(&m.author.id)
+                    })
                     .collect();
                 hits.sort_by_key(|m| std::cmp::Reverse(m.id));
                 hits.truncate(25);
-                em.emit(Event::Search { query, result: Ok((hits.len() as u64, hits)) });
+                em.emit(Event::Search {
+                    query,
+                    result: Ok((hits.len() as u64, hits)),
+                });
             }
             Command::RequestMembers { .. } | Command::SearchMembers { .. } => {}
-            Command::StreamCreate { .. } | Command::StreamWatch(_) | Command::StreamDelete(_) | Command::StreamSetPaused { .. } => {}
+            Command::StreamCreate { .. }
+            | Command::StreamWatch(_)
+            | Command::StreamDelete(_)
+            | Command::StreamSetPaused { .. } => {}
             Command::GoLiveConnect { .. } | Command::WatchConnect { .. } => {}
             Command::MemberRole { .. }
             | Command::EditChannel { .. }
@@ -1019,10 +1226,16 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
             | Command::CreateChannel { .. }
             | Command::GuildSettings(_)
             | Command::LeaveGuild(_) => {
-                em.emit(Event::Info("Demo mode: nothing is changed on Discord.".into()));
+                em.emit(Event::Info(
+                    "Demo mode: nothing is changed on Discord.".into(),
+                ));
             }
             Command::LeaveGroup { channel, .. } => {
-                dispatch(&em, "CHANNEL_DELETE", json!({ "id": channel.to_string(), "type": 3 }));
+                dispatch(
+                    &em,
+                    "CHANNEL_DELETE",
+                    json!({ "id": channel.to_string(), "type": 3 }),
+                );
             }
             // A made-up player, so the controller can be tried without Spotify.
             Command::Spotify(request) => {
@@ -1045,10 +1258,19 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                 });
                 match request {
                     SpotifyRequest::Playlists => {
-                        let list = ["Ferris' Focus Mix", "Rewrite It In Rust Radio", "Borrow Checker Blues"]
-                            .iter()
-                            .map(|n| Playlist { name: (*n).into(), uri: format!("spotify:playlist:{n}"), image: None, link: String::new() })
-                            .collect();
+                        let list = [
+                            "Ferris' Focus Mix",
+                            "Rewrite It In Rust Radio",
+                            "Borrow Checker Blues",
+                        ]
+                        .iter()
+                        .map(|n| Playlist {
+                            name: (*n).into(),
+                            uri: format!("spotify:playlist:{n}"),
+                            image: None,
+                            link: String::new(),
+                        })
+                        .collect();
                         em.emit(Event::SpotifyMyPlaylists(Ok(list)));
                         continue;
                     }
@@ -1066,38 +1288,99 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                 }
                 em.emit(Event::SpotifyPlayer(Ok((Some(player.clone()), Vec::new()))));
             }
-            Command::AddServer { request, .. } => em.emit(Event::AddServer { request, result: Err("Demo mode: nothing is changed on Discord.".into()), captcha: None }),
-            Command::CreateInvite { channel, .. } => em.emit(Event::Invite { channel, result: Ok("https://discord.gg/rustcord-demo".into()) }),
-            Command::SendInvite { user, .. } => em.emit(Event::InviteSent { user, result: Ok(()) }),
-            Command::Ignore { user, on } => em.emit(Event::Ignored { user, on, result: Ok(()) }),
+            Command::AddServer { request, .. } => em.emit(Event::AddServer {
+                request,
+                result: Err("Demo mode: nothing is changed on Discord.".into()),
+                captcha: None,
+            }),
+            Command::CreateInvite { channel, .. } => em.emit(Event::Invite {
+                channel,
+                result: Ok("https://discord.gg/rustcord-demo".into()),
+            }),
+            Command::SendInvite { user, .. } => em.emit(Event::InviteSent {
+                user,
+                result: Ok(()),
+            }),
+            Command::Ignore { user, on } => em.emit(Event::Ignored {
+                user,
+                on,
+                result: Ok(()),
+            }),
             Command::AnswerRequest { channel, accept } => {
                 if accept {
-                    dispatch(&em, "CHANNEL_UPDATE", json!({ "id": channel.to_string(), "type": 1, "recipients": [user(CORRO)] }));
+                    dispatch(
+                        &em,
+                        "CHANNEL_UPDATE",
+                        json!({ "id": channel.to_string(), "type": 1, "recipients": [user(CORRO)] }),
+                    );
                 } else {
-                    dispatch(&em, "CHANNEL_DELETE", json!({ "id": channel.to_string(), "type": 1 }));
+                    dispatch(
+                        &em,
+                        "CHANNEL_DELETE",
+                        json!({ "id": channel.to_string(), "type": 1 }),
+                    );
                 }
             }
             Command::FetchRequestPreviews(_) | Command::FetchApps(_) => {}
             Command::FetchQuests | Command::EnrollQuest { .. } => {
-                em.emit(Event::Quests(Err("Quests come from Discord, so they need a real account (this is the demo).".into())));
+                em.emit(Event::Quests(Err(
+                    "Quests come from Discord, so they need a real account (this is the demo)."
+                        .into(),
+                )));
             }
-            Command::FetchShop => em.emit(Event::Shop(Err("The Shop comes from Discord, so it needs a real account (this is the demo).".into()))),
+            Command::FetchShop => em.emit(Event::Shop(Err(
+                "The Shop comes from Discord, so it needs a real account (this is the demo)."
+                    .into(),
+            ))),
             Command::FetchNitro => em.emit(Event::Nitro(Ok(Vec::new()))),
-            Command::VoiceConnect { .. } | Command::VoiceDisconnect | Command::VoiceSelfState { .. } | Command::Camera(_) | Command::SpotifyPoll { .. } | Command::VoiceUserVolume { .. } | Command::VoiceBitrate(_) | Command::GatewaySend(_) | Command::RpcUser(_) | Command::RpcActivities(_) => {}
-            Command::VoiceState { .. } => em.emit(Event::Error("Voice needs a real account (this is the demo).".into())),
+            Command::VoiceConnect { .. }
+            | Command::VoiceDisconnect
+            | Command::VoiceSelfState { .. }
+            | Command::Camera(_)
+            | Command::SpotifyPoll { .. }
+            | Command::VoiceUserVolume { .. }
+            | Command::VoiceBitrate(_)
+            | Command::GatewaySend(_)
+            | Command::RpcUser(_)
+            | Command::RpcActivities(_) => {}
+            Command::VoiceState { .. } => em.emit(Event::Error(
+                "Voice needs a real account (this is the demo).".into(),
+            )),
             // Who reacted (the reaction tooltip).
             Command::Api { tag, path, .. } if path.contains("/reactions/") => {
-                em.emit(Event::Api { tag, result: Ok(json!([user(FERRIS), user(CLIPPY), user(CORRO)])) });
+                em.emit(Event::Api {
+                    tag,
+                    result: Ok(json!([user(FERRIS), user(CLIPPY), user(CORRO)])),
+                });
             }
             // A friend nickname: saved, and echoed back the way Discord's gateway does.
-            Command::Api { tag, path, body, .. } if path.starts_with("/users/@me/relationships/") && body.as_ref().is_some_and(|b| b.get("nickname").is_some()) => {
+            Command::Api {
+                tag, path, body, ..
+            } if path.starts_with("/users/@me/relationships/")
+                && body.as_ref().is_some_and(|b| b.get("nickname").is_some()) =>
+            {
                 let id = path.rsplit('/').next().unwrap_or_default().to_string();
                 let nickname = body.map(|b| b["nickname"].clone()).unwrap_or(Value::Null);
-                em.emit(Event::Api { tag, result: Ok(Value::Null) });
-                dispatch(&em, "RELATIONSHIP_UPDATE", json!({ "id": id, "type": 1, "nickname": nickname }));
+                em.emit(Event::Api {
+                    tag,
+                    result: Ok(Value::Null),
+                });
+                dispatch(
+                    &em,
+                    "RELATIONSHIP_UPDATE",
+                    json!({ "id": id, "type": 1, "nickname": nickname }),
+                );
             }
             // Saving account settings (the server list after a drag, …): kept locally.
-            Command::Api { tag, path, body: Some(_), .. } if path == "/users/@me/settings-proto/1" => em.emit(Event::Api { tag, result: Ok(json!({})) }),
+            Command::Api {
+                tag,
+                path,
+                body: Some(_),
+                ..
+            } if path == "/users/@me/settings-proto/1" => em.emit(Event::Api {
+                tag,
+                result: Ok(json!({})),
+            }),
             // Your linked accounts (Settings → Connections, and the /fortnite,
             // /spotify, /roblox… commands).
             Command::Api { tag, path, .. } if path == "/users/@me/connections" => {
@@ -1114,15 +1397,34 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                 });
             }
             // The sticker popout's lookups (#stickers).
-            Command::Api { tag, path, .. } if path.starts_with("/stickers/") || path == "/sticker-packs" => {
-                em.emit(Event::Api { tag, result: sticker_api(&path) });
+            Command::Api { tag, path, .. }
+                if path.starts_with("/stickers/") || path == "/sticker-packs" =>
+            {
+                em.emit(Event::Api {
+                    tag,
+                    result: sticker_api(&path),
+                });
             }
-            Command::Api { tag, .. } | Command::ApiRaw { tag, .. } | Command::ApiReason { tag, .. } | Command::ApiUpload { tag, .. } | Command::StoreFiles { tag, .. } | Command::Account { tag, .. } => em.emit(Event::Api { tag, result: Err("Needs a real account (this is the demo).".into()) }),
+            Command::Api { tag, .. }
+            | Command::ApiRaw { tag, .. }
+            | Command::ApiReason { tag, .. }
+            | Command::ApiUpload { tag, .. }
+            | Command::StoreFiles { tag, .. }
+            | Command::Account { tag, .. } => em.emit(Event::Api {
+                tag,
+                result: Err("Needs a real account (this is the demo).".into()),
+            }),
             Command::SpotifyPlaylists => em.emit(Event::Api {
                 tag: "spotify:playlists".into(),
                 result: Ok(json!([
-                    ["Crab Rave Essentials", "https://open.spotify.com/playlist/demo1"],
-                    ["Compile Time Chill", "https://open.spotify.com/playlist/demo2"],
+                    [
+                        "Crab Rave Essentials",
+                        "https://open.spotify.com/playlist/demo1"
+                    ],
+                    [
+                        "Compile Time Chill",
+                        "https://open.spotify.com/playlist/demo2"
+                    ],
                 ])),
             }),
             // The RustCord badge: you (since four months ago, on it now) and
@@ -1131,7 +1433,10 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
             Command::Registry { me, share, .. } => {
                 registry_share = share;
                 let now = now_ms() / 1000;
-                em.emit(Event::Registry(crate::registry::Answer { now, users: vec![(me, share.then_some((now - 122 * 86_400, now)))] }));
+                em.emit(Event::Registry(crate::registry::Answer {
+                    now,
+                    users: vec![(me, share.then_some((now - 122 * 86_400, now)))],
+                }));
             }
             Command::RegistryLookup(users) => {
                 let now = now_ms() / 1000;
@@ -1140,12 +1445,21 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
                     FERRIS => Some((now - 365 * 86_400, now - 3 * 86_400)),
                     _ => None,
                 };
-                em.emit(Event::Registry(crate::registry::Answer { now, users: users.into_iter().map(|id| (id, row(id))).collect() }));
+                em.emit(Event::Registry(crate::registry::Answer {
+                    now,
+                    users: users.into_iter().map(|id| (id, row(id))).collect(),
+                }));
             }
-            Command::SpotifyPlay { .. } => em.emit(Event::Error("Listen Along needs a real account (this is the demo).".into())),
+            Command::SpotifyPlay { .. } => em.emit(Event::Error(
+                "Listen Along needs a real account (this is the demo).".into(),
+            )),
             Command::SendFriendRequest(name) => em.emit(Event::FriendRequest(Ok(name))),
             Command::FetchGuildProfile(guild) => {
-                let (name, tag) = if guild.0 == G_VEN { ("Vencord-ish", "VEN") } else { ("Rust Lounge", "RUST") };
+                let (name, tag) = if guild.0 == G_VEN {
+                    ("Vencord-ish", "VEN")
+                } else {
+                    ("Rust Lounge", "RUST")
+                };
                 let result = discord::model::GuildProfile::deserialize(&json!({
                     "id": guild.to_string(), "name": name, "member_count": 1024, "online_count": 117,
                     "description": "Native Discord clients and the crabs who build them.", "brand_color_primary": "#3BA5E8",
@@ -1159,33 +1473,65 @@ pub async fn run(mut rx: UnboundedReceiver<Command>, em: Emitter) {
             }
             Command::FetchMentions => {
                 let mentions_me = |v: &Value| {
-                    v["content"].as_str().is_some_and(|c| c.contains(&format!("<@{ME}>")) || c.contains("@everyone") || c.contains("@here"))
+                    v["content"].as_str().is_some_and(|c| {
+                        c.contains(&format!("<@{ME}>"))
+                            || c.contains("@everyone")
+                            || c.contains("@here")
+                    })
                 };
-                let mut found: Vec<Value> = history(C_GENERAL, None).into_iter().filter(|v| mentions_me(v)).collect();
+                let mut found: Vec<Value> = history(C_GENERAL, None)
+                    .into_iter()
+                    .filter(|v| mentions_me(v))
+                    .collect();
                 if let Ok(m) = state.messages.lock() {
                     found.extend(m.values().filter(|v| mentions_me(v)).cloned());
                 }
-                let mut msgs: Vec<Message> = found.iter().filter_map(|v| Message::deserialize(v).ok()).collect();
+                let mut msgs: Vec<Message> = found
+                    .iter()
+                    .filter_map(|v| Message::deserialize(v).ok())
+                    .collect();
                 msgs.sort_by_key(|m| std::cmp::Reverse(m.id));
                 msgs.dedup_by_key(|m| m.id);
                 msgs.truncate(25);
                 em.emit(Event::Mentions(Ok(msgs)));
             }
             Command::FetchGifs(query) => {
-                em.emit(Event::Gifs { query, result: Err("GIFs come from Discord, so they need a real account (this is the demo).".into()) });
+                em.emit(Event::Gifs {
+                    query,
+                    result: Err(
+                        "GIFs come from Discord, so they need a real account (this is the demo)."
+                            .into(),
+                    ),
+                });
             }
             Command::SetStatus { status, .. } => {
-                dispatch(&em, "SESSIONS_REPLACE", json!([{ "session_id": "all", "status": status }]));
+                dispatch(
+                    &em,
+                    "SESSIONS_REPLACE",
+                    json!([{ "session_id": "all", "status": status }]),
+                );
             }
             Command::AddFriendSolved { .. } => {}
             Command::AcceptStranger { user: who } => {
-                dispatch(&em, "RELATIONSHIP_ADD", json!({ "id": who.to_string(), "type": 1, "user": user(who.0) }));
+                dispatch(
+                    &em,
+                    "RELATIONSHIP_ADD",
+                    json!({ "id": who.to_string(), "type": 1, "user": user(who.0) }),
+                );
             }
             Command::Relationship { user: who, add, .. } => {
                 if add {
-                    dispatch(&em, "RELATIONSHIP_ADD", json!({ "id": who.to_string(), "type": 1, "user": user(who.0) }));
+                    dispatch(
+                        &em,
+                        "RELATIONSHIP_ADD",
+                        json!({ "id": who.to_string(), "type": 1, "user": user(who.0) }),
+                    );
                 } else {
-                    dispatch(&em, "RELATIONSHIP_REMOVE", json!({ "id": who.to_string(), "type": 1 }));
+                    dispatch(
+                        &em,
+                        "RELATIONSHIP_REMOVE",
+                        json!({ "id": who.to_string(), "type": 1 }),
+                    );
                 }
                 em.emit(Event::RelationshipDone { user: who });
             }

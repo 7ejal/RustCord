@@ -12,7 +12,9 @@ pub struct SilentMessageToggle;
 const SUPPRESS_NOTIFICATIONS: u64 = 1 << 12;
 
 impl Plugin for SilentMessageToggle {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::SEND }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::SEND
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
@@ -34,13 +36,20 @@ impl Plugin for SilentMessageToggle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{PluginSettings, Plugin};
+    use crate::{Plugin, PluginSettings};
 
     #[test]
     fn messages_go_out_silently() {
         let settings = PluginSettings::default();
-        let cx = Cx { me: None, settings: &settings };
-        let mut msg = OutgoingMessage { content: "hi".into(), flags: 4, ..Default::default() };
+        let cx = Cx {
+            me: None,
+            settings: &settings,
+        };
+        let mut msg = OutgoingMessage {
+            content: "hi".into(),
+            flags: 4,
+            ..Default::default()
+        };
         assert!(SilentMessageToggle.before_send(&cx, &mut msg));
         assert_eq!(msg.flags, 4 | SUPPRESS_NOTIFICATIONS, "other flags stay");
     }

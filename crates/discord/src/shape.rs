@@ -31,8 +31,12 @@ pub fn record_to(dir: PathBuf) {
 /// One gateway message arrived (its whole text). Does nothing unless recording.
 pub fn note(text: &str) {
     let Some(dir) = DIR.get() else { return };
-    let Ok(v) = serde_json::from_str::<Value>(text) else { return };
-    let name = v["t"].as_str().map_or_else(|| format!("op{}", v["op"]), String::from);
+    let Ok(v) = serde_json::from_str::<Value>(text) else {
+        return;
+    };
+    let name = v["t"]
+        .as_str()
+        .map_or_else(|| format!("op{}", v["op"]), String::from);
     let Ok(mut state) = SEEN.lock() else { return };
     let (seen, written) = &mut *state;
     let count = seen.entry(name.clone()).or_insert(0);
@@ -66,8 +70,14 @@ fn describe(v: &Value, exact: bool) -> Value {
         Value::Number(_) => json!("num"),
         Value::String(s) => json!(if is_id(s) { "id" } else { "str" }),
         Value::Array(a) => json!({ "[]": a.len(), "of": union(a.iter()) }),
-        Value::Object(m) if !m.is_empty() && m.keys().all(|k| is_id(k)) => json!({ "{id}": m.len(), "of": union(m.values()) }),
-        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), describe(x, exact))).collect()),
+        Value::Object(m) if !m.is_empty() && m.keys().all(|k| is_id(k)) => {
+            json!({ "{id}": m.len(), "of": union(m.values()) })
+        }
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, x)| (k.clone(), describe(x, exact)))
+                .collect(),
+        ),
     }
 }
 
@@ -101,7 +111,11 @@ fn merge(into: &mut Value, other: Value) {
         }
         (a, b) => {
             let (was, now) = (kind(a).to_string(), kind(&b).to_string());
-            *a = json!(if was == now { was } else { format!("{was}|{now}") });
+            *a = json!(if was == now {
+                was
+            } else {
+                format!("{was}|{now}")
+            });
         }
     }
 }
@@ -143,8 +157,14 @@ mod tests {
         let s = describe(&v, true);
         assert_eq!(s["version"], 7);
         assert_eq!(s["user"], json!({ "id": "id", "username": "str" }));
-        assert_eq!(s["entries"], json!({ "[]": 2, "of": { "id": "id", "mention_count": "num", "flags": "num", "last": "null" } }));
-        assert_eq!(s["by_id"], json!({ "{id}": 2, "of": { "[]": 1, "of": "str" } }));
+        assert_eq!(
+            s["entries"],
+            json!({ "[]": 2, "of": { "id": "id", "mention_count": "num", "flags": "num", "last": "null" } })
+        );
+        assert_eq!(
+            s["by_id"],
+            json!({ "{id}": 2, "of": { "[]": 1, "of": "str" } })
+        );
         assert!(!s.to_string().contains("someone"));
     }
 }

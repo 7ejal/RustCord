@@ -1,19 +1,28 @@
 //! Port of Vencord's PlatformIndicators: shows which devices people are
 //! online from (desktop, mobile, web, or console).
 
-use crate::services::{UiRequest, UiContribution, PlatformSurface};
+use crate::services::{PlatformSurface, UiContribution, UiRequest};
 use crate::{Plugin, PluginMeta, SettingDef};
 
 pub struct PlatformIndicators;
 
 impl Plugin for PlatformIndicators {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::UI_POLICY
+    }
 
     fn ui_policy(&self, cx: &crate::Cx, request: UiRequest) -> Option<UiContribution> {
         match request {
             UiRequest::PlatformIndicators(surface) => {
-                let key = match surface { PlatformSurface::Message => "messages", PlatformSurface::UserList => "list" };
-                cx.settings.bool(key).then(|| UiContribution::PlatformIcons { colored: cx.settings.bool("colorMobileIndicator") })
+                let key = match surface {
+                    PlatformSurface::Message => "messages",
+                    PlatformSurface::UserList => "list",
+                };
+                cx.settings
+                    .bool(key)
+                    .then(|| UiContribution::PlatformIcons {
+                        colored: cx.settings.bool("colorMobileIndicator"),
+                    })
             }
             _ => None,
         }
@@ -23,7 +32,8 @@ impl Plugin for PlatformIndicators {
         PluginMeta {
             id: "PlatformIndicators",
             name: "PlatformIndicators",
-            description: "Shows which devices people are online from: desktop, mobile, web or console.",
+            description:
+                "Shows which devices people are online from: desktop, mobile, web or console.",
             authors: &["RustCord", "p4han"],
             vencord_equivalent: Some("PlatformIndicators"),
             default_enabled: false,

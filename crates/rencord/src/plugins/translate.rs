@@ -8,9 +8,13 @@ use discord::model::Message;
 pub struct Translate;
 
 impl Plugin for Translate {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::MESSAGE_MENU.union(crate::hooks::HookMask::MESSAGE_ACTION) }
+    fn hook_mask(&self) -> crate::hooks::HookMask {
+        crate::hooks::HookMask::MESSAGE_MENU.union(crate::hooks::HookMask::MESSAGE_ACTION)
+    }
 
-    fn capabilities(&self) -> &'static [crate::services::Capability] { &[crate::services::Capability::ExternalBrowser] }
+    fn capabilities(&self) -> &'static [crate::services::Capability] {
+        &[crate::services::Capability::ExternalBrowser]
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {
@@ -24,14 +28,24 @@ impl Plugin for Translate {
     }
 
     fn settings(&self) -> Vec<SettingDef> {
-        vec![SettingDef::text("target", "Translate into", "A language code, like en, fr, es, de, ar or ja.", "en", false)]
+        vec![SettingDef::text(
+            "target",
+            "Translate into",
+            "A language code, like en, fr, es, de, ar or ja.",
+            "en",
+            false,
+        )]
     }
 
     fn message_actions(&self, _cx: &Cx, msg: &Message) -> Vec<MessageAction> {
         if msg.content.trim().is_empty() {
             return Vec::new();
         }
-        vec![MessageAction { id: "translate", label: "Translate".into(), danger: false }]
+        vec![MessageAction {
+            id: "translate",
+            label: "Translate".into(),
+            danger: false,
+        }]
     }
 
     fn run_message_action(&mut self, cx: &Cx, action: &str, msg: &mut Message) -> ActionOutcome {
@@ -46,7 +60,14 @@ impl Plugin for Translate {
 /// isn't one).
 fn translate_url(target: &str, text: &str) -> String {
     let target = target.trim().to_ascii_lowercase();
-    let target = if !target.is_empty() && target.len() <= 8 && target.chars().all(|c| c.is_ascii_alphabetic() || c == '-') { target } else { "en".into() };
+    let target = if !target.is_empty()
+        && target.len() <= 8
+        && target.chars().all(|c| c.is_ascii_alphabetic() || c == '-')
+    {
+        target
+    } else {
+        "en".into()
+    };
     // (Long messages are cut so the address stays a size browsers take.)
     let text: String = text.chars().take(4000).collect();
     let encoded: String = url::form_urlencoded::byte_serialize(text.as_bytes()).collect();
@@ -59,7 +80,13 @@ mod tests {
 
     #[test]
     fn the_text_goes_to_google_translate_in_your_language() {
-        assert_eq!(translate_url("FR", "hello & bye"), "https://translate.google.com/?sl=auto&tl=fr&op=translate&text=hello+%26+bye");
-        assert!(translate_url("en&x=1", "hi").contains("tl=en&"), "not a language code: English");
+        assert_eq!(
+            translate_url("FR", "hello & bye"),
+            "https://translate.google.com/?sl=auto&tl=fr&op=translate&text=hello+%26+bye"
+        );
+        assert!(
+            translate_url("en&x=1", "hi").contains("tl=en&"),
+            "not a language code: English"
+        );
     }
 }

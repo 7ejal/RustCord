@@ -11,9 +11,10 @@ use crate::style::{bold, icon, icon_font, overlay, Theme};
 use discord::model::permissions::{MANAGE_CHANNELS, MANAGE_GUILD, MANAGE_ROLES, VIEW_CHANNEL};
 use discord::model::{channel_kind, GuildEmoji, Id, PermissionOverwrite, User};
 use eframe::egui::{
-    self, epaint::Shadow, pos2, text::LayoutJob, vec2, Align, Align2, Color32, ComboBox, CursorIcon, FontFamily,
-    FontId, Frame, Key, Label, Layout, Margin, Order, Rect, Response, RichText, Rounding, ScrollArea, Sense, Stroke,
-    TextEdit, TextFormat, Ui, UiBuilder, Vec2, WidgetText,
+    self, epaint::Shadow, pos2, text::LayoutJob, vec2, Align, Align2, Color32, ComboBox,
+    CursorIcon, FontFamily, FontId, Frame, Key, Label, Layout, Margin, Order, Rect, Response,
+    RichText, Rounding, ScrollArea, Sense, Stroke, TextEdit, TextFormat, Ui, UiBuilder, Vec2,
+    WidgetText,
 };
 use reqwest::Method;
 use serde::Deserialize;
@@ -24,16 +25,16 @@ use std::sync::Arc;
 #[path = "server_tag.rs"]
 mod tag_page;
 // Pages kept in their own files (each an `impl RustCord` block).
-#[path = "ss_expression.rs"]
-mod expression_pages;
 #[path = "ss_apps.rs"]
 mod apps_pages;
+#[path = "ss_community.rs"]
+mod community_pages;
+#[path = "ss_expression.rs"]
+mod expression_pages;
 #[path = "ss_members.rs"]
 mod members_page;
 #[path = "ss_safety.rs"]
 mod safety_pages;
-#[path = "ss_community.rs"]
-mod community_pages;
 use tag_page::{TagDraft, TagUi};
 
 // ---- permissions ---------------------------------------------------------------
@@ -64,11 +65,29 @@ struct PermDef {
 }
 
 const fn p(shift: u32, name: &'static str, desc: &'static str, scope: u8) -> PermDef {
-    PermDef { bit: 1u64 << shift, name, channel_name: name, desc, scope }
+    PermDef {
+        bit: 1u64 << shift,
+        name,
+        channel_name: name,
+        desc,
+        scope,
+    }
 }
 
-const fn pc(shift: u32, name: &'static str, channel_name: &'static str, desc: &'static str, scope: u8) -> PermDef {
-    PermDef { bit: 1u64 << shift, name, channel_name, desc, scope }
+const fn pc(
+    shift: u32,
+    name: &'static str,
+    channel_name: &'static str,
+    desc: &'static str,
+    scope: u8,
+) -> PermDef {
+    PermDef {
+        bit: 1u64 << shift,
+        name,
+        channel_name,
+        desc,
+        scope,
+    }
 }
 
 /// Discord's permission list, grouped and ordered like its role editor.
@@ -232,20 +251,33 @@ const SLOWMODE: &[(u32, &str)] = &[
     (21600, "6h"),
 ];
 
-const AFK_TIMEOUTS: &[(u32, &str)] = &[(60, "1 minute"), (300, "5 minutes"), (900, "15 minutes"), (1800, "30 minutes"), (3600, "1 hour")];
+const AFK_TIMEOUTS: &[(u32, &str)] = &[
+    (60, "1 minute"),
+    (300, "5 minutes"),
+    (900, "15 minutes"),
+    (1800, "30 minutes"),
+    (3600, "1 hour"),
+];
 
 /// System channel flags are "suppress" bits: a toggle is on when its bit is clear.
 const SYSTEM_FLAGS: &[(u64, &str)] = &[
-    (1 << 0, "Send a random welcome message when someone joins this server."),
-    (1 << 3, "Prompt members to reply to welcome messages with a sticker."),
+    (
+        1 << 0,
+        "Send a random welcome message when someone joins this server.",
+    ),
+    (
+        1 << 3,
+        "Prompt members to reply to welcome messages with a sticker.",
+    ),
     (1 << 1, "Send a message when someone boosts this server."),
     (1 << 2, "Send helpful tips for server setup."),
 ];
 
 /// Discord's role colour presets (two rows of ten).
 const ROLE_COLORS: [u32; 20] = [
-    0x1abc9c, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe91e63, 0xf1c40f, 0xe67e22, 0xe74c3c, 0x95a5a6, 0x607d8b, 0x11806a,
-    0x1f8b4c, 0x206694, 0x71368a, 0xad1457, 0xc27c0e, 0xa84300, 0x992d22, 0x979c9f, 0x546e7a,
+    0x1abc9c, 0x2ecc71, 0x3498db, 0x9b59b6, 0xe91e63, 0xf1c40f, 0xe67e22, 0xe74c3c, 0x95a5a6,
+    0x607d8b, 0x11806a, 0x1f8b4c, 0x206694, 0x71368a, 0xad1457, 0xc27c0e, 0xa84300, 0x992d22,
+    0x979c9f, 0x546e7a,
 ];
 /// What "no colour" (0) looks like.
 const DEFAULT_ROLE_COLOR: u32 = 0x99aab5;
@@ -378,7 +410,10 @@ struct Edit<T> {
 
 impl<T: Clone + PartialEq> Edit<T> {
     fn new(v: T) -> Self {
-        Self { orig: v.clone(), cur: v }
+        Self {
+            orig: v.clone(),
+            cur: v,
+        }
     }
     fn dirty(&self) -> bool {
         self.orig != self.cur
@@ -423,7 +458,11 @@ impl GuildDraft {
 enum IconEdit {
     Keep,
     Remove,
-    New { data_uri: Arc<str>, preview: Arc<[u8]>, uri: String },
+    New {
+        data_uri: Arc<str>,
+        preview: Arc<[u8]>,
+        uri: String,
+    },
 }
 
 #[derive(Clone, PartialEq)]
@@ -482,8 +521,14 @@ impl ChanDraft {
             slowmode: vu64(v, "rate_limit_per_user") as u32,
             nsfw: vbool(v, "nsfw"),
             bitrate: v.get("bitrate").and_then(Value::as_u64).map(|b| b as u32),
-            user_limit: v.get("user_limit").and_then(Value::as_u64).map(|b| b as u32),
-            rtc_region: v.get("rtc_region").and_then(Value::as_str).map(str::to_string),
+            user_limit: v
+                .get("user_limit")
+                .and_then(Value::as_u64)
+                .map(|b| b as u32),
+            rtc_region: v
+                .get("rtc_region")
+                .and_then(Value::as_str)
+                .map(str::to_string),
         }
     }
 }
@@ -499,10 +544,22 @@ struct OwDraft {
 
 #[derive(Clone)]
 enum Modal {
-    DeleteRole { id: Id, name: String },
-    DeleteEmoji { id: Id, name: String },
-    Unban { user: Id, name: String, reason: String },
-    DeleteServer { typed: String },
+    DeleteRole {
+        id: Id,
+        name: String,
+    },
+    DeleteEmoji {
+        id: Id,
+        name: String,
+    },
+    Unban {
+        user: Id,
+        name: String,
+        reason: String,
+    },
+    DeleteServer {
+        typed: String,
+    },
     DeleteChannel,
 }
 
@@ -517,7 +574,10 @@ enum Pending {
     UploadEmoji,
     RenameEmoji,
     DeleteEmoji(Id),
-    RevokeInvite { code: String, list: String },
+    RevokeInvite {
+        code: String,
+        list: String,
+    },
     Unban(Id),
     DeleteGuild,
     SaveChannel,
@@ -555,7 +615,14 @@ impl Pending {
     }
 
     fn is_save(&self) -> bool {
-        matches!(self, Pending::SaveGuild | Pending::SaveTag | Pending::SaveRole | Pending::SaveChannel | Pending::SaveOverwrite(_))
+        matches!(
+            self,
+            Pending::SaveGuild
+                | Pending::SaveTag
+                | Pending::SaveRole
+                | Pending::SaveChannel
+                | Pending::SaveOverwrite(_)
+        )
     }
 }
 
@@ -698,7 +765,10 @@ enum Act {
     UploadEmoji,
     RenameEmoji(Id, String),
     DeleteEmoji(Id),
-    RevokeInvite { code: String, list: String },
+    RevokeInvite {
+        code: String,
+        list: String,
+    },
     Unban(Id),
     DeleteGuild,
     /// (role or member, 0 role / 1 member)
@@ -764,10 +834,26 @@ impl RustCord {
             return;
         }
         let target = Target::Server(guild);
-        let page = self.ss_pages(target).first().copied().unwrap_or(Page::Overview);
+        let page = self
+            .ss_pages(target)
+            .first()
+            .copied()
+            .unwrap_or(Page::Overview);
         // Fresh data every time the screen opens.
-        self.api(&tag_guild(guild), Method::GET, format!("/guilds/{guild}"), None);
-        for tag in [tag_profile(guild), tag_roles(guild), tag_counts(guild), tag_emojis(guild), tag_invites(guild), tag_bans(guild)] {
+        self.api(
+            &tag_guild(guild),
+            Method::GET,
+            format!("/guilds/{guild}"),
+            None,
+        );
+        for tag in [
+            tag_profile(guild),
+            tag_roles(guild),
+            tag_counts(guild),
+            tag_emojis(guild),
+            tag_invites(guild),
+            tag_bans(guild),
+        ] {
             self.api_take(&tag);
         }
         self.ss_open(Ss::new(target, page));
@@ -805,7 +891,11 @@ impl RustCord {
     /// when you can't open that one.
     pub fn open_server_settings_at(&mut self, guild: Id, key: &str) {
         self.open_server_settings(guild);
-        let Some(page) = page_for_key(key).filter(|p| self.ss_pages(Target::Server(guild)).contains(p)) else { return };
+        let Some(page) =
+            page_for_key(key).filter(|p| self.ss_pages(Target::Server(guild)).contains(p))
+        else {
+            return;
+        };
         let ctx = self.ctx.clone();
         if let Some(mut st) = ctx.data(|d| d.get_temp::<Ss>(state_id())) {
             st.page = page;
@@ -820,15 +910,26 @@ impl RustCord {
 
     /// Open Channel Settings for `channel`.
     pub fn open_channel_settings(&mut self, channel: Id) {
-        let Some(c) = self.store.channels.get(&channel) else { return };
+        let Some(c) = self.store.channels.get(&channel) else {
+            return;
+        };
         let Some(guild) = c.guild_id else {
             // Group DMs have no settings screen: the small rename dialog does.
             self.open_channel_editor(channel);
             return;
         };
         let target = Target::Channel(channel);
-        let page = self.ss_pages(target).first().copied().unwrap_or(Page::ChOverview);
-        self.api(&tag_channel(channel), Method::GET, format!("/channels/{channel}"), None);
+        let page = self
+            .ss_pages(target)
+            .first()
+            .copied()
+            .unwrap_or(Page::ChOverview);
+        self.api(
+            &tag_channel(channel),
+            Method::GET,
+            format!("/channels/{channel}"),
+            None,
+        );
         self.api_take(&tag_ch_invites(channel));
         self.api_get_once(&tag_guild(guild), format!("/guilds/{guild}"));
         self.ss_open(Ss::new(target, page));
@@ -890,7 +991,9 @@ impl RustCord {
         }
         // The chat composer underneath mustn't keep the keyboard (chat.rs
         // doesn't grab it while this is open; drop it if it had it).
-        let composer = self.current_channel.map(|c| egui::Id::new(("composer", c.0)));
+        let composer = self
+            .current_channel
+            .map(|c| egui::Id::new(("composer", c.0)));
         if let Some(c) = composer.filter(|c| ctx.memory(|m| m.has_focus(*c))) {
             ctx.memory_mut(|m| m.surrender_focus(c));
         }
@@ -933,7 +1036,9 @@ impl RustCord {
         match target {
             Target::Server(g) => {
                 let p = self.store.guild_perms(g);
-                let Some(gs) = self.store.guilds.get(&g) else { return v };
+                let Some(gs) = self.store.guilds.get(&g) else {
+                    return v;
+                };
                 let feature = |f: &str| super::guild_pages::has_feature(&gs.guild, f);
                 let manage = p & MANAGE_GUILD != 0;
                 // Discord's order (2026-11-23): profile pages, Expression,
@@ -948,7 +1053,9 @@ impl RustCord {
                 if p & (MANAGE_GUILD_EXPRESSIONS | CREATE_GUILD_EXPRESSIONS) != 0 {
                     v.extend([Page::Emoji, Page::Stickers, Page::Soundboard]);
                 }
-                if p & (MANAGE_GUILD | MANAGE_ROLES | KICK_MEMBERS | BAN_MEMBERS | MODERATE_MEMBERS) != 0 {
+                if p & (MANAGE_GUILD | MANAGE_ROLES | KICK_MEMBERS | BAN_MEMBERS | MODERATE_MEMBERS)
+                    != 0
+                {
                     v.push(Page::Members);
                 }
                 if p & MANAGE_ROLES != 0 {
@@ -982,7 +1089,9 @@ impl RustCord {
                 }
             }
             Target::Channel(c) => {
-                let Some(ch) = self.store.channels.get(&c) else { return v };
+                let Some(ch) = self.store.channels.get(&c) else {
+                    return v;
+                };
                 let p = ch.guild_id.map(|g| self.store.guild_perms(g)).unwrap_or(0);
                 let thread = channel_kind::is_thread(ch.kind);
                 if p & MANAGE_CHANNELS != 0 {
@@ -1007,7 +1116,14 @@ impl RustCord {
     }
 
     /// Start a Discord call; `ss_poll` handles its answer.
-    fn ss_send(&mut self, st: &mut Ss, p: Pending, method: Method, path: String, body: Option<Value>) {
+    fn ss_send(
+        &mut self,
+        st: &mut Ss,
+        p: Pending,
+        method: Method,
+        path: String,
+        body: Option<Value>,
+    ) {
         let tag = format!("ss:act:{}", next_seq());
         self.api(&tag, method, path, body);
         st.pending.push((tag, p));
@@ -1039,8 +1155,13 @@ impl RustCord {
 
     /// The emoji pickers read the store: give it the list you just changed.
     fn ss_sync_store_emojis(&mut self, g: Id) {
-        let Some(Ok(Value::Array(list))) = self.api_result(&tag_emojis(g)) else { return };
-        let emojis: Vec<GuildEmoji> = list.iter().filter_map(|v| GuildEmoji::deserialize(v).ok()).collect();
+        let Some(Ok(Value::Array(list))) = self.api_result(&tag_emojis(g)) else {
+            return;
+        };
+        let emojis: Vec<GuildEmoji> = list
+            .iter()
+            .filter_map(|v| GuildEmoji::deserialize(v).ok())
+            .collect();
         if let Some(gs) = self.store.guilds.get_mut(&g) {
             gs.guild.emojis = emojis;
         }
@@ -1048,7 +1169,12 @@ impl RustCord {
 
     fn ss_set_overwrite(&mut self, channel: Id, d: &OwDraft) {
         if let Some(c) = self.store.channels.get_mut(&channel) {
-            let ow = PermissionOverwrite { id: d.id, kind: json!(d.kind), allow: d.allow.to_string(), deny: d.deny.to_string() };
+            let ow = PermissionOverwrite {
+                id: d.id,
+                kind: json!(d.kind),
+                allow: d.allow.to_string(),
+                deny: d.deny.to_string(),
+            };
             match c.permission_overwrites.iter_mut().find(|o| o.id == d.id) {
                 Some(slot) => *slot = ow,
                 None => c.permission_overwrites.push(ow),
@@ -1064,11 +1190,17 @@ impl RustCord {
                 None => st.pending.push((tag, p)),
                 Some(Err(e)) => {
                     let mut text = format!("{}: {e}", p.failure());
-                    if matches!(p, Pending::SaveTag) && (e.contains("429") || e.to_lowercase().contains("rate limit")) {
+                    if matches!(p, Pending::SaveTag)
+                        && (e.contains("429") || e.to_lowercase().contains("rate limit"))
+                    {
                         text = "Too many server tag updates. Please try again later.".into();
                     }
-                    if matches!(p, Pending::DeleteGuild) && (e.to_lowercase().contains("two factor") || e.contains("60003")) {
-                        text.push_str(" (Discord wants your two-factor code: delete it on discord.com)");
+                    if matches!(p, Pending::DeleteGuild)
+                        && (e.to_lowercase().contains("two factor") || e.contains("60003"))
+                    {
+                        text.push_str(
+                            " (Discord wants your two-factor code: delete it on discord.com)",
+                        );
                     }
                     self.toast(text, true);
                 }
@@ -1109,7 +1241,8 @@ impl RustCord {
                 let Some(g) = guild else { return };
                 let d = RoleDraft::from_value(&v);
                 self.ss_list_upsert(&tag_roles(g), &v);
-                self.store.upsert_role(&json!({ "guild_id": g.to_string(), "role": v }));
+                self.store
+                    .upsert_role(&json!({ "guild_id": g.to_string(), "role": v }));
                 st.hex = hex_for(d.color);
                 if matches!(p, Pending::CreateRole) {
                     st.role_sel = Some(d.id);
@@ -1120,7 +1253,8 @@ impl RustCord {
             Pending::DeleteRole(id) => {
                 let Some(g) = guild else { return };
                 self.ss_list_remove(&tag_roles(g), |r| vid(r, "id") == Some(id));
-                self.store.remove_role(&json!({ "guild_id": g.to_string(), "role_id": id.to_string() }));
+                self.store
+                    .remove_role(&json!({ "guild_id": g.to_string(), "role_id": id.to_string() }));
                 if st.role_sel == Some(id) {
                     st.role_sel = None;
                     st.role = None;
@@ -1162,7 +1296,15 @@ impl RustCord {
             }
             Pending::AddOverwrite(id, kind) => {
                 let Some(c) = channel else { return };
-                self.ss_set_overwrite(c, &OwDraft { id, kind, allow: 0, deny: 0 });
+                self.ss_set_overwrite(
+                    c,
+                    &OwDraft {
+                        id,
+                        kind,
+                        allow: 0,
+                        deny: 0,
+                    },
+                );
                 st.ow_sel = Some(id);
                 st.ow = None;
             }
@@ -1191,7 +1333,8 @@ impl RustCord {
                 // keeps its other edits.
                 if let Some(e) = st.ow.as_mut().filter(|e| e.orig.id == d.id) {
                     let s = tri_get(d.allow, d.deny, VIEW_CHANNEL);
-                    (e.orig.allow, e.orig.deny) = tri_set(e.orig.allow, e.orig.deny, VIEW_CHANNEL, s);
+                    (e.orig.allow, e.orig.deny) =
+                        tri_set(e.orig.allow, e.orig.deny, VIEW_CHANNEL, s);
                     (e.cur.allow, e.cur.deny) = tri_set(e.cur.allow, e.cur.deny, VIEW_CHANNEL, s);
                 }
             }
@@ -1233,7 +1376,9 @@ impl RustCord {
                     self.api_get_once(&tag_guild(g), format!("/guilds/{g}"));
                 }
                 Page::Invites => self.api_get_once(&tag_invites(g), format!("/guilds/{g}/invites")),
-                Page::Bans => self.api_get_once(&tag_bans(g), format!("/guilds/{g}/bans?limit=1000")),
+                Page::Bans => {
+                    self.api_get_once(&tag_bans(g), format!("/guilds/{g}/bans?limit=1000"))
+                }
                 _ => {}
             },
             Target::Channel(c) => {
@@ -1244,7 +1389,12 @@ impl RustCord {
                         if let Some(g) = guild {
                             self.api_get_once(&tag_guild(g), format!("/guilds/{g}"));
                         }
-                        if self.store.channels.get(&c).is_some_and(|ch| channel_kind::is_voice(ch.kind)) {
+                        if self
+                            .store
+                            .channels
+                            .get(&c)
+                            .is_some_and(|ch| channel_kind::is_voice(ch.kind))
+                        {
                             self.api_get_once(TAG_REGIONS, "/voice/regions");
                         }
                         if st.chan.is_none() {
@@ -1253,7 +1403,9 @@ impl RustCord {
                             }
                         }
                         // Bitrate / user limit only come with the REST copy.
-                        if let (Some(e), Some(Ok(v))) = (st.chan.as_mut(), self.api_result(&tag_channel(c))) {
+                        if let (Some(e), Some(Ok(v))) =
+                            (st.chan.as_mut(), self.api_result(&tag_channel(c)))
+                        {
                             if e.orig.bitrate.is_none() && v.get("bitrate").is_some() {
                                 let fresh = ChanDraft::from_value(v);
                                 e.orig.bitrate = fresh.bitrate;
@@ -1265,7 +1417,9 @@ impl RustCord {
                             }
                         }
                     }
-                    Page::ChInvites => self.api_get_once(&tag_ch_invites(c), format!("/channels/{c}/invites")),
+                    Page::ChInvites => {
+                        self.api_get_once(&tag_ch_invites(c), format!("/channels/{c}/invites"))
+                    }
                     _ => {}
                 }
             }
@@ -1290,7 +1444,11 @@ impl RustCord {
             Act::Save => self.ss_save(st),
             Act::Refetch(tag, path) => self.api(&tag, Method::GET, path, None),
             Act::PickIcon => {
-                let Some(path) = rfd::FileDialog::new().set_title("Choose a server icon").add_filter("Images", &IMAGE_EXTS).pick_file() else {
+                let Some(path) = rfd::FileDialog::new()
+                    .set_title("Choose a server icon")
+                    .add_filter("Images", &IMAGE_EXTS)
+                    .pick_file()
+                else {
                     return;
                 };
                 match prepare_image(&path, 1024, 8 << 20) {
@@ -1307,25 +1465,50 @@ impl RustCord {
             Act::CreateRole => {
                 let Some(g) = guild else { return };
                 // No permissions given: Discord starts it with @everyone's.
-                self.ss_send(st, Pending::CreateRole, Method::POST, format!("/guilds/{g}/roles"), Some(json!({ "name": "new role", "color": 0 })));
+                self.ss_send(
+                    st,
+                    Pending::CreateRole,
+                    Method::POST,
+                    format!("/guilds/{g}/roles"),
+                    Some(json!({ "name": "new role", "color": 0 })),
+                );
             }
             Act::DeleteRole(id) => {
                 let Some(g) = guild else { return };
-                self.ss_send(st, Pending::DeleteRole(id), Method::DELETE, format!("/guilds/{g}/roles/{id}"), None);
+                self.ss_send(
+                    st,
+                    Pending::DeleteRole(id),
+                    Method::DELETE,
+                    format!("/guilds/{g}/roles/{id}"),
+                    None,
+                );
             }
             Act::UploadEmoji => {
                 let Some(g) = guild else { return };
-                let Some(paths) = rfd::FileDialog::new().set_title("Upload Emoji").add_filter("Images", &IMAGE_EXTS).pick_files() else {
+                let Some(paths) = rfd::FileDialog::new()
+                    .set_title("Upload Emoji")
+                    .add_filter("Images", &IMAGE_EXTS)
+                    .pick_files()
+                else {
                     return;
                 };
                 for path in paths {
                     match prepare_image(&path, 128, 256 * 1024) {
                         Ok(img) => {
                             let body = json!({ "name": emoji_name(&img.stem), "image": img.data_uri, "roles": [] });
-                            self.ss_send(st, Pending::UploadEmoji, Method::POST, format!("/guilds/{g}/emojis"), Some(body));
+                            self.ss_send(
+                                st,
+                                Pending::UploadEmoji,
+                                Method::POST,
+                                format!("/guilds/{g}/emojis"),
+                                Some(body),
+                            );
                         }
                         Err(e) => {
-                            let file = path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+                            let file = path
+                                .file_name()
+                                .map(|f| f.to_string_lossy().into_owned())
+                                .unwrap_or_default();
                             self.toast(format!("{file}: {e}"), true);
                         }
                     }
@@ -1333,36 +1516,84 @@ impl RustCord {
             }
             Act::RenameEmoji(id, name) => {
                 let Some(g) = guild else { return };
-                self.ss_send(st, Pending::RenameEmoji, Method::PATCH, format!("/guilds/{g}/emojis/{id}"), Some(json!({ "name": name })));
+                self.ss_send(
+                    st,
+                    Pending::RenameEmoji,
+                    Method::PATCH,
+                    format!("/guilds/{g}/emojis/{id}"),
+                    Some(json!({ "name": name })),
+                );
             }
             Act::DeleteEmoji(id) => {
                 let Some(g) = guild else { return };
-                self.ss_send(st, Pending::DeleteEmoji(id), Method::DELETE, format!("/guilds/{g}/emojis/{id}"), None);
+                self.ss_send(
+                    st,
+                    Pending::DeleteEmoji(id),
+                    Method::DELETE,
+                    format!("/guilds/{g}/emojis/{id}"),
+                    None,
+                );
             }
             Act::RevokeInvite { code, list } => {
                 let path = format!("/invites/{code}");
-                self.ss_send(st, Pending::RevokeInvite { code, list }, Method::DELETE, path, None);
+                self.ss_send(
+                    st,
+                    Pending::RevokeInvite { code, list },
+                    Method::DELETE,
+                    path,
+                    None,
+                );
             }
             Act::Unban(user) => {
                 let Some(g) = guild else { return };
-                self.ss_send(st, Pending::Unban(user), Method::DELETE, format!("/guilds/{g}/bans/{user}"), None);
+                self.ss_send(
+                    st,
+                    Pending::Unban(user),
+                    Method::DELETE,
+                    format!("/guilds/{g}/bans/{user}"),
+                    None,
+                );
             }
             Act::DeleteGuild => {
                 let Some(g) = guild else { return };
-                self.ss_send(st, Pending::DeleteGuild, Method::DELETE, format!("/guilds/{g}"), None);
+                self.ss_send(
+                    st,
+                    Pending::DeleteGuild,
+                    Method::DELETE,
+                    format!("/guilds/{g}"),
+                    None,
+                );
             }
             Act::AddOverwrite(id, kind) => {
                 let Some(c) = channel else { return };
                 let body = json!({ "type": kind, "allow": "0", "deny": "0" });
-                self.ss_send(st, Pending::AddOverwrite(id, kind), Method::PUT, format!("/channels/{c}/permissions/{id}"), Some(body));
+                self.ss_send(
+                    st,
+                    Pending::AddOverwrite(id, kind),
+                    Method::PUT,
+                    format!("/channels/{c}/permissions/{id}"),
+                    Some(body),
+                );
             }
             Act::RemoveOverwrite(id) => {
                 let Some(c) = channel else { return };
-                self.ss_send(st, Pending::RemoveOverwrite(id), Method::DELETE, format!("/channels/{c}/permissions/{id}"), None);
+                self.ss_send(
+                    st,
+                    Pending::RemoveOverwrite(id),
+                    Method::DELETE,
+                    format!("/channels/{c}/permissions/{id}"),
+                    None,
+                );
             }
             Act::SyncPerms => {
                 let Some(c) = channel else { return };
-                let Some(parent) = self.store.channels.get(&c).and_then(|ch| ch.parent_id).and_then(|p| self.store.channels.get(&p)) else {
+                let Some(parent) = self
+                    .store
+                    .channels
+                    .get(&c)
+                    .and_then(|ch| ch.parent_id)
+                    .and_then(|p| self.store.channels.get(&p))
+                else {
                     return;
                 };
                 let list: Vec<Value> = parent
@@ -1370,28 +1601,59 @@ impl RustCord {
                     .iter()
                     .map(|o| json!({ "id": o.id.to_string(), "type": if o.is_member() { 1 } else { 0 }, "allow": o.allow_bits().to_string(), "deny": o.deny_bits().to_string() }))
                     .collect();
-                self.ss_send(st, Pending::SyncPerms, Method::PATCH, format!("/channels/{c}"), Some(json!({ "permission_overwrites": list })));
+                self.ss_send(
+                    st,
+                    Pending::SyncPerms,
+                    Method::PATCH,
+                    format!("/channels/{c}"),
+                    Some(json!({ "permission_overwrites": list })),
+                );
             }
             Act::SetPrivate(on) => {
-                let (Some(c), Some(g)) = (channel, guild) else { return };
+                let (Some(c), Some(g)) = (channel, guild) else {
+                    return;
+                };
                 let (allow, deny) = self
                     .store
                     .channels
                     .get(&c)
-                    .and_then(|ch| ch.permission_overwrites.iter().find(|o| o.id == g && !o.is_member()))
+                    .and_then(|ch| {
+                        ch.permission_overwrites
+                            .iter()
+                            .find(|o| o.id == g && !o.is_member())
+                    })
                     .map(|o| (o.allow_bits(), o.deny_bits()))
                     .unwrap_or((0, 0));
                 let (allow, deny) = tri_set(allow, deny, VIEW_CHANNEL, if on { -1 } else { 0 });
-                let d = OwDraft { id: g, kind: 0, allow, deny };
-                let body = json!({ "type": 0, "allow": allow.to_string(), "deny": deny.to_string() });
-                self.ss_send(st, Pending::SetPrivate(d), Method::PUT, format!("/channels/{c}/permissions/{g}"), Some(body));
+                let d = OwDraft {
+                    id: g,
+                    kind: 0,
+                    allow,
+                    deny,
+                };
+                let body =
+                    json!({ "type": 0, "allow": allow.to_string(), "deny": deny.to_string() });
+                self.ss_send(
+                    st,
+                    Pending::SetPrivate(d),
+                    Method::PUT,
+                    format!("/channels/{c}/permissions/{g}"),
+                    Some(body),
+                );
             }
             Act::DeleteChannel => {
                 let Some(c) = channel else { return };
-                self.ss_send(st, Pending::DeleteChannel, Method::DELETE, format!("/channels/{c}"), None);
+                self.ss_send(
+                    st,
+                    Pending::DeleteChannel,
+                    Method::DELETE,
+                    format!("/channels/{c}"),
+                    None,
+                );
             }
             Act::Goto(page) => {
-                if st.page != page && self.ss_pages(st.target).contains(&page) && st.can_leave(now) {
+                if st.page != page && self.ss_pages(st.target).contains(&page) && st.can_leave(now)
+                {
                     st.page = page;
                 }
             }
@@ -1400,7 +1662,11 @@ impl RustCord {
             Act::AdoptTag => {
                 let Some(g) = guild else { return };
                 // The tag card's cache is what a tag shows from right away.
-                if let Some(Ok(profile)) = self.api_result(&tag_profile(g)).map(|r| r.as_ref().map_err(|_| ()).and_then(|v| discord::model::GuildProfile::deserialize(v).map_err(|_| ()))) {
+                if let Some(Ok(profile)) = self.api_result(&tag_profile(g)).map(|r| {
+                    r.as_ref()
+                        .map_err(|_| ())
+                        .and_then(|v| discord::model::GuildProfile::deserialize(v).map_err(|_| ()))
+                }) {
                     self.guild_profiles.insert(g, Ok(profile));
                 }
                 self.set_server_tag(Some(g));
@@ -1419,13 +1685,22 @@ impl RustCord {
     /// Boost Perks: pick an image and save it as the server's `field`
     /// ("banner" or "splash") right away.
     fn ss_upload_guild_image(&mut self, g: Id, field: &str) {
-        let Some(path) = rfd::FileDialog::new().set_title("Choose an image").add_filter("Images", &IMAGE_EXTS).pick_file() else {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Choose an image")
+            .add_filter("Images", &IMAGE_EXTS)
+            .pick_file()
+        else {
             return;
         };
         match prepare_image(&path, 1920, 10 << 20) {
             Ok(img) => {
                 let body = json!({ field: img.data_uri });
-                self.api(&tag_guild(g), Method::PATCH, format!("/guilds/{g}"), Some(body));
+                self.api(
+                    &tag_guild(g),
+                    Method::PATCH,
+                    format!("/guilds/{g}"),
+                    Some(body),
+                );
             }
             Err(e) => self.toast(e, true),
         }
@@ -1442,7 +1717,10 @@ impl RustCord {
                 let (o, c) = (&e.orig, &e.cur);
                 let name = c.name.trim();
                 if !(2..=100).contains(&name.chars().count()) {
-                    self.toast("Server names must be between 2 and 100 characters long.", true);
+                    self.toast(
+                        "Server names must be between 2 and 100 characters long.",
+                        true,
+                    );
                     return;
                 }
                 let mut b = Map::new();
@@ -1451,7 +1729,10 @@ impl RustCord {
                 }
                 if c.description != o.description {
                     let d = c.description.trim();
-                    b.insert("description".into(), if d.is_empty() { Value::Null } else { json!(d) });
+                    b.insert(
+                        "description".into(),
+                        if d.is_empty() { Value::Null } else { json!(d) },
+                    );
                 }
                 if c.system_channel != o.system_channel {
                     b.insert("system_channel_id".into(), opt_id(c.system_channel));
@@ -1466,7 +1747,10 @@ impl RustCord {
                     b.insert("afk_timeout".into(), json!(c.afk_timeout));
                 }
                 if c.notifications != o.notifications {
-                    b.insert("default_message_notifications".into(), json!(c.notifications));
+                    b.insert(
+                        "default_message_notifications".into(),
+                        json!(c.notifications),
+                    );
                 }
                 if c.progress_bar != o.progress_bar {
                     b.insert("premium_progress_bar_enabled".into(), json!(c.progress_bar));
@@ -1484,13 +1768,25 @@ impl RustCord {
                     st.reset();
                     return;
                 }
-                self.ss_send(st, Pending::SaveGuild, Method::PATCH, format!("/guilds/{g}"), Some(Value::Object(b)));
+                self.ss_send(
+                    st,
+                    Pending::SaveGuild,
+                    Method::PATCH,
+                    format!("/guilds/{g}"),
+                    Some(Value::Object(b)),
+                );
             }
             (Target::Server(g), Page::Tag) => {
                 let Some(e) = &st.tag else { return };
                 let body = e.cur.body();
                 st.tag_ui.colors_open = false;
-                self.ss_send(st, Pending::SaveTag, Method::PATCH, format!("/guilds/{g}/profile"), Some(body));
+                self.ss_send(
+                    st,
+                    Pending::SaveTag,
+                    Method::PATCH,
+                    format!("/guilds/{g}/profile"),
+                    Some(body),
+                );
             }
             (Target::Server(g), Page::Roles) => {
                 let Some(e) = &st.role else { return };
@@ -1521,14 +1817,23 @@ impl RustCord {
                     st.reset();
                     return;
                 }
-                self.ss_send(st, Pending::SaveRole, Method::PATCH, format!("/guilds/{g}/roles/{id}"), Some(Value::Object(b)));
+                self.ss_send(
+                    st,
+                    Pending::SaveRole,
+                    Method::PATCH,
+                    format!("/guilds/{g}/roles/{id}"),
+                    Some(Value::Object(b)),
+                );
             }
             (Target::Channel(ch), Page::ChOverview) => {
                 let Some(e) = &st.chan else { return };
                 let (o, c) = (&e.orig, &e.cur);
                 let name = c.name.trim();
                 if name.is_empty() || name.chars().count() > 100 {
-                    self.toast("Channel names must be between 1 and 100 characters long.", true);
+                    self.toast(
+                        "Channel names must be between 1 and 100 characters long.",
+                        true,
+                    );
                     return;
                 }
                 let mut b = Map::new();
@@ -1557,7 +1862,13 @@ impl RustCord {
                     st.reset();
                     return;
                 }
-                self.ss_send(st, Pending::SaveChannel, Method::PATCH, format!("/channels/{ch}"), Some(Value::Object(b)));
+                self.ss_send(
+                    st,
+                    Pending::SaveChannel,
+                    Method::PATCH,
+                    format!("/channels/{ch}"),
+                    Some(Value::Object(b)),
+                );
             }
             (Target::Channel(ch), Page::ChPerms) => {
                 let Some(e) = &st.ow else { return };
@@ -1574,9 +1885,19 @@ impl RustCord {
 // ---- the screen --------------------------------------------------------------------
 
 impl RustCord {
-    fn ss_overlay(&self, ctx: &egui::Context, t: &Theme, st: &mut Ss, acts: &mut Vec<Act>, now: f64) {
+    fn ss_overlay(
+        &self,
+        ctx: &egui::Context,
+        t: &Theme,
+        st: &mut Ss,
+        acts: &mut Vec<Act>,
+        now: f64,
+    ) {
         let screen = ctx.screen_rect();
-        let rect = Rect::from_min_max(pos2(screen.left(), screen.top() + super::TITLE_BAR), screen.max);
+        let rect = Rect::from_min_max(
+            pos2(screen.left(), screen.top() + super::TITLE_BAR),
+            screen.max,
+        );
         // Discord: sidebar `flex: 1 0 218px`, content `flex: 1 1 800px`.
         let side_w = 218.0 + ((rect.width() - 1018.0) / 2.0).max(0.0);
         let side = Rect::from_min_max(rect.min, pos2(rect.left() + side_w, rect.bottom()));
@@ -1584,65 +1905,116 @@ impl RustCord {
         let col_w = (content.width() - 140.0).clamp(240.0, 740.0);
         let col_left = content.left() + 40.0;
 
-        egui::Area::new(egui::Id::new("server_settings")).order(Order::Foreground).fixed_pos(rect.min).constrain(false).show(ctx, |ui| {
-            // Covers the app: clicks and hover stop here.
-            ui.allocate_exact_size(rect.size(), Sense::click());
-            ui.painter().rect_filled(side, 0.0, t.bg_secondary);
-            ui.painter().rect_filled(content, 0.0, t.bg_primary);
+        egui::Area::new(egui::Id::new("server_settings"))
+            .order(Order::Foreground)
+            .fixed_pos(rect.min)
+            .constrain(false)
+            .show(ctx, |ui| {
+                // Covers the app: clicks and hover stop here.
+                ui.allocate_exact_size(rect.size(), Sense::click());
+                ui.painter().rect_filled(side, 0.0, t.bg_secondary);
+                ui.painter().rect_filled(content, 0.0, t.bg_primary);
 
-            let mut sui = ui.new_child(UiBuilder::new().max_rect(side).layout(Layout::top_down(Align::Min)));
-            ScrollArea::vertical().id_salt("ss_sidebar").auto_shrink([false, false]).drag_to_scroll(false).show(&mut sui, |ui| {
-                ui.add_space(60.0);
-                ui.horizontal(|ui| {
-                    ui.add_space((side_w - 218.0).max(0.0) + 20.0 - ui.spacing().item_spacing.x);
-                    ui.vertical(|ui| {
-                        ui.set_width(192.0);
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        self.ss_sidebar(ui, t, st, now);
+                let mut sui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(side)
+                        .layout(Layout::top_down(Align::Min)),
+                );
+                ScrollArea::vertical()
+                    .id_salt("ss_sidebar")
+                    .auto_shrink([false, false])
+                    .drag_to_scroll(false)
+                    .show(&mut sui, |ui| {
+                        ui.add_space(60.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(
+                                (side_w - 218.0).max(0.0) + 20.0 - ui.spacing().item_spacing.x,
+                            );
+                            ui.vertical(|ui| {
+                                ui.set_width(192.0);
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                self.ss_sidebar(ui, t, st, now);
+                            });
+                        });
+                        ui.add_space(60.0);
                     });
-                });
-                ui.add_space(60.0);
-            });
 
-            let mut cui = ui.new_child(UiBuilder::new().max_rect(content).layout(Layout::top_down(Align::Min)));
-            let key = (st.page, st.role_sel.is_some());
-            ScrollArea::vertical().id_salt(("ss_content", key)).auto_shrink([false, false]).drag_to_scroll(false).show(&mut cui, |ui| {
-                ui.add_space(60.0);
-                ui.horizontal(|ui| {
-                    ui.add_space(40.0 - ui.spacing().item_spacing.x);
-                    ui.vertical(|ui| {
-                        ui.set_width(col_w);
-                        if self.ss_pages(st.target).contains(&st.page) {
-                            self.ss_page(ui, t, st, acts, now);
-                        } else {
-                            title(ui, t, "Nothing to see here");
-                            help(ui, t, "You don't have permission to change these settings.");
-                        }
+                let mut cui = ui.new_child(
+                    UiBuilder::new()
+                        .max_rect(content)
+                        .layout(Layout::top_down(Align::Min)),
+                );
+                let key = (st.page, st.role_sel.is_some());
+                ScrollArea::vertical()
+                    .id_salt(("ss_content", key))
+                    .auto_shrink([false, false])
+                    .drag_to_scroll(false)
+                    .show(&mut cui, |ui| {
+                        ui.add_space(60.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space(40.0 - ui.spacing().item_spacing.x);
+                            ui.vertical(|ui| {
+                                ui.set_width(col_w);
+                                if self.ss_pages(st.target).contains(&st.page) {
+                                    self.ss_page(ui, t, st, acts, now);
+                                } else {
+                                    title(ui, t, "Nothing to see here");
+                                    help(
+                                        ui,
+                                        t,
+                                        "You don't have permission to change these settings.",
+                                    );
+                                }
+                            });
+                        });
+                        ui.add_space(140.0);
                     });
-                });
-                ui.add_space(140.0);
+
+                // ESC (top right of the content column).
+                let center = pos2(
+                    (col_left + col_w + 40.0 + 18.0).min(rect.right() - 34.0),
+                    rect.top() + 60.0 + 18.0,
+                );
+                let r = Rect::from_center_size(center, vec2(36.0, 36.0));
+                let resp = ui
+                    .interact(r, egui::Id::new("ss_esc"), Sense::click())
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                let color = if resp.hovered() {
+                    t.interactive_hover
+                } else {
+                    t.interactive_normal
+                };
+                if resp.hovered() {
+                    ui.painter().circle_filled(center, 18.0, overlay(0.12));
+                }
+                ui.painter()
+                    .circle_stroke(center, 17.0, Stroke::new(2.0_f32, color));
+                ui.painter().text(
+                    center,
+                    Align2::CENTER_CENTER,
+                    icon::CLOSE,
+                    icon_font(14.0),
+                    color,
+                );
+                ui.painter().text(
+                    center + vec2(0.0, 32.0),
+                    Align2::CENTER_CENTER,
+                    "ESC",
+                    bold_font(13.0),
+                    t.interactive_normal,
+                );
+                if resp.clicked() {
+                    acts.push(Act::Close);
+                }
+
+                if st.dirty() {
+                    let bar = Rect::from_min_max(
+                        pos2(col_left - 10.0, rect.bottom() - 72.0),
+                        pos2(col_left + col_w + 10.0, rect.bottom() - 20.0),
+                    );
+                    save_bar(ui, t, st, acts, bar, now);
+                }
             });
-
-            // ESC (top right of the content column).
-            let center = pos2((col_left + col_w + 40.0 + 18.0).min(rect.right() - 34.0), rect.top() + 60.0 + 18.0);
-            let r = Rect::from_center_size(center, vec2(36.0, 36.0));
-            let resp = ui.interact(r, egui::Id::new("ss_esc"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-            let color = if resp.hovered() { t.interactive_hover } else { t.interactive_normal };
-            if resp.hovered() {
-                ui.painter().circle_filled(center, 18.0, overlay(0.12));
-            }
-            ui.painter().circle_stroke(center, 17.0, Stroke::new(2.0_f32, color));
-            ui.painter().text(center, Align2::CENTER_CENTER, icon::CLOSE, icon_font(14.0), color);
-            ui.painter().text(center + vec2(0.0, 32.0), Align2::CENTER_CENTER, "ESC", bold_font(13.0), t.interactive_normal);
-            if resp.clicked() {
-                acts.push(Act::Close);
-            }
-
-            if st.dirty() {
-                let bar = Rect::from_min_max(pos2(col_left - 10.0, rect.bottom() - 72.0), pos2(col_left + col_w + 10.0, rect.bottom() - 20.0));
-                save_bar(ui, t, st, acts, bar, now);
-            }
-        });
     }
 
     fn ss_sidebar(&self, ui: &mut Ui, t: &Theme, st: &mut Ss, now: f64) {
@@ -1665,8 +2037,17 @@ impl RustCord {
         };
         match st.target {
             Target::Server(g) => {
-                let Some(gs) = self.store.guilds.get(&g) else { return };
-                side_header(ui, WidgetText::from(bold(gs.guild.name.to_uppercase()).size(12.0).color(t.text_muted)));
+                let Some(gs) = self.store.guilds.get(&g) else {
+                    return;
+                };
+                side_header(
+                    ui,
+                    WidgetText::from(
+                        bold(gs.guild.name.to_uppercase())
+                            .size(12.0)
+                            .color(t.text_muted),
+                    ),
+                );
                 item(ui, st, Page::Overview, "Server Profile");
                 item(ui, st, Page::Tag, "Server Tag");
                 item(ui, st, Page::Engagement, "Engagement");
@@ -1677,22 +2058,61 @@ impl RustCord {
                         return;
                     }
                     side_sep(ui, t);
-                    side_header(ui, WidgetText::from(bold(heading).size(12.0).color(t.text_muted)));
+                    side_header(
+                        ui,
+                        WidgetText::from(bold(heading).size(12.0).color(t.text_muted)),
+                    );
                     for (page, label) in items {
                         item(ui, st, *page, label);
                     }
                 };
-                group(ui, st, "EXPRESSION", &[(Page::Emoji, "Emoji"), (Page::Stickers, "Stickers"), (Page::Soundboard, "Soundboard")]);
-                group(ui, st, "PEOPLE", &[(Page::Members, "Members"), (Page::Roles, "Roles"), (Page::Invites, "Invites"), (Page::Access, "Access")]);
+                group(
+                    ui,
+                    st,
+                    "EXPRESSION",
+                    &[
+                        (Page::Emoji, "Emoji"),
+                        (Page::Stickers, "Stickers"),
+                        (Page::Soundboard, "Soundboard"),
+                    ],
+                );
+                group(
+                    ui,
+                    st,
+                    "PEOPLE",
+                    &[
+                        (Page::Members, "Members"),
+                        (Page::Roles, "Roles"),
+                        (Page::Invites, "Invites"),
+                        (Page::Access, "Access"),
+                    ],
+                );
                 group(ui, st, "APPS", &[(Page::Integrations, "Integrations")]);
-                group(ui, st, "MODERATION", &[(Page::Safety, "Safety Setup"), (Page::AuditLog, "Audit Log"), (Page::Bans, "Bans"), (Page::AutoMod, "AutoMod")]);
+                group(
+                    ui,
+                    st,
+                    "MODERATION",
+                    &[
+                        (Page::Safety, "Safety Setup"),
+                        (Page::AuditLog, "Audit Log"),
+                        (Page::Bans, "Bans"),
+                        (Page::AutoMod, "AutoMod"),
+                    ],
+                );
                 let community = super::guild_pages::has_feature(&gs.guild, "COMMUNITY");
                 group(
                     ui,
                     st,
                     "COMMUNITY",
                     &[
-                        (Page::Community, if community { "Community Overview" } else { "Enable Community" }),
+                        (
+                            Page::Community,
+                            if community {
+                                "Community Overview"
+                            } else {
+                                "Enable Community"
+                            },
+                        ),
                         (Page::Insights, "Server Insights"),
                         (Page::Template, "Server Template"),
                     ],
@@ -1700,25 +2120,52 @@ impl RustCord {
                 if self.ss_is_owner(g) {
                     side_sep(ui, t);
                     if side_item(ui, t, "Delete Server", false, true).clicked() {
-                        st.modal = Some(Modal::DeleteServer { typed: String::new() });
+                        st.modal = Some(Modal::DeleteServer {
+                            typed: String::new(),
+                        });
                     }
                 }
             }
             Target::Channel(c) => {
-                let Some(ch) = self.store.channels.get(&c) else { return };
-                let category = ch.parent_id.and_then(|p| self.store.channels.get(&p)).map(Store::channel_label).unwrap_or_default();
+                let Some(ch) = self.store.channels.get(&c) else {
+                    return;
+                };
+                let category = ch
+                    .parent_id
+                    .and_then(|p| self.store.channels.get(&p))
+                    .map(Store::channel_label)
+                    .unwrap_or_default();
                 let mut job = LayoutJob::default();
-                job.append(channel_glyph(ch.kind), 0.0, TextFormat { font_id: icon_font(11.0), color: t.text_muted, valign: Align::Center, ..Default::default() });
+                job.append(
+                    channel_glyph(ch.kind),
+                    0.0,
+                    TextFormat {
+                        font_id: icon_font(11.0),
+                        color: t.text_muted,
+                        valign: Align::Center,
+                        ..Default::default()
+                    },
+                );
                 job.append(
                     &Store::channel_label(ch).to_uppercase(),
                     4.0,
-                    TextFormat { font_id: bold_font(12.0), color: t.text_muted, valign: Align::Center, ..Default::default() },
+                    TextFormat {
+                        font_id: bold_font(12.0),
+                        color: t.text_muted,
+                        valign: Align::Center,
+                        ..Default::default()
+                    },
                 );
                 if !category.is_empty() {
                     job.append(
                         &category.to_uppercase(),
                         6.0,
-                        TextFormat { font_id: FontId::proportional(11.0), color: t.channel_default, valign: Align::Center, ..Default::default() },
+                        TextFormat {
+                            font_id: FontId::proportional(11.0),
+                            color: t.channel_default,
+                            valign: Align::Center,
+                            ..Default::default()
+                        },
                     );
                 }
                 side_header(ui, WidgetText::from(job));
@@ -1727,7 +2174,11 @@ impl RustCord {
                 item(ui, st, Page::ChInvites, "Invites");
                 if pages.contains(&Page::ChOverview) {
                     side_sep(ui, t);
-                    let label = if ch.kind == channel_kind::GUILD_CATEGORY { "Delete Category" } else { "Delete Channel" };
+                    let label = if ch.kind == channel_kind::GUILD_CATEGORY {
+                        "Delete Category"
+                    } else {
+                        "Delete Channel"
+                    };
                     if side_item(ui, t, label, false, true).clicked() {
                         st.modal = Some(Modal::DeleteChannel);
                     }
@@ -1756,20 +2207,39 @@ impl RustCord {
             (Target::Server(g), Page::Roles) => self.ss_roles(ui, t, st, acts, g, now),
             (Target::Server(g), Page::Emoji) => self.ss_emoji(ui, t, st, acts, g),
             (Target::Server(g), Page::Bans) => self.ss_bans(ui, t, st, acts, g),
-            (Target::Server(g), Page::Invites) => {
-                self.ss_invites(ui, t, st, acts, &tag_invites(g), &format!("/guilds/{g}/invites"), true)
-            }
+            (Target::Server(g), Page::Invites) => self.ss_invites(
+                ui,
+                t,
+                st,
+                acts,
+                &tag_invites(g),
+                &format!("/guilds/{g}/invites"),
+                true,
+            ),
             (Target::Channel(c), Page::ChOverview) => self.ss_channel_overview(ui, t, st, c),
             (Target::Channel(c), Page::ChPerms) => self.ss_channel_perms(ui, t, st, acts, c, now),
-            (Target::Channel(c), Page::ChInvites) => {
-                self.ss_invites(ui, t, st, acts, &tag_ch_invites(c), &format!("/channels/{c}/invites"), false)
-            }
+            (Target::Channel(c), Page::ChInvites) => self.ss_invites(
+                ui,
+                t,
+                st,
+                acts,
+                &tag_ch_invites(c),
+                &format!("/channels/{c}/invites"),
+                false,
+            ),
             _ => {}
         }
     }
 
     /// The loaded answer for `tag`; else a spinner, or the error and Try Again.
-    fn ss_loaded<'a>(&'a self, ui: &mut Ui, t: &Theme, tag: &str, path: &str, acts: &mut Vec<Act>) -> Option<&'a Value> {
+    fn ss_loaded<'a>(
+        &'a self,
+        ui: &mut Ui,
+        t: &Theme,
+        tag: &str,
+        path: &str,
+        acts: &mut Vec<Act>,
+    ) -> Option<&'a Value> {
         match self.api_result(tag) {
             Some(Ok(v)) => Some(v),
             Some(Err(e)) => {
@@ -1792,7 +2262,9 @@ impl RustCord {
 
     /// A server's channels of some kinds, in sidebar order, for dropdowns.
     fn ss_guild_channels(&self, g: Id, want: impl Fn(u8) -> bool) -> Vec<ChanOpt> {
-        let Some(gs) = self.store.guilds.get(&g) else { return Vec::new() };
+        let Some(gs) = self.store.guilds.get(&g) else {
+            return Vec::new();
+        };
         let mut v: Vec<((i32, i32, Id), ChanOpt)> = gs
             .channels
             .iter()
@@ -1801,7 +2273,14 @@ impl RustCord {
             .map(|c| {
                 let cat = c.parent_id.and_then(|p| self.store.channels.get(&p));
                 let key = (cat.map_or(-1, |p| p.position), c.position, c.id);
-                (key, ChanOpt { id: c.id, name: Store::channel_label(c), category: cat.map(Store::channel_label).unwrap_or_default() })
+                (
+                    key,
+                    ChanOpt {
+                        id: c.id,
+                        name: Store::channel_label(c),
+                        category: cat.map(Store::channel_label).unwrap_or_default(),
+                    },
+                )
             })
             .collect();
         v.sort_by_key(|(k, _)| *k);
@@ -1812,8 +2291,14 @@ impl RustCord {
 
     fn ss_overview(&self, ui: &mut Ui, t: &Theme, st: &mut Ss, acts: &mut Vec<Act>, g: Id) {
         title(ui, t, "Server Profile");
-        let Some(gs) = self.store.guilds.get(&g) else { return };
-        let Ss { guild, icon: icon_edit, .. } = st;
+        let Some(gs) = self.store.guilds.get(&g) else {
+            return;
+        };
+        let Ss {
+            guild,
+            icon: icon_edit,
+            ..
+        } = st;
         let Some(edit) = guild.as_mut() else {
             self.ss_loaded(ui, t, &tag_guild(g), &format!("/guilds/{g}"), acts);
             return;
@@ -1824,7 +2309,11 @@ impl RustCord {
             let (r, resp) = ui.allocate_exact_size(vec2(100.0, 100.0), Sense::click());
             let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
             match &*icon_edit {
-                IconEdit::New { uri, preview, .. } => egui::Image::from_bytes(uri.clone(), preview.clone()).rounding(50.0).paint_at(ui, r),
+                IconEdit::New { uri, preview, .. } => {
+                    egui::Image::from_bytes(uri.clone(), preview.clone())
+                        .rounding(50.0)
+                        .paint_at(ui, r)
+                }
                 IconEdit::Remove => paint_acronym(ui, t, r, &d.name),
                 IconEdit::Keep => match gs.guild.icon_url(256) {
                     Some(url) => egui::Image::new(url).rounding(50.0).paint_at(ui, r),
@@ -1832,8 +2321,15 @@ impl RustCord {
                 },
             }
             if resp.hovered() {
-                ui.painter().circle_filled(r.center(), 50.0, Color32::from_black_alpha(150));
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, "CHANGE\nICON", bold_font(11.0), Color32::WHITE);
+                ui.painter()
+                    .circle_filled(r.center(), 50.0, Color32::from_black_alpha(150));
+                ui.painter().text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    "CHANGE\nICON",
+                    bold_font(11.0),
+                    Color32::WHITE,
+                );
             }
             if resp.clicked() {
                 acts.push(Act::PickIcon);
@@ -1841,7 +2337,11 @@ impl RustCord {
             ui.add_space(12.0);
             ui.vertical(|ui| {
                 ui.set_width(180.0);
-                ui.label(RichText::new("We recommend an image of at least 512x512 for the server.").size(13.0).color(t.text_muted));
+                ui.label(
+                    RichText::new("We recommend an image of at least 512x512 for the server.")
+                        .size(13.0)
+                        .color(t.text_muted),
+                );
                 ui.add_space(10.0);
                 if btn(ui, t, Btn::Secondary, "Upload Image", true).clicked() {
                     acts.push(Act::PickIcon);
@@ -1862,7 +2362,16 @@ impl RustCord {
             ui.vertical(|ui| {
                 section(ui, t, "SERVER NAME");
                 let w = ui.available_width();
-                input(ui, t, egui::Id::new("ss_guild_name"), &mut d.name, "", 1, 100, w);
+                input(
+                    ui,
+                    t,
+                    egui::Id::new("ss_guild_name"),
+                    &mut d.name,
+                    "",
+                    1,
+                    100,
+                    w,
+                );
             });
         });
 
@@ -1871,7 +2380,16 @@ impl RustCord {
         help(ui, t, "How did your server get started? Why should people join? Shown in server invites and, for Community servers, in Server Discovery.");
         ui.add_space(8.0);
         let w = ui.available_width();
-        input(ui, t, egui::Id::new("ss_guild_description"), &mut d.description, "Tell people what your server is about", 3, 120, w);
+        input(
+            ui,
+            t,
+            egui::Id::new("ss_guild_description"),
+            &mut d.description,
+            "Tell people what your server is about",
+            3,
+            120,
+            w,
+        );
     }
 
     // ---- Server → Engagement ------------------------------------------------------------
@@ -1889,7 +2407,11 @@ impl RustCord {
         let text = self.ss_guild_channels(g, |k| k == channel_kind::GUILD_TEXT);
 
         section(ui, t, "SYSTEM MESSAGES");
-        help(ui, t, "Configure system event messages sent to your server.");
+        help(
+            ui,
+            t,
+            "Configure system event messages sent to your server.",
+        );
         ui.add_space(12.0);
         for (bit, label) in SYSTEM_FLAGS {
             let mut on = d.system_flags & bit == 0;
@@ -1903,9 +2425,21 @@ impl RustCord {
         }
         ui.add_space(8.0);
         section(ui, t, "SYSTEM MESSAGES CHANNEL");
-        channel_combo(ui, t, "ss_system_channel", &mut d.system_channel, &text, "No System Messages", false);
+        channel_combo(
+            ui,
+            t,
+            "ss_system_channel",
+            &mut d.system_channel,
+            &text,
+            "No System Messages",
+            false,
+        );
         ui.add_space(8.0);
-        help(ui, t, "This is the channel that we send system event messages to.");
+        help(
+            ui,
+            t,
+            "This is the channel that we send system event messages to.",
+        );
 
         divider(ui, t);
         section(ui, t, "DEFAULT NOTIFICATION SETTINGS");
@@ -1921,12 +2455,24 @@ impl RustCord {
             }
         }
         ui.add_space(6.0);
-        help(ui, t, "We highly recommend setting this to only @mentions for a Community Server.");
+        help(
+            ui,
+            t,
+            "We highly recommend setting this to only @mentions for a Community Server.",
+        );
 
         divider(ui, t);
         ui.columns(2, |cols| {
             section(&mut cols[0], t, "INACTIVE CHANNEL");
-            channel_combo(&mut cols[0], t, "ss_afk_channel", &mut d.afk_channel, &voice, "No Inactive Channel", true);
+            channel_combo(
+                &mut cols[0],
+                t,
+                "ss_afk_channel",
+                &mut d.afk_channel,
+                &voice,
+                "No Inactive Channel",
+                true,
+            );
             section(&mut cols[1], t, "INACTIVE TIME-OUT");
             let label = AFK_TIMEOUTS
                 .iter()
@@ -1934,13 +2480,22 @@ impl RustCord {
                 .map(|(_, l)| l.to_string())
                 .unwrap_or_else(|| format!("{} minutes", d.afk_timeout / 60));
             let w = cols[1].available_width();
-            combo(&mut cols[1], "ss_afk_timeout", w, WidgetText::from(label), |ui| {
-                for (secs, label) in AFK_TIMEOUTS {
-                    if ui.selectable_label(d.afk_timeout == *secs, *label).clicked() {
-                        d.afk_timeout = *secs;
+            combo(
+                &mut cols[1],
+                "ss_afk_timeout",
+                w,
+                WidgetText::from(label),
+                |ui| {
+                    for (secs, label) in AFK_TIMEOUTS {
+                        if ui
+                            .selectable_label(d.afk_timeout == *secs, *label)
+                            .clicked()
+                        {
+                            d.afk_timeout = *secs;
+                        }
                     }
-                }
-            });
+                },
+            );
         });
         ui.add_space(8.0);
         help(
@@ -1961,29 +2516,59 @@ impl RustCord {
                 let mut channel = vid(w, "channel_id");
                 if switch_row(ui, t, "Enable Server Widget", None, &mut on) {
                     let body = json!({ "enabled": on, "channel_id": opt_id(channel) });
-                    acts.push(Act::Run(Box::new(move |app: &mut RustCord| app.api(&tag_widget(g), Method::PATCH, format!("/guilds/{g}/widget"), Some(body)))));
+                    acts.push(Act::Run(Box::new(move |app: &mut RustCord| {
+                        app.api(
+                            &tag_widget(g),
+                            Method::PATCH,
+                            format!("/guilds/{g}/widget"),
+                            Some(body),
+                        )
+                    })));
                 }
                 help(ui, t, "By enabling the widget, your server profile will be visible to others outside your server members.");
                 if on {
                     ui.add_space(12.0);
                     section(ui, t, "INVITE CHANNEL");
                     let before = channel;
-                    channel_combo(ui, t, "ss_widget_channel", &mut channel, &text, "No Invite", false);
+                    channel_combo(
+                        ui,
+                        t,
+                        "ss_widget_channel",
+                        &mut channel,
+                        &text,
+                        "No Invite",
+                        false,
+                    );
                     if channel != before {
                         let body = json!({ "enabled": true, "channel_id": opt_id(channel) });
-                        acts.push(Act::Run(Box::new(move |app: &mut RustCord| app.api(&tag_widget(g), Method::PATCH, format!("/guilds/{g}/widget"), Some(body)))));
+                        acts.push(Act::Run(Box::new(move |app: &mut RustCord| {
+                            app.api(
+                                &tag_widget(g),
+                                Method::PATCH,
+                                format!("/guilds/{g}/widget"),
+                                Some(body),
+                            )
+                        })));
                     }
                     ui.add_space(8.0);
                     let id = g.to_string();
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("Server ID  {id}")).size(13.0).color(t.text_muted));
+                        ui.label(
+                            RichText::new(format!("Server ID  {id}"))
+                                .size(13.0)
+                                .color(t.text_muted),
+                        );
                         if link(ui, "Copy", t.text_link).clicked() {
                             ui.ctx().copy_text(id.clone());
                         }
                     });
                     let api = format!("https://discord.com/api/guilds/{g}/widget.json");
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("JSON API  {api}")).size(13.0).color(t.text_muted));
+                        ui.label(
+                            RichText::new(format!("JSON API  {api}"))
+                                .size(13.0)
+                                .color(t.text_muted),
+                        );
                         if link(ui, "Copy", t.text_link).clicked() {
                             ui.ctx().copy_text(api.clone());
                         }
@@ -1991,13 +2576,18 @@ impl RustCord {
                 }
             }
             Some(Err(e)) => {
-                ui.label(RichText::new(format!("Couldn't load the widget settings: {e}")).color(t.danger));
+                ui.label(
+                    RichText::new(format!("Couldn't load the widget settings: {e}"))
+                        .color(t.danger),
+                );
                 if btn(ui, t, Btn::Secondary, "Try Again", true).clicked() {
                     acts.push(Act::Refetch(wtag, format!("/guilds/{g}/widget")));
                 }
             }
             None => {
-                acts.push(Act::Run(Box::new(move |app: &mut RustCord| app.api_get_once(&tag_widget(g), format!("/guilds/{g}/widget")))));
+                acts.push(Act::Run(Box::new(move |app: &mut RustCord| {
+                    app.api_get_once(&tag_widget(g), format!("/guilds/{g}/widget"))
+                })));
                 ui.spinner();
             }
         }
@@ -2007,7 +2597,9 @@ impl RustCord {
 
     fn ss_boost_perks(&self, ui: &mut Ui, t: &Theme, st: &mut Ss, acts: &mut Vec<Act>, g: Id) {
         title(ui, t, "Boost Perks");
-        let Some(gs) = self.store.guilds.get(&g) else { return };
+        let Some(gs) = self.store.guilds.get(&g) else {
+            return;
+        };
         let Some(edit) = st.guild.as_mut() else {
             self.ss_loaded(ui, t, &tag_guild(g), &format!("/guilds/{g}"), acts);
             return;
@@ -2074,7 +2666,11 @@ impl RustCord {
         // Custom invite link (Level 3 / VANITY_URL).
         divider(ui, t);
         ui.horizontal(|ui| {
-            ui.label(bold("Custom Invite Link").size(16.0).color(t.header_primary));
+            ui.label(
+                bold("Custom Invite Link")
+                    .size(16.0)
+                    .color(t.header_primary),
+            );
             ui.label(RichText::new("LVL 3").size(11.0).color(t.text_muted));
         });
         ui.add_space(6.0);
@@ -2095,27 +2691,59 @@ impl RustCord {
         }
         let vtag = format!("ss:vanity:{g}");
         let Some(Ok(v)) = self.api_result(&vtag) else {
-            acts.push(Act::Run(Box::new(move |app: &mut RustCord| app.api_get_once(&format!("ss:vanity:{g}"), format!("/guilds/{g}/vanity-url")))));
+            acts.push(Act::Run(Box::new(move |app: &mut RustCord| {
+                app.api_get_once(&format!("ss:vanity:{g}"), format!("/guilds/{g}/vanity-url"))
+            })));
             ui.spinner();
             return;
         };
         let current = vstr(v, "code").to_string();
         let uses = vu64(v, "uses");
         let id = egui::Id::new(("ss_vanity", g.0));
-        let mut code = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| current.clone());
+        let mut code = ui
+            .data(|d| d.get_temp::<String>(id))
+            .unwrap_or_else(|| current.clone());
         ui.horizontal(|ui| {
             ui.label(RichText::new("discord.gg/").color(t.text_muted));
-            input(ui, t, id.with("edit"), &mut code, "your-server", 1, 25, 220.0);
+            input(
+                ui,
+                t,
+                id.with("edit"),
+                &mut code,
+                "your-server",
+                1,
+                25,
+                220.0,
+            );
             let changed = code.trim() != current;
-            if btn(ui, t, Btn::Primary, "Save", changed && !code.trim().is_empty()).clicked() {
+            if btn(
+                ui,
+                t,
+                Btn::Primary,
+                "Save",
+                changed && !code.trim().is_empty(),
+            )
+            .clicked()
+            {
                 let body = json!({ "code": code.trim() });
-                acts.push(Act::Run(Box::new(move |app: &mut RustCord| app.api(&format!("ss:vanity:{g}"), Method::PATCH, format!("/guilds/{g}/vanity-url"), Some(body)))));
+                acts.push(Act::Run(Box::new(move |app: &mut RustCord| {
+                    app.api(
+                        &format!("ss:vanity:{g}"),
+                        Method::PATCH,
+                        format!("/guilds/{g}/vanity-url"),
+                        Some(body),
+                    )
+                })));
             }
         });
         ui.data_mut(|d| d.insert_temp(id, code));
         if !current.is_empty() {
             ui.add_space(6.0);
-            help(ui, t, &format!("discord.gg/{current} has been used {uses} times."));
+            help(
+                ui,
+                t,
+                &format!("discord.gg/{current} has been used {uses} times."),
+            );
         }
     }
 
@@ -2142,17 +2770,41 @@ impl RustCord {
         let can_manage = self.store.guild_perms(g) & MANAGE_ROLES != 0;
 
         title(ui, t, "Roles");
-        help(ui, t, "Use roles to group your server members and assign permissions.");
+        help(
+            ui,
+            t,
+            "Use roles to group your server members and assign permissions.",
+        );
         ui.add_space(16.0);
 
         // @everyone: "Default Permissions".
         let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 68.0), Sense::click());
         let resp = resp.on_hover_cursor(CursorIcon::PointingHand);
-        ui.painter().rect_filled(r, 8.0, if resp.hovered() { overlay(0.12) } else { overlay(0.06) });
+        ui.painter().rect_filled(
+            r,
+            8.0,
+            if resp.hovered() {
+                overlay(0.12)
+            } else {
+                overlay(0.06)
+            },
+        );
         let c = pos2(r.left() + 34.0, r.center().y);
         ui.painter().circle_filled(c, 20.0, overlay(0.16));
-        ui.painter().text(c, Align2::CENTER_CENTER, icon::PEOPLE, icon_font(18.0), t.header_primary);
-        ui.painter().text(pos2(r.left() + 68.0, r.center().y - 10.0), Align2::LEFT_CENTER, "Default Permissions", bold_font(16.0), t.header_primary);
+        ui.painter().text(
+            c,
+            Align2::CENTER_CENTER,
+            icon::PEOPLE,
+            icon_font(18.0),
+            t.header_primary,
+        );
+        ui.painter().text(
+            pos2(r.left() + 68.0, r.center().y - 10.0),
+            Align2::LEFT_CENTER,
+            "Default Permissions",
+            bold_font(16.0),
+            t.header_primary,
+        );
         ui.painter().text(
             pos2(r.left() + 68.0, r.center().y + 11.0),
             Align2::LEFT_CENTER,
@@ -2160,7 +2812,13 @@ impl RustCord {
             FontId::proportional(13.0),
             t.text_muted,
         );
-        ui.painter().text(pos2(r.right() - 20.0, r.center().y), Align2::CENTER_CENTER, icon::CHEVRON, icon_font(12.0), t.interactive_normal);
+        ui.painter().text(
+            pos2(r.right() - 20.0, r.center().y),
+            Align2::CENTER_CENTER,
+            icon::CHEVRON,
+            icon_font(12.0),
+            t.interactive_normal,
+        );
         if resp.clicked() {
             st.role_sel = Some(g);
             st.role_perms_tab = true;
@@ -2170,30 +2828,85 @@ impl RustCord {
         let creating = st.busy(|p| matches!(p, Pending::CreateRole));
         ui.horizontal(|ui| {
             let w = ui.available_width() - 140.0;
-            input(ui, t, egui::Id::new("ss_role_search"), &mut st.role_search, "Search Roles", 1, 100, w);
+            input(
+                ui,
+                t,
+                egui::Id::new("ss_role_search"),
+                &mut st.role_search,
+                "Search Roles",
+                1,
+                100,
+                w,
+            );
             ui.add_space(8.0);
-            if btn(ui, t, Btn::Primary, if creating { "Creating…" } else { "Create Role" }, can_manage && !creating).clicked() {
+            if btn(
+                ui,
+                t,
+                Btn::Primary,
+                if creating {
+                    "Creating…"
+                } else {
+                    "Create Role"
+                },
+                can_manage && !creating,
+            )
+            .clicked()
+            {
                 acts.push(Act::CreateRole);
             }
         });
         ui.add_space(8.0);
-        help(ui, t, "Members use the colour of the highest role they have on this list.");
+        help(
+            ui,
+            t,
+            "Members use the colour of the highest role they have on this list.",
+        );
         ui.add_space(16.0);
 
         let q = st.role_search.trim().to_lowercase();
-        let list: Vec<&RoleRow> = roles.iter().filter(|r| r.id != g && (q.is_empty() || r.name.to_lowercase().contains(&q))).collect();
+        let list: Vec<&RoleRow> = roles
+            .iter()
+            .filter(|r| r.id != g && (q.is_empty() || r.name.to_lowercase().contains(&q)))
+            .collect();
         let w = ui.available_width();
         let (hr, _) = ui.allocate_exact_size(vec2(w, 26.0), Sense::hover());
         let total = roles.iter().filter(|r| r.id != g).count();
-        ui.painter().text(hr.left_center(), Align2::LEFT_CENTER, format!("ROLES — {total}"), bold_font(12.0), t.header_secondary);
-        ui.painter().text(pos2(hr.right() - 170.0, hr.center().y), Align2::LEFT_CENTER, "MEMBERS", bold_font(12.0), t.header_secondary);
+        ui.painter().text(
+            hr.left_center(),
+            Align2::LEFT_CENTER,
+            format!("ROLES — {total}"),
+            bold_font(12.0),
+            t.header_secondary,
+        );
+        ui.painter().text(
+            pos2(hr.right() - 170.0, hr.center().y),
+            Align2::LEFT_CENTER,
+            "MEMBERS",
+            bold_font(12.0),
+            t.header_secondary,
+        );
         if self.api_busy(&tag_counts(g)) {
-            ui.put(Rect::from_center_size(pos2(hr.right() - 92.0, hr.center().y), vec2(12.0, 12.0)), egui::Spinner::new().size(12.0));
+            ui.put(
+                Rect::from_center_size(pos2(hr.right() - 92.0, hr.center().y), vec2(12.0, 12.0)),
+                egui::Spinner::new().size(12.0),
+            );
         }
-        ui.painter().hline(hr.x_range(), hr.bottom(), Stroke::new(1.0_f32, t.border_subtle));
+        ui.painter().hline(
+            hr.x_range(),
+            hr.bottom(),
+            Stroke::new(1.0_f32, t.border_subtle),
+        );
         if list.is_empty() {
             ui.add_space(16.0);
-            help(ui, t, if total == 0 { "No roles yet. Create one to get started." } else { "No roles match your search." });
+            help(
+                ui,
+                t,
+                if total == 0 {
+                    "No roles yet. Create one to get started."
+                } else {
+                    "No roles match your search."
+                },
+            );
         }
         for r in list {
             let (row, resp) = ui.allocate_exact_size(vec2(w, 50.0), Sense::click());
@@ -2206,31 +2919,96 @@ impl RustCord {
                 p.rect_filled(row.shrink2(vec2(0.0, 2.0)), 6.0, overlay(0.06));
             }
             let col = role_color(r.color);
-            p.text(pos2(row.left() + 18.0, row.center().y), Align2::CENTER_CENTER, icon::SHIELD, icon_font(16.0), col);
-            let name_clip = ui.painter_at(Rect::from_min_max(row.min, pos2(row.right() - 190.0, row.bottom())));
-            name_clip.text(pos2(row.left() + 40.0, row.center().y), Align2::LEFT_CENTER, &r.name, bold_font(15.0), t.header_primary);
+            p.text(
+                pos2(row.left() + 18.0, row.center().y),
+                Align2::CENTER_CENTER,
+                icon::SHIELD,
+                icon_font(16.0),
+                col,
+            );
+            let name_clip = ui.painter_at(Rect::from_min_max(
+                row.min,
+                pos2(row.right() - 190.0, row.bottom()),
+            ));
+            name_clip.text(
+                pos2(row.left() + 40.0, row.center().y),
+                Align2::LEFT_CENTER,
+                &r.name,
+                bold_font(15.0),
+                t.header_primary,
+            );
             if !self.ss_can_edit_role(g, r) {
                 let g2 = p.layout_no_wrap(r.name.clone(), bold_font(15.0), t.header_primary);
                 let x = (row.left() + 40.0 + g2.size().x + 14.0).min(row.right() - 200.0);
-                p.text(pos2(x, row.center().y), Align2::CENTER_CENTER, "\u{E72E}", icon_font(12.0), t.text_muted);
+                p.text(
+                    pos2(x, row.center().y),
+                    Align2::CENTER_CENTER,
+                    "\u{E72E}",
+                    icon_font(12.0),
+                    t.text_muted,
+                );
             }
-            if let Some(n) = counts.and_then(|c| c.get(r.id.to_string())).and_then(Value::as_u64) {
-                p.text(pos2(row.right() - 170.0, row.center().y), Align2::LEFT_CENTER, icon::PROFILE, icon_font(13.0), t.interactive_normal);
-                p.text(pos2(row.right() - 150.0, row.center().y), Align2::LEFT_CENTER, n.to_string(), FontId::proportional(14.0), t.text_normal);
+            if let Some(n) = counts
+                .and_then(|c| c.get(r.id.to_string()))
+                .and_then(Value::as_u64)
+            {
+                p.text(
+                    pos2(row.right() - 170.0, row.center().y),
+                    Align2::LEFT_CENTER,
+                    icon::PROFILE,
+                    icon_font(13.0),
+                    t.interactive_normal,
+                );
+                p.text(
+                    pos2(row.right() - 150.0, row.center().y),
+                    Align2::LEFT_CENTER,
+                    n.to_string(),
+                    FontId::proportional(14.0),
+                    t.text_normal,
+                );
             }
             let pen = pos2(row.right() - 22.0, row.center().y);
-            p.circle_filled(pen, 16.0, if resp.hovered() { overlay(0.2) } else { overlay(0.12) });
-            p.text(pen, Align2::CENTER_CENTER, icon::EDIT, icon_font(13.0), t.interactive_normal);
-            p.hline(row.x_range(), row.bottom(), Stroke::new(1.0_f32, t.border_subtle));
-            let target=rencord::commands::MenuTarget::Role{guild:g,role:r.id};
-            let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
-            let commands=self.rencord.menu_commands(target,&view);
-            if !commands.is_empty(){
-                resp.context_menu(|ui|{
-                    for token in commands{if ui.button(token.label()).clicked(){
-                        acts.push(Act::Run(Box::new(move |app|app.run_plugin_menu_command(target,token))));
-                        ui.close_menu();
-                    }}
+            p.circle_filled(
+                pen,
+                16.0,
+                if resp.hovered() {
+                    overlay(0.2)
+                } else {
+                    overlay(0.12)
+                },
+            );
+            p.text(
+                pen,
+                Align2::CENTER_CENTER,
+                icon::EDIT,
+                icon_font(13.0),
+                t.interactive_normal,
+            );
+            p.hline(
+                row.x_range(),
+                row.bottom(),
+                Stroke::new(1.0_f32, t.border_subtle),
+            );
+            let target = rencord::commands::MenuTarget::Role {
+                guild: g,
+                role: r.id,
+            };
+            let view = crate::plugin_host::View::new(
+                &self.store,
+                self.current_channel,
+                self.current_guild,
+            );
+            let commands = self.rencord.menu_commands(target, &view);
+            if !commands.is_empty() {
+                resp.context_menu(|ui| {
+                    for token in commands {
+                        if ui.button(token.label()).clicked() {
+                            acts.push(Act::Run(Box::new(move |app| {
+                                app.run_plugin_menu_command(target, token)
+                            })));
+                            ui.close_menu();
+                        }
+                    }
                 });
             }
             if resp.clicked() {
@@ -2240,7 +3018,15 @@ impl RustCord {
         }
     }
 
-    fn ss_role_editor(&self, ui: &mut Ui, t: &Theme, st: &mut Ss, g: Id, roles: &[RoleRow], now: f64) {
+    fn ss_role_editor(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        st: &mut Ss,
+        g: Id,
+        roles: &[RoleRow],
+        now: f64,
+    ) {
         let Some(sel) = st.role_sel else { return };
         let Some(role) = roles.iter().find(|r| r.id == sel) else {
             st.role_sel = None;
@@ -2250,7 +3036,10 @@ impl RustCord {
         if st.role.as_ref().map(|e| e.orig.id) != Some(sel) {
             // From the full REST copy: the list rows don't keep every field.
             let d = match self.api_result(&tag_roles(g)) {
-                Some(Ok(Value::Array(list))) => list.iter().find(|r| vid(r, "id") == Some(sel)).map(RoleDraft::from_value),
+                Some(Ok(Value::Array(list))) => list
+                    .iter()
+                    .find(|r| vid(r, "id") == Some(sel))
+                    .map(RoleDraft::from_value),
                 _ => None,
             };
             let Some(d) = d else { return };
@@ -2271,10 +3060,20 @@ impl RustCord {
                     st.role_sel = None;
                 }
                 ui.add_space(12.0);
-                let order = roles.iter().filter(|r| r.id != g).chain(roles.iter().filter(|r| r.id == g));
+                let order = roles
+                    .iter()
+                    .filter(|r| r.id != g)
+                    .chain(roles.iter().filter(|r| r.id == g));
                 for r in order {
-                    let label = if r.id == g { "@everyone" } else { r.name.as_str() };
-                    if role_list_row(ui, t, label, r.color, r.id == sel).clicked() && r.id != sel && st.can_leave(now) {
+                    let label = if r.id == g {
+                        "@everyone"
+                    } else {
+                        r.name.as_str()
+                    };
+                    if role_list_row(ui, t, label, r.color, r.id == sel).clicked()
+                        && r.id != sel
+                        && st.can_leave(now)
+                    {
                         st.role_sel = Some(r.id);
                         if r.id == g {
                             st.role_perms_tab = true;
@@ -2289,13 +3088,41 @@ impl RustCord {
                     // Switched this frame; drawn next frame.
                     return;
                 }
-                let Ss { role: role_edit, hex, perm_search, role_perms_tab, modal, .. } = &mut *st;
-                let Some(edit) = role_edit.as_mut() else { return };
-                let heading = if everyone { "@EVERYONE".to_string() } else { edit.cur.name.to_uppercase() };
-                ui.add(Label::new(bold(format!("EDIT ROLE — {heading}")).size(12.0).color(t.header_secondary)).truncate());
+                let Ss {
+                    role: role_edit,
+                    hex,
+                    perm_search,
+                    role_perms_tab,
+                    modal,
+                    ..
+                } = &mut *st;
+                let Some(edit) = role_edit.as_mut() else {
+                    return;
+                };
+                let heading = if everyone {
+                    "@EVERYONE".to_string()
+                } else {
+                    edit.cur.name.to_uppercase()
+                };
+                ui.add(
+                    Label::new(
+                        bold(format!("EDIT ROLE — {heading}"))
+                            .size(12.0)
+                            .color(t.header_secondary),
+                    )
+                    .truncate(),
+                );
                 ui.add_space(12.0);
-                let names: &[&str] = if everyone { &["Permissions"] } else { &["Display", "Permissions"] };
-                let current = if everyone || *role_perms_tab { names.len() - 1 } else { 0 };
+                let names: &[&str] = if everyone {
+                    &["Permissions"]
+                } else {
+                    &["Display", "Permissions"]
+                };
+                let current = if everyone || *role_perms_tab {
+                    names.len() - 1
+                } else {
+                    0
+                };
                 if let Some(i) = tabs(ui, t, names, current) {
                     *role_perms_tab = everyone || i == 1;
                 }
@@ -2316,7 +3143,10 @@ impl RustCord {
                     if editable {
                         divider(ui, t);
                         if btn(ui, t, Btn::Danger, "Delete Role", true).clicked() {
-                            *modal = Some(Modal::DeleteRole { id: sel, name: role.name.clone() });
+                            *modal = Some(Modal::DeleteRole {
+                                id: sel,
+                                name: role.name.clone(),
+                            });
                         }
                     }
                 }
@@ -2363,22 +3193,55 @@ impl RustCord {
         let can_create = perms & (CREATE_GUILD_EXPRESSIONS | MANAGE_GUILD_EXPRESSIONS) != 0;
         let manage_all = perms & MANAGE_GUILD_EXPRESSIONS != 0;
         let uploading = st.busy(|p| matches!(p, Pending::UploadEmoji));
-        if btn(ui, t, Btn::Primary, if uploading { "Uploading…" } else { "Upload Emoji" }, can_create && !uploading).clicked() {
+        if btn(
+            ui,
+            t,
+            Btn::Primary,
+            if uploading {
+                "Uploading…"
+            } else {
+                "Upload Emoji"
+            },
+            can_create && !uploading,
+        )
+        .clicked()
+        {
             acts.push(Act::UploadEmoji);
         }
         divider(ui, t);
 
-        let Some(v) = self.ss_loaded(ui, t, &tag_emojis(g), &format!("/guilds/{g}/emojis"), acts) else { return };
+        let Some(v) = self.ss_loaded(ui, t, &tag_emojis(g), &format!("/guilds/{g}/emojis"), acts)
+        else {
+            return;
+        };
         let list: &[Value] = v.as_array().map(Vec::as_slice).unwrap_or(&[]);
         let me = self.store.me_id();
         let esc = ui.input(|i| i.key_pressed(Key::Escape));
         for animated in [false, true] {
-            let items: Vec<&Value> = list.iter().filter(|e| vbool(e, "animated") == animated).collect();
+            let items: Vec<&Value> = list
+                .iter()
+                .filter(|e| vbool(e, "animated") == animated)
+                .collect();
             let label = if animated { "Animated Emoji" } else { "Emoji" };
-            ui.label(bold(format!("{label} — {} slots available", slots.saturating_sub(items.len()))).size(16.0).color(t.header_primary));
+            ui.label(
+                bold(format!(
+                    "{label} — {} slots available",
+                    slots.saturating_sub(items.len())
+                ))
+                .size(16.0)
+                .color(t.header_primary),
+            );
             ui.add_space(12.0);
             if items.is_empty() {
-                help(ui, t, if animated { "No animated emoji yet." } else { "No emoji yet. Upload one to get started." });
+                help(
+                    ui,
+                    t,
+                    if animated {
+                        "No animated emoji yet."
+                    } else {
+                        "No emoji yet. Upload one to get started."
+                    },
+                );
                 ui.add_space(28.0);
                 continue;
             }
@@ -2386,10 +3249,24 @@ impl RustCord {
             let (hr, _) = ui.allocate_exact_size(vec2(w, 26.0), Sense::hover());
             let name_x = hr.left() + 72.0;
             let user_x = hr.left() + w * 0.5;
-            for (x, h) in [(hr.left(), "IMAGE"), (name_x, "NAME"), (user_x, "UPLOADED BY")] {
-                ui.painter().text(pos2(x, hr.center().y), Align2::LEFT_CENTER, h, bold_font(12.0), t.header_secondary);
+            for (x, h) in [
+                (hr.left(), "IMAGE"),
+                (name_x, "NAME"),
+                (user_x, "UPLOADED BY"),
+            ] {
+                ui.painter().text(
+                    pos2(x, hr.center().y),
+                    Align2::LEFT_CENTER,
+                    h,
+                    bold_font(12.0),
+                    t.header_secondary,
+                );
             }
-            ui.painter().hline(hr.x_range(), hr.bottom(), Stroke::new(1.0_f32, t.border_subtle));
+            ui.painter().hline(
+                hr.x_range(),
+                hr.bottom(),
+                Stroke::new(1.0_f32, t.border_subtle),
+            );
             for e in items {
                 let Some(id) = vid(e, "id") else { continue };
                 let name = vstr(e, "name");
@@ -2398,25 +3275,43 @@ impl RustCord {
                     continue;
                 }
                 let user = e.get("user").and_then(|u| User::deserialize(u).ok());
-                let can = manage_all || (can_create && user.as_ref().is_some_and(|u| Some(u.id) == me));
+                let can =
+                    manage_all || (can_create && user.as_ref().is_some_and(|u| Some(u.id) == me));
                 let hovered = ui.rect_contains_pointer(row);
                 if hovered {
-                    ui.painter().rect_filled(row.shrink2(vec2(0.0, 2.0)), 6.0, overlay(0.06));
+                    ui.painter()
+                        .rect_filled(row.shrink2(vec2(0.0, 2.0)), 6.0, overlay(0.06));
                 }
-                let img = Rect::from_center_size(pos2(row.left() + 24.0, row.center().y), vec2(32.0, 32.0));
+                let img = Rect::from_center_size(
+                    pos2(row.left() + 24.0, row.center().y),
+                    vec2(32.0, 32.0),
+                );
                 egui::Image::new(super::emoji_img(id, animated, 64)).paint_at(ui, img);
 
                 // Name: click to rename (Enter or click away saves, Esc cancels).
-                let name_rect = Rect::from_min_max(pos2(name_x - 8.0, row.top() + 10.0), pos2(user_x - 16.0, row.bottom() - 10.0));
+                let name_rect = Rect::from_min_max(
+                    pos2(name_x - 8.0, row.top() + 10.0),
+                    pos2(user_x - 16.0, row.bottom() - 10.0),
+                );
                 let edit_id = egui::Id::new(("ss_emoji_name", id.0));
                 let editing = st.emoji_edit.as_ref().is_some_and(|(eid, _)| *eid == id);
                 if editing {
-                    ui.painter().rect(name_rect, 8.0, Color32::from_black_alpha(31), Stroke::new(1.0_f32, t.text_link));
+                    ui.painter().rect(
+                        name_rect,
+                        8.0,
+                        Color32::from_black_alpha(31),
+                        Stroke::new(1.0_f32, t.text_link),
+                    );
                     let mut done = false;
                     if let Some((_, text)) = st.emoji_edit.as_mut() {
                         let r = ui.put(
                             name_rect.shrink2(vec2(8.0, 4.0)),
-                            TextEdit::singleline(text).id(edit_id).frame(false).char_limit(32).font(FontId::proportional(15.0)).text_color(t.text_normal),
+                            TextEdit::singleline(text)
+                                .id(edit_id)
+                                .frame(false)
+                                .char_limit(32)
+                                .font(FontId::proportional(15.0))
+                                .text_color(t.text_normal),
                         );
                         text.retain(|c| c.is_ascii_alphanumeric() || c == '_');
                         done = r.lost_focus();
@@ -2430,16 +3325,31 @@ impl RustCord {
                     }
                 } else {
                     let sense = if can { Sense::click() } else { Sense::hover() };
-                    let r = ui.interact(name_rect, egui::Id::new(("ss_emoji_name_btn", id.0)), sense);
+                    let r =
+                        ui.interact(name_rect, egui::Id::new(("ss_emoji_name_btn", id.0)), sense);
                     if can && r.hovered() {
-                        ui.painter().rect(name_rect, 8.0, Color32::from_black_alpha(31), Stroke::new(1.0_f32, overlay(0.2)));
+                        ui.painter().rect(
+                            name_rect,
+                            8.0,
+                            Color32::from_black_alpha(31),
+                            Stroke::new(1.0_f32, overlay(0.2)),
+                        );
                     }
                     let p = ui.painter_at(name_rect);
-                    p.text(pos2(name_rect.left() + 8.0, name_rect.center().y), Align2::LEFT_CENTER, format!(":{name}:"), FontId::proportional(15.0), t.text_normal);
+                    p.text(
+                        pos2(name_rect.left() + 8.0, name_rect.center().y),
+                        Align2::LEFT_CENTER,
+                        format!(":{name}:"),
+                        FontId::proportional(15.0),
+                        t.text_normal,
+                    );
                     if can && r.clicked() {
                         // Renaming another one: keep what was typed there.
                         if let Some((other, new)) = st.emoji_edit.take() {
-                            let old = list.iter().find(|e| vid(e, "id") == Some(other)).map(|e| vstr(e, "name"));
+                            let old = list
+                                .iter()
+                                .find(|e| vid(e, "id") == Some(other))
+                                .map(|e| vstr(e, "name"));
                             if old.is_some_and(|o| o != new) && valid_emoji_name(&new) {
                                 acts.push(Act::RenameEmoji(other, new));
                             }
@@ -2450,25 +3360,75 @@ impl RustCord {
                 }
 
                 if let Some(u) = &user {
-                    let av = Rect::from_center_size(pos2(user_x + 12.0, row.center().y), vec2(24.0, 24.0));
+                    let av = Rect::from_center_size(
+                        pos2(user_x + 12.0, row.center().y),
+                        vec2(24.0, 24.0),
+                    );
                     super::paint_avatar(ui, av, Some(u.avatar_or_default(64)), u.display_name());
-                    let p = ui.painter_at(Rect::from_min_max(pos2(av.right() + 8.0, row.top()), pos2(row.right() - 40.0, row.bottom())));
-                    p.text(pos2(av.right() + 8.0, row.center().y), Align2::LEFT_CENTER, u.display_name(), FontId::proportional(14.0), t.text_normal);
+                    let p = ui.painter_at(Rect::from_min_max(
+                        pos2(av.right() + 8.0, row.top()),
+                        pos2(row.right() - 40.0, row.bottom()),
+                    ));
+                    p.text(
+                        pos2(av.right() + 8.0, row.center().y),
+                        Align2::LEFT_CENTER,
+                        u.display_name(),
+                        FontId::proportional(14.0),
+                        t.text_normal,
+                    );
                 }
 
-                let x = Rect::from_center_size(pos2(row.right() - 18.0, row.center().y), vec2(24.0, 24.0));
-                let xr = ui.interact(x, egui::Id::new(("ss_emoji_delete", id.0)), if can { Sense::click() } else { Sense::hover() }).on_hover_cursor(if can { egui::CursorIcon::PointingHand } else { egui::CursorIcon::Default });
+                let x = Rect::from_center_size(
+                    pos2(row.right() - 18.0, row.center().y),
+                    vec2(24.0, 24.0),
+                );
+                let xr = ui
+                    .interact(
+                        x,
+                        egui::Id::new(("ss_emoji_delete", id.0)),
+                        if can { Sense::click() } else { Sense::hover() },
+                    )
+                    .on_hover_cursor(if can {
+                        egui::CursorIcon::PointingHand
+                    } else {
+                        egui::CursorIcon::Default
+                    });
                 let deleting = st.busy(|p| matches!(p, Pending::DeleteEmoji(d) if *d == id));
                 if deleting {
                     ui.put(x, egui::Spinner::new().size(14.0));
                 } else if can && (hovered || xr.hovered()) {
-                    ui.painter().circle_filled(x.center(), 12.0, if xr.hovered() { t.danger } else { overlay(0.12) });
-                    ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(10.0), if xr.hovered() { Color32::WHITE } else { t.danger });
+                    ui.painter().circle_filled(
+                        x.center(),
+                        12.0,
+                        if xr.hovered() {
+                            t.danger
+                        } else {
+                            overlay(0.12)
+                        },
+                    );
+                    ui.painter().text(
+                        x.center(),
+                        Align2::CENTER_CENTER,
+                        icon::CLOSE,
+                        icon_font(10.0),
+                        if xr.hovered() {
+                            Color32::WHITE
+                        } else {
+                            t.danger
+                        },
+                    );
                 }
                 if can && xr.on_hover_text("Delete").clicked() {
-                    st.modal = Some(Modal::DeleteEmoji { id, name: name.to_string() });
+                    st.modal = Some(Modal::DeleteEmoji {
+                        id,
+                        name: name.to_string(),
+                    });
                 }
-                ui.painter().hline(row.x_range(), row.bottom(), Stroke::new(1.0_f32, t.border_subtle));
+                ui.painter().hline(
+                    row.x_range(),
+                    row.bottom(),
+                    Stroke::new(1.0_f32, t.border_subtle),
+                );
             }
             ui.add_space(32.0);
         }
@@ -2477,23 +3437,56 @@ impl RustCord {
     // ---- Server → Invites, Channel → Invites -------------------------------------------------------
 
     #[allow(clippy::too_many_arguments)]
-    fn ss_invites(&self, ui: &mut Ui, t: &Theme, st: &Ss, acts: &mut Vec<Act>, tag: &str, path: &str, show_channel: bool) {
+    fn ss_invites(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        st: &Ss,
+        acts: &mut Vec<Act>,
+        tag: &str,
+        path: &str,
+        show_channel: bool,
+    ) {
         title(ui, t, "Invites");
-        help(ui, t, "Here's a list of all active invite links. You can revoke any one.");
+        help(
+            ui,
+            t,
+            "Here's a list of all active invite links. You can revoke any one.",
+        );
         ui.add_space(20.0);
-        let Some(v) = self.ss_loaded(ui, t, tag, path, acts) else { return };
+        let Some(v) = self.ss_loaded(ui, t, tag, path, acts) else {
+            return;
+        };
         let list: &[Value] = v.as_array().map(Vec::as_slice).unwrap_or(&[]);
         if list.is_empty() {
-            empty_state(ui, t, "No invites yet", "Invite links people create show up here, until they expire or you revoke them.");
+            empty_state(
+                ui,
+                t,
+                "No invites yet",
+                "Invite links people create show up here, until they expire or you revoke them.",
+            );
             return;
         }
         let w = ui.available_width();
         let cols = [0.0, w * 0.46, w * 0.68, w * 0.80];
         let (hr, _) = ui.allocate_exact_size(vec2(w, 26.0), Sense::hover());
-        for (x, label) in cols.iter().zip(["INVITER", "INVITE CODE", "USES", "EXPIRES"]) {
-            ui.painter().text(pos2(hr.left() + x, hr.center().y), Align2::LEFT_CENTER, label, bold_font(12.0), t.header_secondary);
+        for (x, label) in cols
+            .iter()
+            .zip(["INVITER", "INVITE CODE", "USES", "EXPIRES"])
+        {
+            ui.painter().text(
+                pos2(hr.left() + x, hr.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                bold_font(12.0),
+                t.header_secondary,
+            );
         }
-        ui.painter().hline(hr.x_range(), hr.bottom(), Stroke::new(1.0_f32, t.border_subtle));
+        ui.painter().hline(
+            hr.x_range(),
+            hr.bottom(),
+            Stroke::new(1.0_f32, t.border_subtle),
+        );
         for inv in list {
             let code = vstr(inv, "code");
             let (row, _) = ui.allocate_exact_size(vec2(w, 60.0), Sense::hover());
@@ -2502,46 +3495,119 @@ impl RustCord {
             }
             let hovered = ui.rect_contains_pointer(row);
             if hovered {
-                ui.painter().rect_filled(row.shrink2(vec2(0.0, 2.0)), 6.0, overlay(0.06));
+                ui.painter()
+                    .rect_filled(row.shrink2(vec2(0.0, 2.0)), 6.0, overlay(0.06));
             }
             let user = inv.get("inviter").and_then(|u| User::deserialize(u).ok());
-            let av = Rect::from_center_size(pos2(row.left() + 20.0, row.center().y), vec2(32.0, 32.0));
-            let name = user.as_ref().map(|u| u.display_name().to_string()).unwrap_or_else(|| "Unknown".into());
+            let av =
+                Rect::from_center_size(pos2(row.left() + 20.0, row.center().y), vec2(32.0, 32.0));
+            let name = user
+                .as_ref()
+                .map(|u| u.display_name().to_string())
+                .unwrap_or_else(|| "Unknown".into());
             match &user {
                 Some(u) => super::paint_avatar(ui, av, Some(u.avatar_or_default(64)), &name),
                 None => super::paint_avatar(ui, av, None, &name),
             }
-            let p = ui.painter_at(Rect::from_min_max(row.min, pos2(row.left() + cols[1] - 8.0, row.bottom())));
+            let p = ui.painter_at(Rect::from_min_max(
+                row.min,
+                pos2(row.left() + cols[1] - 8.0, row.bottom()),
+            ));
             let channel = inv.get("channel").map(|c| vstr(c, "name")).unwrap_or("");
             if show_channel && !channel.is_empty() {
-                p.text(pos2(av.right() + 12.0, row.center().y - 9.0), Align2::LEFT_CENTER, &name, FontId::proportional(15.0), t.header_primary);
-                p.text(pos2(av.right() + 12.0, row.center().y + 10.0), Align2::LEFT_CENTER, format!("#{channel}"), FontId::proportional(13.0), t.text_muted);
+                p.text(
+                    pos2(av.right() + 12.0, row.center().y - 9.0),
+                    Align2::LEFT_CENTER,
+                    &name,
+                    FontId::proportional(15.0),
+                    t.header_primary,
+                );
+                p.text(
+                    pos2(av.right() + 12.0, row.center().y + 10.0),
+                    Align2::LEFT_CENTER,
+                    format!("#{channel}"),
+                    FontId::proportional(13.0),
+                    t.text_muted,
+                );
             } else {
-                p.text(pos2(av.right() + 12.0, row.center().y), Align2::LEFT_CENTER, &name, FontId::proportional(15.0), t.header_primary);
+                p.text(
+                    pos2(av.right() + 12.0, row.center().y),
+                    Align2::LEFT_CENTER,
+                    &name,
+                    FontId::proportional(15.0),
+                    t.header_primary,
+                );
             }
             let painter = ui.painter();
-            painter.text(pos2(row.left() + cols[1], row.center().y), Align2::LEFT_CENTER, code, FontId::monospace(14.0), t.text_normal);
+            painter.text(
+                pos2(row.left() + cols[1], row.center().y),
+                Align2::LEFT_CENTER,
+                code,
+                FontId::monospace(14.0),
+                t.text_normal,
+            );
             let uses = vu64(inv, "uses");
             let uses = match vu64(inv, "max_uses") {
                 0 => uses.to_string(),
                 max => format!("{uses}/{max}"),
             };
-            painter.text(pos2(row.left() + cols[2], row.center().y), Align2::LEFT_CENTER, uses, FontId::proportional(14.0), t.text_normal);
-            painter.text(pos2(row.left() + cols[3], row.center().y), Align2::LEFT_CENTER, expires_in(vstr(inv, "expires_at")), FontId::monospace(14.0), t.text_normal);
+            painter.text(
+                pos2(row.left() + cols[2], row.center().y),
+                Align2::LEFT_CENTER,
+                uses,
+                FontId::proportional(14.0),
+                t.text_normal,
+            );
+            painter.text(
+                pos2(row.left() + cols[3], row.center().y),
+                Align2::LEFT_CENTER,
+                expires_in(vstr(inv, "expires_at")),
+                FontId::monospace(14.0),
+                t.text_normal,
+            );
 
-            let x = Rect::from_center_size(pos2(row.right() - 18.0, row.center().y), vec2(24.0, 24.0));
-            let xr = ui.interact(x, egui::Id::new(("ss_revoke", code)), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            let revoking = st.busy(|p| matches!(p, Pending::RevokeInvite { code: c, .. } if c == code));
+            let x =
+                Rect::from_center_size(pos2(row.right() - 18.0, row.center().y), vec2(24.0, 24.0));
+            let xr = ui
+                .interact(x, egui::Id::new(("ss_revoke", code)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let revoking =
+                st.busy(|p| matches!(p, Pending::RevokeInvite { code: c, .. } if c == code));
             if revoking {
                 ui.put(x, egui::Spinner::new().size(14.0));
             } else if hovered || xr.hovered() {
-                ui.painter().circle_filled(x.center(), 12.0, if xr.hovered() { t.danger } else { overlay(0.12) });
-                ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(10.0), if xr.hovered() { Color32::WHITE } else { t.danger });
+                ui.painter().circle_filled(
+                    x.center(),
+                    12.0,
+                    if xr.hovered() {
+                        t.danger
+                    } else {
+                        overlay(0.12)
+                    },
+                );
+                ui.painter().text(
+                    x.center(),
+                    Align2::CENTER_CENTER,
+                    icon::CLOSE,
+                    icon_font(10.0),
+                    if xr.hovered() {
+                        Color32::WHITE
+                    } else {
+                        t.danger
+                    },
+                );
             }
             if !revoking && xr.on_hover_text("Revoke invite").clicked() {
-                acts.push(Act::RevokeInvite { code: code.to_string(), list: tag.to_string() });
+                acts.push(Act::RevokeInvite {
+                    code: code.to_string(),
+                    list: tag.to_string(),
+                });
             }
-            ui.painter().hline(row.x_range(), row.bottom(), Stroke::new(1.0_f32, t.border_subtle));
+            ui.painter().hline(
+                row.x_range(),
+                row.bottom(),
+                Stroke::new(1.0_f32, t.border_subtle),
+            );
         }
     }
 
@@ -2552,9 +3618,26 @@ impl RustCord {
         help(ui, t, "Bans by default are by account and IP. A user can circumvent an IP ban by using a proxy.");
         ui.add_space(16.0);
         let w = ui.available_width();
-        input(ui, t, egui::Id::new("ss_ban_search"), &mut st.ban_search, "Search Bans by User Id or Username", 1, 100, w);
+        input(
+            ui,
+            t,
+            egui::Id::new("ss_ban_search"),
+            &mut st.ban_search,
+            "Search Bans by User Id or Username",
+            1,
+            100,
+            w,
+        );
         ui.add_space(16.0);
-        let Some(v) = self.ss_loaded(ui, t, &tag_bans(g), &format!("/guilds/{g}/bans?limit=1000"), acts) else { return };
+        let Some(v) = self.ss_loaded(
+            ui,
+            t,
+            &tag_bans(g),
+            &format!("/guilds/{g}/bans?limit=1000"),
+            acts,
+        ) else {
+            return;
+        };
         let list: &[Value] = v.as_array().map(Vec::as_slice).unwrap_or(&[]);
         let q = st.ban_search.trim().to_lowercase();
         let shown: Vec<&Value> = list
@@ -2569,7 +3652,12 @@ impl RustCord {
             .collect();
         section(ui, t, &format!("BANS — {}", list.len()));
         if list.is_empty() {
-            empty_state(ui, t, "No Bans", "Members you ban from the member list show up here.");
+            empty_state(
+                ui,
+                t,
+                "No Bans",
+                "Members you ban from the member list show up here.",
+            );
             return;
         }
         if shown.is_empty() {
@@ -2577,7 +3665,9 @@ impl RustCord {
             return;
         }
         for b in shown {
-            let Ok(user) = User::deserialize(&b["user"]) else { continue };
+            let Ok(user) = User::deserialize(&b["user"]) else {
+                continue;
+            };
             let (row, resp) = ui.allocate_exact_size(vec2(w, 52.0), Sense::click());
             if !ui.is_rect_visible(row) {
                 continue;
@@ -2586,16 +3676,44 @@ impl RustCord {
             if resp.hovered() {
                 ui.painter().rect_filled(row, 6.0, overlay(0.08));
             }
-            let av = Rect::from_center_size(pos2(row.left() + 26.0, row.center().y), vec2(32.0, 32.0));
-            super::paint_avatar(ui, av, Some(user.avatar_or_default(64)), user.display_name());
+            let av =
+                Rect::from_center_size(pos2(row.left() + 26.0, row.center().y), vec2(32.0, 32.0));
+            super::paint_avatar(
+                ui,
+                av,
+                Some(user.avatar_or_default(64)),
+                user.display_name(),
+            );
             let p = ui.painter_at(row.shrink(4.0));
-            p.text(pos2(av.right() + 12.0, row.center().y - 9.0), Align2::LEFT_CENTER, user.display_name(), bold_font(15.0), t.header_primary);
-            p.text(pos2(av.right() + 12.0, row.center().y + 10.0), Align2::LEFT_CENTER, &user.username, FontId::proportional(13.0), t.text_muted);
+            p.text(
+                pos2(av.right() + 12.0, row.center().y - 9.0),
+                Align2::LEFT_CENTER,
+                user.display_name(),
+                bold_font(15.0),
+                t.header_primary,
+            );
+            p.text(
+                pos2(av.right() + 12.0, row.center().y + 10.0),
+                Align2::LEFT_CENTER,
+                &user.username,
+                FontId::proportional(13.0),
+                t.text_muted,
+            );
             if st.busy(|p| matches!(p, Pending::Unban(u) if *u == user.id)) {
-                ui.put(Rect::from_center_size(pos2(row.right() - 20.0, row.center().y), vec2(16.0, 16.0)), egui::Spinner::new().size(14.0));
+                ui.put(
+                    Rect::from_center_size(
+                        pos2(row.right() - 20.0, row.center().y),
+                        vec2(16.0, 16.0),
+                    ),
+                    egui::Spinner::new().size(14.0),
+                );
             }
             if resp.clicked() {
-                st.modal = Some(Modal::Unban { user: user.id, name: user.display_name().to_string(), reason: vstr(b, "reason").to_string() });
+                st.modal = Some(Modal::Unban {
+                    user: user.id,
+                    name: user.display_name().to_string(),
+                    reason: vstr(b, "reason").to_string(),
+                });
             }
         }
     }
@@ -2604,7 +3722,9 @@ impl RustCord {
 
     fn ss_channel_overview(&self, ui: &mut Ui, t: &Theme, st: &mut Ss, c: Id) {
         title(ui, t, "Overview");
-        let Some(ch) = self.store.channels.get(&c) else { return };
+        let Some(ch) = self.store.channels.get(&c) else {
+            return;
+        };
         let kind = ch.kind;
         let tier = ch
             .guild_id
@@ -2623,19 +3743,61 @@ impl RustCord {
         let thread = channel_kind::is_thread(kind);
         let text_like = matches!(
             kind,
-            channel_kind::GUILD_TEXT | channel_kind::GUILD_ANNOUNCEMENT | channel_kind::GUILD_FORUM | channel_kind::GUILD_MEDIA
+            channel_kind::GUILD_TEXT
+                | channel_kind::GUILD_ANNOUNCEMENT
+                | channel_kind::GUILD_FORUM
+                | channel_kind::GUILD_MEDIA
         );
 
-        section(ui, t, if category { "CATEGORY NAME" } else if thread { "THREAD NAME" } else { "CHANNEL NAME" });
+        section(
+            ui,
+            t,
+            if category {
+                "CATEGORY NAME"
+            } else if thread {
+                "THREAD NAME"
+            } else {
+                "CHANNEL NAME"
+            },
+        );
         let w = ui.available_width();
-        if input(ui, t, egui::Id::new("ss_channel_name"), &mut d.name, "", 1, 100, w).changed() && text_like {
+        if input(
+            ui,
+            t,
+            egui::Id::new("ss_channel_name"),
+            &mut d.name,
+            "",
+            1,
+            100,
+            w,
+        )
+        .changed()
+            && text_like
+        {
             d.name = channel_slug(&d.name);
         }
         if text_like {
             divider(ui, t);
             let forum = matches!(kind, channel_kind::GUILD_FORUM | channel_kind::GUILD_MEDIA);
-            section(ui, t, if forum { "POST GUIDELINES" } else { "CHANNEL TOPIC" });
-            input(ui, t, egui::Id::new("ss_channel_topic"), &mut d.topic, "Let everyone know how to use this channel!", 4, 1024, w);
+            section(
+                ui,
+                t,
+                if forum {
+                    "POST GUIDELINES"
+                } else {
+                    "CHANNEL TOPIC"
+                },
+            );
+            input(
+                ui,
+                t,
+                egui::Id::new("ss_channel_topic"),
+                &mut d.topic,
+                "Let everyone know how to use this channel!",
+                4,
+                1024,
+                w,
+            );
         }
         if !category {
             divider(ui, t);
@@ -2692,7 +3854,20 @@ impl RustCord {
                 match d.user_limit {
                     Some(mut n) => {
                         let stops: Vec<u32> = (0..=99).collect();
-                        if notch_slider(ui, t, &stops, &mut n, |n| if n == 0 { "∞".to_string() } else { format!("{n} users") }, false) {
+                        if notch_slider(
+                            ui,
+                            t,
+                            &stops,
+                            &mut n,
+                            |n| {
+                                if n == 0 {
+                                    "∞".to_string()
+                                } else {
+                                    format!("{n} users")
+                                }
+                            },
+                            false,
+                        ) {
                             d.user_limit = Some(n);
                         }
                         ui.add_space(4.0);
@@ -2712,23 +3887,42 @@ impl RustCord {
                 section(ui, t, "REGION OVERRIDE");
                 // Discord's regions (`/voice/regions`): id and name.
                 let regions: Vec<(&str, &str)> = match self.api_result(TAG_REGIONS) {
-                    Some(Ok(Value::Array(list))) => list.iter().filter(|r| !vbool(r, "deprecated")).map(|r| (vstr(r, "id"), vstr(r, "name"))).collect(),
+                    Some(Ok(Value::Array(list))) => list
+                        .iter()
+                        .filter(|r| !vbool(r, "deprecated"))
+                        .map(|r| (vstr(r, "id"), vstr(r, "name")))
+                        .collect(),
                     _ => Vec::new(),
                 };
                 let shown = match &d.rtc_region {
                     None => "Automatic".to_string(),
-                    Some(id) => regions.iter().find(|r| r.0 == id).map_or_else(|| id.clone(), |r| r.1.to_string()),
+                    Some(id) => regions
+                        .iter()
+                        .find(|r| r.0 == id)
+                        .map_or_else(|| id.clone(), |r| r.1.to_string()),
                 };
-                combo(ui, "ss_rtc_region", ui.available_width(), RichText::new(shown).color(t.text_normal).into(), |ui| {
-                    if ui.selectable_label(d.rtc_region.is_none(), "Automatic").clicked() {
-                        d.rtc_region = None;
-                    }
-                    for (id, name) in &regions {
-                        if ui.selectable_label(d.rtc_region.as_deref() == Some(id), *name).clicked() {
-                            d.rtc_region = Some(id.to_string());
+                combo(
+                    ui,
+                    "ss_rtc_region",
+                    ui.available_width(),
+                    RichText::new(shown).color(t.text_normal).into(),
+                    |ui| {
+                        if ui
+                            .selectable_label(d.rtc_region.is_none(), "Automatic")
+                            .clicked()
+                        {
+                            d.rtc_region = None;
                         }
-                    }
-                });
+                        for (id, name) in &regions {
+                            if ui
+                                .selectable_label(d.rtc_region.as_deref() == Some(id), *name)
+                                .clicked()
+                            {
+                                d.rtc_region = Some(id.to_string());
+                            }
+                        }
+                    },
+                );
                 ui.add_space(8.0);
                 help(
                     ui,
@@ -2741,47 +3935,91 @@ impl RustCord {
 
     // ---- Channel → Permissions ---------------------------------------------------------------------
 
-    fn ss_channel_perms(&self, ui: &mut Ui, t: &Theme, st: &mut Ss, acts: &mut Vec<Act>, c: Id, now: f64) {
-        let Some(ch) = self.store.channels.get(&c) else { return };
+    fn ss_channel_perms(
+        &self,
+        ui: &mut Ui,
+        t: &Theme,
+        st: &mut Ss,
+        acts: &mut Vec<Act>,
+        c: Id,
+        now: f64,
+    ) {
+        let Some(ch) = self.store.channels.get(&c) else {
+            return;
+        };
         let Some(g) = ch.guild_id else { return };
-        let Some(gs) = self.store.guilds.get(&g) else { return };
+        let Some(gs) = self.store.guilds.get(&g) else {
+            return;
+        };
         let category = ch.kind == channel_kind::GUILD_CATEGORY;
         let grant = self.store.guild_perms(g);
         // (Discord titles a category's page "Category Settings".)
         if category {
             title(ui, t, "Category Settings");
-            help(ui, t, "Use permissions to customize who can do what in this category.");
+            help(
+                ui,
+                t,
+                "Use permissions to customize who can do what in this category.",
+            );
         } else {
             title(ui, t, "Channel Permissions");
-            help(ui, t, "Use permissions to customize who can do what in this channel.");
+            help(
+                ui,
+                t,
+                "Use permissions to customize who can do what in this channel.",
+            );
         }
         ui.add_space(20.0);
 
         // Category sync.
         if let Some(parent) = ch.parent_id.and_then(|p| self.store.channels.get(&p)) {
-            let synced = overwrites_synced(&ch.permission_overwrites, &parent.permission_overwrites);
+            let synced =
+                overwrites_synced(&ch.permission_overwrites, &parent.permission_overwrites);
             let syncing = st.busy(|p| matches!(p, Pending::SyncPerms));
-            Frame::none().fill(overlay(0.06)).rounding(8.0).inner_margin(Margin::symmetric(16.0, 12.0)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(icon::LINK).font(icon_font(14.0)).color(if synced { t.text_link } else { t.text_muted }));
-                    let text = if synced { "Permissions synced with category: " } else { "Permissions not synced with category: " };
-                    ui.label(RichText::new(text).color(t.text_normal));
-                    ui.label(bold(Store::channel_label(parent)).color(t.header_primary));
-                    if !synced {
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if btn(ui, t, Btn::Primary, if syncing { "Syncing…" } else { "Sync Now" }, !syncing).clicked() {
-                                acts.push(Act::SyncPerms);
-                            }
-                        });
-                    }
+            Frame::none()
+                .fill(overlay(0.06))
+                .rounding(8.0)
+                .inner_margin(Margin::symmetric(16.0, 12.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new(icon::LINK)
+                                .font(icon_font(14.0))
+                                .color(if synced { t.text_link } else { t.text_muted }),
+                        );
+                        let text = if synced {
+                            "Permissions synced with category: "
+                        } else {
+                            "Permissions not synced with category: "
+                        };
+                        ui.label(RichText::new(text).color(t.text_normal));
+                        ui.label(bold(Store::channel_label(parent)).color(t.header_primary));
+                        if !synced {
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if btn(
+                                    ui,
+                                    t,
+                                    Btn::Primary,
+                                    if syncing { "Syncing…" } else { "Sync Now" },
+                                    !syncing,
+                                )
+                                .clicked()
+                                {
+                                    acts.push(Act::SyncPerms);
+                                }
+                            });
+                        }
+                    });
                 });
-            });
             ui.add_space(20.0);
         }
 
         // Private channel: @everyone can't View Channel.
-        let everyone_ow = ch.permission_overwrites.iter().find(|o| o.id == g && !o.is_member());
+        let everyone_ow = ch
+            .permission_overwrites
+            .iter()
+            .find(|o| o.id == g && !o.is_member());
         let private = everyone_ow.is_some_and(|o| o.deny_bits() & VIEW_CHANNEL != 0);
         let mut on = private;
         let busy_private = st.busy(|p| matches!(p, Pending::SetPrivate(_)));
@@ -2793,7 +4031,11 @@ impl RustCord {
         } else {
             ("Private Channel", "By making a channel private, only select members and roles will be able to view this channel.")
         };
-        let changed = ui.add_enabled_ui(!busy_private && grant & VIEW_CHANNEL != 0, |ui| switch_row(ui, t, label, Some(about), &mut on)).inner;
+        let changed = ui
+            .add_enabled_ui(!busy_private && grant & VIEW_CHANNEL != 0, |ui| {
+                switch_row(ui, t, label, Some(about), &mut on)
+            })
+            .inner;
         if changed {
             acts.push(Act::SetPrivate(on));
         }
@@ -2817,29 +4059,64 @@ impl RustCord {
                     .members
                     .get(&(g, o.id))
                     .and_then(|m| m.nick.clone())
-                    .or_else(|| self.store.users.get(&o.id).map(|u| u.display_name().to_string()))
+                    .or_else(|| {
+                        self.store
+                            .users
+                            .get(&o.id)
+                            .map(|u| u.display_name().to_string())
+                    })
                     .unwrap_or_else(|| format!("Member {}", o.id));
-                rows.push(OwRow { id: o.id, kind: 1, label, color: None, pos: i64::MIN });
+                rows.push(OwRow {
+                    id: o.id,
+                    kind: 1,
+                    label,
+                    color: None,
+                    pos: i64::MIN,
+                });
             } else if o.id != g {
                 let role = gs.guild.roles.iter().find(|r| r.id == o.id);
                 rows.push(OwRow {
                     id: o.id,
                     kind: 0,
-                    label: role.map(|r| r.name.clone()).unwrap_or_else(|| "Deleted Role".into()),
+                    label: role
+                        .map(|r| r.name.clone())
+                        .unwrap_or_else(|| "Deleted Role".into()),
                     color: Some(role.map(|r| r.color).unwrap_or(0)),
                     pos: role.map(|r| r.position as i64).unwrap_or(0),
                 });
             }
         }
-        rows.push(OwRow { id: g, kind: 0, label: "@everyone".into(), color: Some(0), pos: -1 });
+        rows.push(OwRow {
+            id: g,
+            kind: 0,
+            label: "@everyone".into(),
+            color: Some(0),
+            pos: -1,
+        });
         rows.sort_by_key(|r| (std::cmp::Reverse(r.pos), r.kind, r.id));
 
-        let sel = st.ow_sel.filter(|s| rows.iter().any(|r| r.id == *s)).unwrap_or(g);
+        let sel = st
+            .ow_sel
+            .filter(|s| rows.iter().any(|r| r.id == *s))
+            .unwrap_or(g);
         if st.ow.as_ref().map(|e| e.orig.id) != Some(sel) {
-            let kind = rows.iter().find(|r| r.id == sel).map(|r| r.kind).unwrap_or(0);
-            let (allow, deny) =
-                ch.permission_overwrites.iter().find(|o| o.id == sel).map(|o| (o.allow_bits(), o.deny_bits())).unwrap_or((0, 0));
-            st.ow = Some(Edit::new(OwDraft { id: sel, kind, allow, deny }));
+            let kind = rows
+                .iter()
+                .find(|r| r.id == sel)
+                .map(|r| r.kind)
+                .unwrap_or(0);
+            let (allow, deny) = ch
+                .permission_overwrites
+                .iter()
+                .find(|o| o.id == sel)
+                .map(|o| (o.allow_bits(), o.deny_bits()))
+                .unwrap_or((0, 0));
+            st.ow = Some(Edit::new(OwDraft {
+                id: sel,
+                kind,
+                allow,
+                deny,
+            }));
         }
         let scope = if category {
             BOTH
@@ -2851,7 +4128,12 @@ impl RustCord {
         let full = ui.available_width();
         let left_w = 190.0;
         let taken: Vec<Id> = rows.iter().map(|r| r.id).collect();
-        let mut addable: Vec<&discord::model::Role> = gs.guild.roles.iter().filter(|r| !taken.contains(&r.id)).collect();
+        let mut addable: Vec<&discord::model::Role> = gs
+            .guild
+            .roles
+            .iter()
+            .filter(|r| !taken.contains(&r.id))
+            .collect();
         addable.sort_by_key(|r| (std::cmp::Reverse(r.position), r.id));
         // Members RustCord knows in this server (search fills in more over op 8).
         let mut members: Vec<(Id, String, String, String)> = self
@@ -2861,7 +4143,10 @@ impl RustCord {
             .filter(|((gid, uid), _)| *gid == g && !taken.contains(uid))
             .filter_map(|((_, uid), m)| {
                 let u = self.store.users.get(uid)?;
-                let shown = m.nick.clone().unwrap_or_else(|| u.display_name().to_string());
+                let shown = m
+                    .nick
+                    .clone()
+                    .unwrap_or_else(|| u.display_name().to_string());
                 Some((*uid, shown, u.username.clone(), u.avatar_or_default(48)))
             })
             .collect();
@@ -2976,24 +4261,39 @@ impl RustCord {
         if st.modal.is_none() {
             return;
         }
-        let guild_name = self.ss_guild(st.target).and_then(|g| self.store.guilds.get(&g)).map(|gs| gs.guild.name.clone()).unwrap_or_default();
+        let guild_name = self
+            .ss_guild(st.target)
+            .and_then(|g| self.store.guilds.get(&g))
+            .map(|gs| gs.guild.name.clone())
+            .unwrap_or_default();
         let (channel_name, category) = match st.target {
             Target::Channel(c) => self
                 .store
                 .channels
                 .get(&c)
-                .map(|ch| (Store::channel_label(ch), ch.kind == channel_kind::GUILD_CATEGORY))
+                .map(|ch| {
+                    (
+                        Store::channel_label(ch),
+                        ch.kind == channel_kind::GUILD_CATEGORY,
+                    )
+                })
                 .unwrap_or_default(),
             Target::Server(_) => (String::new(), false),
         };
         let screen = ctx.screen_rect();
         let mut close = false;
-        egui::Area::new(egui::Id::new("ss_modal_dim")).order(Order::Tooltip).fixed_pos(screen.min).show(ctx, |ui| {
-            let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
-            ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(170));
-            close |= resp.clicked();
-        });
-        let Some(modal) = st.modal.as_mut() else { return };
+        egui::Area::new(egui::Id::new("ss_modal_dim"))
+            .order(Order::Tooltip)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (r, resp) = ui.allocate_exact_size(screen.size(), Sense::click());
+                ui.painter()
+                    .rect_filled(r, 0.0, Color32::from_black_alpha(170));
+                close |= resp.clicked();
+            });
+        let Some(modal) = st.modal.as_mut() else {
+            return;
+        };
         egui::Area::new(egui::Id::new("ss_modal")).order(Order::Tooltip).anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0)).show(ctx, |ui| {
             ui.ctx().move_to_top(ui.layer_id());
             Frame::none()
@@ -3128,28 +4428,44 @@ fn help(ui: &mut Ui, t: &Theme, text: &str) {
 fn divider(ui: &mut Ui, t: &Theme) {
     ui.add_space(28.0);
     let y = ui.cursor().top();
-    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0_f32, t.border_subtle));
+    ui.painter().hline(
+        ui.max_rect().x_range(),
+        y,
+        Stroke::new(1.0_f32, t.border_subtle),
+    );
     ui.add_space(28.0);
 }
 
 fn thin_rule(ui: &mut Ui, t: &Theme) {
     ui.add_space(14.0);
     let y = ui.cursor().top();
-    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0_f32, t.border_subtle));
+    ui.painter().hline(
+        ui.max_rect().x_range(),
+        y,
+        Stroke::new(1.0_f32, t.border_subtle),
+    );
     ui.add_space(14.0);
 }
 
 fn notice(ui: &mut Ui, t: &Theme, text: &str) {
-    Frame::none().fill(overlay(0.08)).rounding(8.0).inner_margin(Margin::symmetric(14.0, 10.0)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(RichText::new(text).size(14.0).color(t.text_normal));
-    });
+    Frame::none()
+        .fill(overlay(0.08))
+        .rounding(8.0)
+        .inner_margin(Margin::symmetric(14.0, 10.0))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(text).size(14.0).color(t.text_normal));
+        });
 }
 
 fn empty_state(ui: &mut Ui, t: &Theme, heading: &str, text: &str) {
     ui.add_space(40.0);
     ui.vertical_centered(|ui| {
-        ui.label(bold(heading.to_uppercase()).size(16.0).color(t.header_secondary));
+        ui.label(
+            bold(heading.to_uppercase())
+                .size(16.0)
+                .color(t.header_secondary),
+        );
         ui.add_space(6.0);
         ui.label(RichText::new(text).size(14.0).color(t.text_muted));
     });
@@ -3157,14 +4473,27 @@ fn empty_state(ui: &mut Ui, t: &Theme, heading: &str, text: &str) {
 
 /// Discord's text input: dark fill, hairline border, 8px corners.
 #[allow(clippy::too_many_arguments)]
-fn input(ui: &mut Ui, t: &Theme, id: egui::Id, text: &mut String, hint: &str, rows: usize, limit: usize, width: f32) -> Response {
+fn input(
+    ui: &mut Ui,
+    t: &Theme,
+    id: egui::Id,
+    text: &mut String,
+    hint: &str,
+    rows: usize,
+    limit: usize,
+    width: f32,
+) -> Response {
     let out = Frame::none()
         .fill(Color32::from_black_alpha(31))
         .rounding(8.0)
         .stroke(Stroke::new(1.0_f32, overlay(0.2)))
         .inner_margin(Margin::symmetric(10.0, 8.0))
         .show(ui, |ui| {
-            let edit = if rows > 1 { TextEdit::multiline(text).desired_rows(rows) } else { TextEdit::singleline(text) };
+            let edit = if rows > 1 {
+                TextEdit::multiline(text).desired_rows(rows)
+            } else {
+                TextEdit::singleline(text)
+            };
             ui.add(
                 edit.id(id)
                     .frame(false)
@@ -3176,7 +4505,8 @@ fn input(ui: &mut Ui, t: &Theme, id: egui::Id, text: &mut String, hint: &str, ro
             )
         });
     if out.inner.has_focus() {
-        ui.painter().rect_stroke(out.response.rect, 8.0, Stroke::new(1.0_f32, t.text_link));
+        ui.painter()
+            .rect_stroke(out.response.rect, 8.0, Stroke::new(1.0_f32, t.text_link));
     }
     out.inner
 }
@@ -3196,9 +4526,18 @@ fn btn(ui: &mut Ui, t: &Theme, kind: Btn, text: &str, enabled: bool) -> Response
         _ => Color32::WHITE,
     };
     let fg = if enabled { fg } else { fg.gamma_multiply(0.5) };
-    let galley = ui.painter().layout_no_wrap(text.to_string(), bold_font(14.0), fg);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), bold_font(14.0), fg);
     let size = vec2((galley.size().x + 32.0).max(64.0), 36.0);
-    let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
+    let (rect, resp) = ui.allocate_exact_size(
+        size,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     if ui.is_rect_visible(rect) {
         let hot = enabled && resp.hovered();
@@ -3226,9 +4565,14 @@ fn btn(ui: &mut Ui, t: &Theme, kind: Btn, text: &str, enabled: bool) -> Response
                 }
             }
         };
-        let fill = if enabled { fill } else { fill.gamma_multiply(0.5) };
+        let fill = if enabled {
+            fill
+        } else {
+            fill.gamma_multiply(0.5)
+        };
         ui.painter().rect_filled(rect, 8.0, fill);
-        ui.painter().galley(rect.center() - galley.size() / 2.0, galley, fg);
+        ui.painter()
+            .galley(rect.center() - galley.size() / 2.0, galley, fg);
     }
     if enabled {
         resp.on_hover_cursor(CursorIcon::PointingHand)
@@ -3239,33 +4583,72 @@ fn btn(ui: &mut Ui, t: &Theme, kind: Btn, text: &str, enabled: bool) -> Response
 
 /// Text button that underlines on hover ("Reset", "Cancel", "Remove").
 fn link(ui: &mut Ui, text: &str, color: Color32) -> Response {
-    let galley = ui.painter().layout_no_wrap(text.to_string(), bold_font(14.0), color);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_string(), bold_font(14.0), color);
     let gsize = galley.size();
     let (rect, resp) = ui.allocate_exact_size(gsize + vec2(8.0, 12.0), Sense::click());
     let pos = rect.center() - gsize / 2.0;
     ui.painter().galley(pos, galley, color);
     if resp.hovered() && ui.is_enabled() {
-        ui.painter().hline(pos.x..=pos.x + gsize.x, pos.y + gsize.y, Stroke::new(1.0_f32, color));
+        ui.painter().hline(
+            pos.x..=pos.x + gsize.x,
+            pos.y + gsize.y,
+            Stroke::new(1.0_f32, color),
+        );
     }
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 fn back_link(ui: &mut Ui, t: &Theme) -> Response {
     let (r, resp) = ui.allocate_exact_size(vec2(90.0, 28.0), Sense::click());
-    let color = if resp.hovered() { t.interactive_hover } else { t.interactive_normal };
-    ui.painter().text(pos2(r.left() + 8.0, r.center().y), Align2::CENTER_CENTER, icon::BACK, icon_font(12.0), color);
-    ui.painter().text(pos2(r.left() + 22.0, r.center().y), Align2::LEFT_CENTER, "BACK", bold_font(13.0), color);
+    let color = if resp.hovered() {
+        t.interactive_hover
+    } else {
+        t.interactive_normal
+    };
+    ui.painter().text(
+        pos2(r.left() + 8.0, r.center().y),
+        Align2::CENTER_CENTER,
+        icon::BACK,
+        icon_font(12.0),
+        color,
+    );
+    ui.painter().text(
+        pos2(r.left() + 22.0, r.center().y),
+        Align2::LEFT_CENTER,
+        "BACK",
+        bold_font(13.0),
+        color,
+    );
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 fn icon_button(ui: &mut Ui, t: &Theme, glyph: &str, enabled: bool) -> Response {
-    let (r, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), if enabled { Sense::click() } else { Sense::hover() });
+    let (r, resp) = ui.allocate_exact_size(
+        vec2(24.0, 24.0),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
     let hot = enabled && resp.hovered();
     if hot {
         ui.painter().rect_filled(r, 6.0, overlay(0.16));
     }
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, glyph, icon_font(12.0), if hot { t.interactive_hover } else { t.interactive_normal });
+    ui.painter().text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        glyph,
+        icon_font(12.0),
+        if hot {
+            t.interactive_hover
+        } else {
+            t.interactive_normal
+        },
+    );
     resp
 }
 
@@ -3295,7 +4678,13 @@ fn side_item(ui: &mut Ui, t: &Theme, label: &str, selected: bool, danger: bool) 
     } else {
         t.interactive_normal
     };
-    ui.painter_at(r).text(pos2(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, label, FontId::proportional(15.5), color);
+    ui.painter_at(r).text(
+        pos2(r.left() + 10.0, r.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(15.5),
+        color,
+    );
     ui.add_space(2.0);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
@@ -3303,7 +4692,11 @@ fn side_item(ui: &mut Ui, t: &Theme, label: &str, selected: bool, danger: bool) 
 fn side_sep(ui: &mut Ui, t: &Theme) {
     ui.add_space(8.0);
     let y = ui.cursor().top();
-    ui.painter().hline(ui.max_rect().x_range().shrink(10.0), y, Stroke::new(1.0_f32, t.border_subtle));
+    ui.painter().hline(
+        ui.max_rect().x_range().shrink(10.0),
+        y,
+        Stroke::new(1.0_f32, t.border_subtle),
+    );
     ui.add_space(8.0);
 }
 
@@ -3333,32 +4726,61 @@ fn add_overwrite_popover(
                 .fill(t.bg_floating)
                 .rounding(8.0)
                 .stroke(Stroke::new(1.0_f32, t.border_subtle))
-                .shadow(egui::epaint::Shadow { offset: vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(120) })
+                .shadow(egui::epaint::Shadow {
+                    offset: vec2(0.0, 8.0),
+                    blur: 24.0,
+                    spread: 0.0,
+                    color: Color32::from_black_alpha(120),
+                })
                 .inner_margin(Margin::same(10.0))
                 .show(ui, |ui| {
                     ui.set_width(300.0);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.label(bold("Add:").size(12.0).color(t.header_secondary));
                     ui.add_space(6.0);
-                    Frame::none().fill(t.input_bg).rounding(6.0).stroke(Stroke::new(1.0_f32, t.accent)).inner_margin(Margin::symmetric(8.0, 6.0)).show(ui, |ui| {
-                        let r = ui.add(TextEdit::singleline(&mut query).frame(false).hint_text("Role/Member").desired_width(f32::INFINITY));
-                        r.request_focus();
-                    });
+                    Frame::none()
+                        .fill(t.input_bg)
+                        .rounding(6.0)
+                        .stroke(Stroke::new(1.0_f32, t.accent))
+                        .inner_margin(Margin::symmetric(8.0, 6.0))
+                        .show(ui, |ui| {
+                            let r = ui.add(
+                                TextEdit::singleline(&mut query)
+                                    .frame(false)
+                                    .hint_text("Role/Member")
+                                    .desired_width(f32::INFINITY),
+                            );
+                            r.request_focus();
+                        });
                     ui.add_space(6.0);
                     let row = |ui: &mut Ui, tag: &str| -> (Rect, Response) {
-                        let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
+                        let (r, resp) = ui
+                            .allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
                         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
                         if resp.hovered() {
                             ui.painter().rect_filled(r, 4.0, overlay(0.08));
                         }
-                        ui.painter().text(r.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, tag, FontId::proportional(12.0), t.text_muted);
+                        ui.painter().text(
+                            r.right_center() - vec2(8.0, 0.0),
+                            Align2::RIGHT_CENTER,
+                            tag,
+                            FontId::proportional(12.0),
+                            t.text_muted,
+                        );
                         (r, resp)
                     };
                     ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
-                        let roles: Vec<_> = roles.iter().filter(|r| q.is_empty() || r.name.to_lowercase().contains(&q)).collect();
+                        let roles: Vec<_> = roles
+                            .iter()
+                            .filter(|r| q.is_empty() || r.name.to_lowercase().contains(&q))
+                            .collect();
                         let members: Vec<_> = members
                             .iter()
-                            .filter(|(_, shown, user, _)| q.is_empty() || shown.to_lowercase().contains(&q) || user.to_lowercase().contains(&q))
+                            .filter(|(_, shown, user, _)| {
+                                q.is_empty()
+                                    || shown.to_lowercase().contains(&q)
+                                    || user.to_lowercase().contains(&q)
+                            })
                             .take(50)
                             .collect();
                         if !roles.is_empty() {
@@ -3367,9 +4789,30 @@ fn add_overwrite_popover(
                         }
                         for r in roles {
                             let (rect, resp) = row(ui, "Role");
-                            let color = if r.color == 0 { t.text_normal } else { rgb(r.color) };
-                            ui.painter().circle_filled(rect.left_center() + vec2(14.0, 0.0), 5.0, if r.color == 0 { t.interactive_normal } else { color });
-                            ui.painter_at(rect.shrink2(vec2(50.0, 0.0)).translate(vec2(-20.0, 0.0))).text(rect.left_center() + vec2(28.0, 0.0), Align2::LEFT_CENTER, &r.name, FontId::proportional(14.0), color);
+                            let color = if r.color == 0 {
+                                t.text_normal
+                            } else {
+                                rgb(r.color)
+                            };
+                            ui.painter().circle_filled(
+                                rect.left_center() + vec2(14.0, 0.0),
+                                5.0,
+                                if r.color == 0 {
+                                    t.interactive_normal
+                                } else {
+                                    color
+                                },
+                            );
+                            ui.painter_at(
+                                rect.shrink2(vec2(50.0, 0.0)).translate(vec2(-20.0, 0.0)),
+                            )
+                            .text(
+                                rect.left_center() + vec2(28.0, 0.0),
+                                Align2::LEFT_CENTER,
+                                &r.name,
+                                FontId::proportional(14.0),
+                                color,
+                            );
                             if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                                 result = Some((Some((r.id, 0)), true));
                             }
@@ -3381,30 +4824,66 @@ fn add_overwrite_popover(
                         }
                         for (id, shown, user, avatar) in members {
                             let (rect, resp) = row(ui, "Member");
-                            let av = Rect::from_center_size(rect.left_center() + vec2(18.0, 0.0), vec2(22.0, 22.0));
-                            egui::Image::new(avatar.as_str()).rounding(11.0).paint_at(ui, av);
-                            let p = ui.painter_at(rect.shrink2(vec2(30.0, 0.0)).translate(vec2(-24.0, 0.0)));
-                            let name = p.layout_no_wrap(shown.clone(), FontId::proportional(14.0), t.header_primary);
+                            let av = Rect::from_center_size(
+                                rect.left_center() + vec2(18.0, 0.0),
+                                vec2(22.0, 22.0),
+                            );
+                            egui::Image::new(avatar.as_str())
+                                .rounding(11.0)
+                                .paint_at(ui, av);
+                            let p = ui.painter_at(
+                                rect.shrink2(vec2(30.0, 0.0)).translate(vec2(-24.0, 0.0)),
+                            );
+                            let name = p.layout_no_wrap(
+                                shown.clone(),
+                                FontId::proportional(14.0),
+                                t.header_primary,
+                            );
                             let name_w = name.size().x;
-                            p.galley(pos2(av.right() + 8.0, rect.center().y - name.size().y / 2.0), name, t.header_primary);
-                            p.text(pos2(av.right() + 14.0 + name_w, rect.center().y), Align2::LEFT_CENTER, user, FontId::proportional(12.5), t.text_muted);
+                            p.galley(
+                                pos2(av.right() + 8.0, rect.center().y - name.size().y / 2.0),
+                                name,
+                                t.header_primary,
+                            );
+                            p.text(
+                                pos2(av.right() + 14.0 + name_w, rect.center().y),
+                                Align2::LEFT_CENTER,
+                                user,
+                                FontId::proportional(12.5),
+                                t.text_muted,
+                            );
                             if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                                 result = Some((Some((*id, 1)), true));
                             }
                         }
                     });
-                    if roles.iter().all(|r| !(q.is_empty() || r.name.to_lowercase().contains(&q)))
-                        && members.iter().all(|(_, s, u, _)| !(q.is_empty() || s.to_lowercase().contains(&q) || u.to_lowercase().contains(&q)))
+                    if roles
+                        .iter()
+                        .all(|r| !(q.is_empty() || r.name.to_lowercase().contains(&q)))
+                        && members.iter().all(|(_, s, u, _)| {
+                            !(q.is_empty()
+                                || s.to_lowercase().contains(&q)
+                                || u.to_lowercase().contains(&q))
+                        })
                     {
                         ui.add_space(6.0);
-                        let hint = if q.is_empty() { "Every role is here already. Type to find members." } else { "No roles or members match. Members are looked up as you type." };
+                        let hint = if q.is_empty() {
+                            "Every role is here already. Type to find members."
+                        } else {
+                            "No roles or members match. Members are looked up as you type."
+                        };
                         ui.label(RichText::new(hint).size(13.0).color(t.text_muted));
                     }
                 });
         });
     ui.data_mut(|d| d.insert_temp(query_id, query));
     let esc = ui.input(|i| i.key_pressed(Key::Escape));
-    let outside = ui.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p)));
+    let outside = ui.input(|i| {
+        i.pointer.any_click()
+            && i.pointer
+                .interact_pos()
+                .is_some_and(|p| !area.response.rect.contains(p) && !anchor.contains(p))
+    });
     if result.is_none() && (esc || outside) {
         result = Some((None, true));
     }
@@ -3419,9 +4898,20 @@ fn role_list_row(ui: &mut Ui, t: &Theme, label: &str, color: u32, selected: bool
         } else if resp.hovered() {
             ui.painter().rect_filled(r, 6.0, t.bg_hover);
         }
-        ui.painter().circle_filled(pos2(r.left() + 16.0, r.center().y), 6.0, role_color(color));
-        let fg = if selected || resp.hovered() { t.interactive_active } else { t.interactive_normal };
-        ui.painter_at(r.shrink2(vec2(4.0, 0.0))).text(pos2(r.left() + 30.0, r.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.5), fg);
+        ui.painter()
+            .circle_filled(pos2(r.left() + 16.0, r.center().y), 6.0, role_color(color));
+        let fg = if selected || resp.hovered() {
+            t.interactive_active
+        } else {
+            t.interactive_normal
+        };
+        ui.painter_at(r.shrink2(vec2(4.0, 0.0))).text(
+            pos2(r.left() + 30.0, r.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(14.5),
+            fg,
+        );
     }
     ui.add_space(2.0);
     resp.on_hover_cursor(CursorIcon::PointingHand)
@@ -3435,19 +4925,41 @@ fn tabs(ui: &mut Ui, t: &Theme, names: &[&str], selected: usize) -> Option<usize
         ui.spacing_mut().item_spacing.x = 24.0;
         for (i, name) in names.iter().enumerate() {
             let on = i == selected;
-            let w = ui.painter().layout_no_wrap(name.to_string(), bold_font(15.0), t.header_primary).size().x;
+            let w = ui
+                .painter()
+                .layout_no_wrap(name.to_string(), bold_font(15.0), t.header_primary)
+                .size()
+                .x;
             let (r, resp) = ui.allocate_exact_size(vec2(w, 34.0), Sense::click());
-            let color = if on || resp.hovered() { t.header_primary } else { t.interactive_normal };
-            ui.painter().text(pos2(r.left(), r.center().y - 2.0), Align2::LEFT_CENTER, *name, bold_font(15.0), color);
+            let color = if on || resp.hovered() {
+                t.header_primary
+            } else {
+                t.interactive_normal
+            };
+            ui.painter().text(
+                pos2(r.left(), r.center().y - 2.0),
+                Align2::LEFT_CENTER,
+                *name,
+                bold_font(15.0),
+                color,
+            );
             if on {
-                ui.painter().rect_filled(Rect::from_min_max(pos2(r.left(), r.bottom() - 2.0), r.max), 1.0, t.accent);
+                ui.painter().rect_filled(
+                    Rect::from_min_max(pos2(r.left(), r.bottom() - 2.0), r.max),
+                    1.0,
+                    t.accent,
+                );
             }
             if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() && !on {
                 picked = Some(i);
             }
         }
     });
-    ui.painter().hline(ui.max_rect().x_range(), top + 34.0, Stroke::new(1.0_f32, t.border_subtle));
+    ui.painter().hline(
+        ui.max_rect().x_range(),
+        top + 34.0,
+        Stroke::new(1.0_f32, t.border_subtle),
+    );
     picked
 }
 
@@ -3483,11 +4995,28 @@ fn radio(ui: &mut Ui, t: &Theme, label: &str, on: bool) -> bool {
     };
     ui.painter().rect_filled(r, 8.0, fill);
     let c = pos2(r.left() + 22.0, r.center().y);
-    ui.painter().circle_stroke(c, 9.0, Stroke::new(2.0_f32, if on { t.header_primary } else { t.interactive_normal }));
+    ui.painter().circle_stroke(
+        c,
+        9.0,
+        Stroke::new(
+            2.0_f32,
+            if on {
+                t.header_primary
+            } else {
+                t.interactive_normal
+            },
+        ),
+    );
     if on {
         ui.painter().circle_filled(c, 5.0, t.header_primary);
     }
-    ui.painter().text(pos2(r.left() + 44.0, c.y), Align2::LEFT_CENTER, label, FontId::proportional(15.0), if on { t.header_primary } else { t.text_normal });
+    ui.painter().text(
+        pos2(r.left() + 44.0, c.y),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(15.0),
+        if on { t.header_primary } else { t.text_normal },
+    );
     ui.add_space(8.0);
     resp.on_hover_cursor(CursorIcon::PointingHand).clicked()
 }
@@ -3506,12 +5035,29 @@ fn paint_check(ui: &Ui, r: Rect, color: u32) {
     let c = rgb(color);
     let light = 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32 > 160.0;
     let size = (r.height() * 0.55).clamp(9.0, 18.0);
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::CHECK, icon_font(size), if light { Color32::BLACK } else { Color32::WHITE });
+    ui.painter().text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        icon::CHECK,
+        icon_font(size),
+        if light {
+            Color32::BLACK
+        } else {
+            Color32::WHITE
+        },
+    );
 }
 
 fn paint_acronym(ui: &Ui, t: &Theme, r: Rect, name: &str) {
-    ui.painter().circle_filled(r.center(), r.width() / 2.0, overlay(0.16));
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, super::acronym(name), bold_font(r.width() * 0.3), t.header_primary);
+    ui.painter()
+        .circle_filled(r.center(), r.width() / 2.0, overlay(0.16));
+    ui.painter().text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        super::acronym(name),
+        bold_font(r.width() * 0.3),
+        t.header_primary,
+    );
 }
 
 /// egui's combo box dressed like Discord's select.
@@ -3524,11 +5070,23 @@ fn combo(ui: &mut Ui, id: &str, width: f32, selected: WidgetText, body: impl FnO
             w.bg_stroke = Stroke::new(1.0_f32, overlay(0.2));
         }
         ui.spacing_mut().button_padding = vec2(12.0, 10.0);
-        ComboBox::from_id_salt(id).width(width).height(320.0).selected_text(selected).show_ui(ui, body);
+        ComboBox::from_id_salt(id)
+            .width(width)
+            .height(320.0)
+            .selected_text(selected)
+            .show_ui(ui, body);
     });
 }
 
-fn channel_combo(ui: &mut Ui, t: &Theme, id: &str, value: &mut Option<Id>, options: &[ChanOpt], none: &str, voice: bool) {
+fn channel_combo(
+    ui: &mut Ui,
+    t: &Theme,
+    id: &str,
+    value: &mut Option<Id>,
+    options: &[ChanOpt],
+    none: &str,
+    voice: bool,
+) {
     let w = ui.available_width();
     let selected = match value.and_then(|v| options.iter().find(|o| o.id == v)) {
         Some(o) => WidgetText::from(chan_job(t, o, voice)),
@@ -3539,7 +5097,10 @@ fn channel_combo(ui: &mut Ui, t: &Theme, id: &str, value: &mut Option<Id>, optio
             *value = None;
         }
         for o in options {
-            if ui.selectable_label(*value == Some(o.id), chan_job(t, o, voice)).clicked() {
+            if ui
+                .selectable_label(*value == Some(o.id), chan_job(t, o, voice))
+                .clicked()
+            {
                 *value = Some(o.id);
             }
         }
@@ -3548,14 +5109,41 @@ fn channel_combo(ui: &mut Ui, t: &Theme, id: &str, value: &mut Option<Id>, optio
 
 fn chan_job(t: &Theme, o: &ChanOpt, voice: bool) -> LayoutJob {
     let mut job = LayoutJob::default();
-    let (glyph, font) = if voice { (icon::VOICE, icon_font(14.0)) } else { (icon::HASH, icon_font(14.0)) };
-    job.append(glyph, 0.0, TextFormat { font_id: font, color: t.text_muted, valign: Align::Center, ..Default::default() });
-    job.append(&o.name, 6.0, TextFormat { font_id: FontId::proportional(14.0), color: t.text_normal, valign: Align::Center, ..Default::default() });
+    let (glyph, font) = if voice {
+        (icon::VOICE, icon_font(14.0))
+    } else {
+        (icon::HASH, icon_font(14.0))
+    };
+    job.append(
+        glyph,
+        0.0,
+        TextFormat {
+            font_id: font,
+            color: t.text_muted,
+            valign: Align::Center,
+            ..Default::default()
+        },
+    );
+    job.append(
+        &o.name,
+        6.0,
+        TextFormat {
+            font_id: FontId::proportional(14.0),
+            color: t.text_normal,
+            valign: Align::Center,
+            ..Default::default()
+        },
+    );
     if !o.category.is_empty() {
         job.append(
             &o.category.to_uppercase(),
             8.0,
-            TextFormat { font_id: bold_font(11.0), color: t.text_muted, valign: Align::Center, ..Default::default() },
+            TextFormat {
+                font_id: bold_font(11.0),
+                color: t.text_muted,
+                valign: Align::Center,
+                ..Default::default()
+            },
         );
     }
     job
@@ -3572,12 +5160,22 @@ fn channel_glyph(kind: u8) -> &'static str {
 
 /// Discord's notched slider: one stop per value; `every_label` writes each
 /// stop's label under it (slowmode), else the ends and the current value.
-fn notch_slider(ui: &mut Ui, t: &Theme, values: &[u32], value: &mut u32, label: impl Fn(u32) -> String, every_label: bool) -> bool {
+fn notch_slider(
+    ui: &mut Ui,
+    t: &Theme,
+    values: &[u32],
+    value: &mut u32,
+    label: impl Fn(u32) -> String,
+    every_label: bool,
+) -> bool {
     if values.is_empty() {
         return false;
     }
     let w = ui.available_width();
-    let (rect, resp) = ui.allocate_exact_size(vec2(w, if every_label { 48.0 } else { 62.0 }), Sense::click_and_drag());
+    let (rect, resp) = ui.allocate_exact_size(
+        vec2(w, if every_label { 48.0 } else { 62.0 }),
+        Sense::click_and_drag(),
+    );
     let n = values.len();
     let (x0, x1) = (rect.left() + 12.0, rect.right() - 12.0);
     let span = (n - 1).max(1) as f32;
@@ -3595,25 +5193,74 @@ fn notch_slider(ui: &mut Ui, t: &Theme, values: &[u32], value: &mut u32, label: 
             idx = i;
         }
     }
-    let ty = if every_label { rect.top() + 12.0 } else { rect.top() + 30.0 };
+    let ty = if every_label {
+        rect.top() + 12.0
+    } else {
+        rect.top() + 30.0
+    };
     let painter = ui.painter();
-    painter.rect_filled(Rect::from_min_max(pos2(x0, ty - 4.0), pos2(x1, ty + 4.0)), 4.0, overlay(0.24));
-    painter.rect_filled(Rect::from_min_max(pos2(x0, ty - 4.0), pos2(x_of(idx).max(x0 + 8.0), ty + 4.0)), 4.0, t.accent);
+    painter.rect_filled(
+        Rect::from_min_max(pos2(x0, ty - 4.0), pos2(x1, ty + 4.0)),
+        4.0,
+        overlay(0.24),
+    );
+    painter.rect_filled(
+        Rect::from_min_max(pos2(x0, ty - 4.0), pos2(x_of(idx).max(x0 + 8.0), ty + 4.0)),
+        4.0,
+        t.accent,
+    );
     if every_label {
         for (i, v) in values.iter().enumerate() {
             let x = x_of(i);
-            painter.vline(x, (ty + 8.0)..=(ty + 14.0), Stroke::new(1.0_f32, overlay(0.4)));
-            let color = if i == idx { t.header_primary } else { t.text_muted };
-            painter.text(pos2(x, ty + 26.0), Align2::CENTER_CENTER, label(*v), FontId::proportional(12.0), color);
+            painter.vline(
+                x,
+                (ty + 8.0)..=(ty + 14.0),
+                Stroke::new(1.0_f32, overlay(0.4)),
+            );
+            let color = if i == idx {
+                t.header_primary
+            } else {
+                t.text_muted
+            };
+            painter.text(
+                pos2(x, ty + 26.0),
+                Align2::CENTER_CENTER,
+                label(*v),
+                FontId::proportional(12.0),
+                color,
+            );
         }
     } else {
-        painter.text(pos2(x0, ty + 22.0), Align2::LEFT_CENTER, label(values[0]), FontId::proportional(12.0), t.text_muted);
-        painter.text(pos2(x1, ty + 22.0), Align2::RIGHT_CENTER, label(values[n - 1]), FontId::proportional(12.0), t.text_muted);
+        painter.text(
+            pos2(x0, ty + 22.0),
+            Align2::LEFT_CENTER,
+            label(values[0]),
+            FontId::proportional(12.0),
+            t.text_muted,
+        );
+        painter.text(
+            pos2(x1, ty + 22.0),
+            Align2::RIGHT_CENTER,
+            label(values[n - 1]),
+            FontId::proportional(12.0),
+            t.text_muted,
+        );
         let cx = x_of(idx).min(x1 - 24.0).max(x0 + 24.0);
-        painter.text(pos2(cx, rect.top() + 9.0), Align2::CENTER_CENTER, label(values[idx]), bold_font(13.0), t.header_primary);
+        painter.text(
+            pos2(cx, rect.top() + 9.0),
+            Align2::CENTER_CENTER,
+            label(values[idx]),
+            bold_font(13.0),
+            t.header_primary,
+        );
     }
     let knob = Rect::from_center_size(pos2(x_of(idx), ty), vec2(10.0, 24.0));
-    painter.rect(knob, 3.0, Color32::WHITE, Stroke::new(1.0_f32, Color32::from_black_alpha(60)));
+    painter.rect(
+        knob,
+        3.0,
+        Color32::WHITE,
+        Stroke::new(1.0_f32, Color32::from_black_alpha(60)),
+    );
     if resp.hovered() || resp.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
@@ -3627,7 +5274,9 @@ fn tri(ui: &mut Ui, t: &Theme, id: egui::Id, state: i8) -> Option<i8> {
     let mut out = None;
     for (i, s) in [-1i8, 0, 1].into_iter().enumerate() {
         let r = Rect::from_min_size(rect.min + vec2(cell.x * i as f32, 0.0), cell);
-        let resp = ui.interact(r, id.with(i), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let resp = ui
+            .interact(r, id.with(i), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         let active = state == s;
         let fill = match (s, active) {
             (-1, true) => t.danger,
@@ -3637,8 +5286,18 @@ fn tri(ui: &mut Ui, t: &Theme, id: egui::Id, state: i8) -> Option<i8> {
             _ => Color32::TRANSPARENT,
         };
         let rounding = match i {
-            0 => Rounding { nw: 6.0, sw: 6.0, ne: 0.0, se: 0.0 },
-            2 => Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 },
+            0 => Rounding {
+                nw: 6.0,
+                sw: 6.0,
+                ne: 0.0,
+                se: 0.0,
+            },
+            2 => Rounding {
+                nw: 0.0,
+                sw: 0.0,
+                ne: 6.0,
+                se: 6.0,
+            },
             _ => Rounding::ZERO,
         };
         ui.painter().rect_filled(r, rounding, fill);
@@ -3652,15 +5311,34 @@ fn tri(ui: &mut Ui, t: &Theme, id: egui::Id, state: i8) -> Option<i8> {
             }
         };
         match s {
-            -1 => ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(11.0), color),
-            1 => ui.painter().text(r.center(), Align2::CENTER_CENTER, icon::CHECK, icon_font(12.0), color),
-            _ => ui.painter().text(r.center(), Align2::CENTER_CENTER, "/", bold_font(15.0), color),
+            -1 => ui.painter().text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                icon::CLOSE,
+                icon_font(11.0),
+                color,
+            ),
+            1 => ui.painter().text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                icon::CHECK,
+                icon_font(12.0),
+                color,
+            ),
+            _ => ui.painter().text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                "/",
+                bold_font(15.0),
+                color,
+            ),
         };
         if resp.on_hover_cursor(CursorIcon::PointingHand).clicked() && !active {
             out = Some(s);
         }
     }
-    ui.painter().rect_stroke(rect, 6.0, Stroke::new(1.0_f32, overlay(0.24)));
+    ui.painter()
+        .rect_stroke(rect, 6.0, Stroke::new(1.0_f32, overlay(0.24)));
     out
 }
 
@@ -3669,11 +5347,25 @@ fn tri(ui: &mut Ui, t: &Theme, id: egui::Id, state: i8) -> Option<i8> {
 fn save_bar(ui: &mut Ui, t: &Theme, st: &mut Ss, acts: &mut Vec<Act>, area: Rect, now: f64) {
     let since = now - st.nag_at;
     let nag = since < 0.9;
-    let shake = if nag { ((since * 45.0).sin() * 7.0 * (1.0 - since / 0.9)) as f32 } else { 0.0 };
+    let shake = if nag {
+        ((since * 45.0).sin() * 7.0 * (1.0 - since / 0.9)) as f32
+    } else {
+        0.0
+    };
     let bar = area.translate(vec2(shake, 0.0));
-    let shadow = Shadow { offset: vec2(0.0, 6.0), blur: 20.0, spread: 0.0, color: Color32::from_black_alpha(120) };
+    let shadow = Shadow {
+        offset: vec2(0.0, 6.0),
+        blur: 20.0,
+        spread: 0.0,
+        color: Color32::from_black_alpha(120),
+    };
     ui.painter().add(shadow.as_shape(bar, 8.0));
-    ui.painter().rect(bar, 8.0, if nag { t.danger } else { t.bg_secondary }, Stroke::new(1.0_f32, t.border_subtle));
+    ui.painter().rect(
+        bar,
+        8.0,
+        if nag { t.danger } else { t.bg_secondary },
+        Stroke::new(1.0_f32, t.border_subtle),
+    );
     // Swallow clicks on the bar itself.
     ui.interact(bar, egui::Id::new("ss_save_bar"), Sense::click());
     ui.painter_at(bar.shrink(4.0)).text(
@@ -3681,15 +5373,38 @@ fn save_bar(ui: &mut Ui, t: &Theme, st: &mut Ss, acts: &mut Vec<Act>, area: Rect
         Align2::LEFT_CENTER,
         "Careful — you have unsaved changes!",
         bold_font(15.0),
-        if nag { Color32::WHITE } else { t.header_primary },
+        if nag {
+            Color32::WHITE
+        } else {
+            t.header_primary
+        },
     );
-    let mut bui = ui.new_child(UiBuilder::new().max_rect(bar.shrink2(vec2(10.0, 8.0))).layout(Layout::right_to_left(Align::Center)));
+    let mut bui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(bar.shrink2(vec2(10.0, 8.0)))
+            .layout(Layout::right_to_left(Align::Center)),
+    );
     let saving = st.saving();
-    if btn(&mut bui, t, Btn::Success, if saving { "Saving…" } else { "Save Changes" }, !saving).clicked() {
+    if btn(
+        &mut bui,
+        t,
+        Btn::Success,
+        if saving { "Saving…" } else { "Save Changes" },
+        !saving,
+    )
+    .clicked()
+    {
         acts.push(Act::Save);
     }
     bui.add_space(4.0);
-    if link(&mut bui, "Reset", if nag { Color32::WHITE } else { t.text_normal }).clicked() && !saving {
+    if link(
+        &mut bui,
+        "Reset",
+        if nag { Color32::WHITE } else { t.text_normal },
+    )
+    .clicked()
+        && !saving
+    {
         st.reset();
     }
 }
@@ -3699,14 +5414,30 @@ fn save_bar(ui: &mut Ui, t: &Theme, st: &mut Ss, acts: &mut Vec<Act>, area: Rect
 fn display_tab(ui: &mut Ui, t: &Theme, d: &mut RoleDraft, hex: &mut String) {
     section(ui, t, "ROLE NAME");
     let w = ui.available_width();
-    input(ui, t, egui::Id::new("ss_role_name"), &mut d.name, "", 1, 100, w);
+    input(
+        ui,
+        t,
+        egui::Id::new("ss_role_name"),
+        &mut d.name,
+        "",
+        1,
+        100,
+        w,
+    );
     divider(ui, t);
     section(ui, t, "ROLE COLOR");
-    help(ui, t, "Members use the colour of the highest role they have on the roles list.");
+    help(
+        ui,
+        t,
+        "Members use the colour of the highest role they have on the roles list.",
+    );
     ui.add_space(12.0);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        if swatch(ui, DEFAULT_ROLE_COLOR, vec2(66.0, 50.0), d.color == 0).on_hover_text("Default").clicked() {
+        if swatch(ui, DEFAULT_ROLE_COLOR, vec2(66.0, 50.0), d.color == 0)
+            .on_hover_text("Default")
+            .clicked()
+        {
             d.color = 0;
             hex.clear();
         }
@@ -3745,14 +5476,31 @@ fn display_tab(ui: &mut Ui, t: &Theme, d: &mut RoleDraft, hex: &mut String) {
     ui.add_space(12.0);
     ui.horizontal(|ui| {
         ui.label(RichText::new("Hex").color(t.text_muted));
-        if input(ui, t, egui::Id::new("ss_role_hex"), hex, "#99AAB5", 1, 7, 120.0).changed() {
+        if input(
+            ui,
+            t,
+            egui::Id::new("ss_role_hex"),
+            hex,
+            "#99AAB5",
+            1,
+            7,
+            120.0,
+        )
+        .changed()
+        {
             if let Some(c) = parse_hex(hex) {
                 d.color = c;
             }
         }
     });
     divider(ui, t);
-    switch_row(ui, t, "Display role members separately from online members", None, &mut d.hoist);
+    switch_row(
+        ui,
+        t,
+        "Display role members separately from online members",
+        None,
+        &mut d.hoist,
+    );
     thin_rule(ui, t);
     switch_row(
         ui,
@@ -3763,12 +5511,30 @@ fn display_tab(ui: &mut Ui, t: &Theme, d: &mut RoleDraft, hex: &mut String) {
     );
 }
 
-fn perms_tab(ui: &mut Ui, t: &Theme, perms: &mut u64, search: &mut String, grant: u64, editable: bool) {
+fn perms_tab(
+    ui: &mut Ui,
+    t: &Theme,
+    perms: &mut u64,
+    search: &mut String,
+    grant: u64,
+    editable: bool,
+) {
     ui.horizontal(|ui| {
         let w = ui.available_width() - 150.0;
-        input(ui, t, egui::Id::new("ss_perm_search"), search, "Search permissions", 1, 64, w);
+        input(
+            ui,
+            t,
+            egui::Id::new("ss_perm_search"),
+            search,
+            "Search permissions",
+            1,
+            64,
+            w,
+        );
         ui.add_space(8.0);
-        let clear = ui.add_enabled_ui(editable, |ui| link(ui, "Clear permissions", t.text_link)).inner;
+        let clear = ui
+            .add_enabled_ui(editable, |ui| link(ui, "Clear permissions", t.text_link))
+            .inner;
         if clear.clicked() {
             // Only what you could switch off one by one.
             *perms &= !grant;
@@ -3777,17 +5543,28 @@ fn perms_tab(ui: &mut Ui, t: &Theme, perms: &mut u64, search: &mut String, grant
     let q = search.trim().to_lowercase();
     let mut any = false;
     for (group, defs) in PERM_GROUPS {
-        let rows: Vec<&PermDef> = defs.iter().filter(|d| q.is_empty() || d.name.to_lowercase().contains(&q)).collect();
+        let rows: Vec<&PermDef> = defs
+            .iter()
+            .filter(|d| q.is_empty() || d.name.to_lowercase().contains(&q))
+            .collect();
         if rows.is_empty() {
             continue;
         }
         any = true;
         ui.add_space(24.0);
-        ui.label(bold(group.to_uppercase()).size(12.0).color(t.header_secondary));
+        ui.label(
+            bold(group.to_uppercase())
+                .size(12.0)
+                .color(t.header_secondary),
+        );
         ui.add_space(12.0);
         for d in rows {
             let mut on = *perms & d.bit != 0;
-            let changed = ui.add_enabled_ui(editable && grant & d.bit != 0, |ui| switch_row(ui, t, d.name, Some(d.desc), &mut on)).inner;
+            let changed = ui
+                .add_enabled_ui(editable && grant & d.bit != 0, |ui| {
+                    switch_row(ui, t, d.name, Some(d.desc), &mut on)
+                })
+                .inner;
             if changed {
                 if on {
                     *perms |= d.bit;
@@ -3832,11 +5609,20 @@ fn opt_id(id: Option<Id>) -> Value {
 }
 
 fn slowmode_label(secs: u32) -> String {
-    SLOWMODE.iter().find(|(s, _)| *s == secs).map(|(_, l)| l.to_string()).unwrap_or_else(|| format!("{secs}s"))
+    SLOWMODE
+        .iter()
+        .find(|(s, _)| *s == secs)
+        .map(|(_, l)| l.to_string())
+        .unwrap_or_else(|| format!("{secs}s"))
 }
 
 fn nearest(values: &[u32], v: u32) -> usize {
-    values.iter().enumerate().min_by_key(|(_, x)| (**x as i64 - v as i64).abs()).map(|(i, _)| i).unwrap_or(0)
+    values
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, x)| (**x as i64 - v as i64).abs())
+        .map(|(i, _)| i)
+        .unwrap_or(0)
 }
 
 /// "#RRGGBB" / "RRGGBB" / "#RGB" → colour.
@@ -3888,13 +5674,26 @@ fn tri_set(allow: u64, deny: u64, bit: u64, state: i8) -> (u64, u64) {
 fn overwrites_synced(a: &[PermissionOverwrite], b: &[PermissionOverwrite]) -> bool {
     a.len() == b.len()
         && a.iter().all(|x| {
-            b.iter().any(|y| y.id == x.id && y.is_member() == x.is_member() && y.allow_bits() == x.allow_bits() && y.deny_bits() == x.deny_bits())
+            b.iter().any(|y| {
+                y.id == x.id
+                    && y.is_member() == x.is_member()
+                    && y.allow_bits() == x.allow_bits()
+                    && y.deny_bits() == x.deny_bits()
+            })
         })
 }
 
 /// Text channel names the way Discord types them: lower case, dashes for spaces.
 fn channel_slug(s: &str) -> String {
-    s.chars().flat_map(|c| if c.is_whitespace() { vec!['-'] } else { c.to_lowercase().collect() }).collect()
+    s.chars()
+        .flat_map(|c| {
+            if c.is_whitespace() {
+                vec!['-']
+            } else {
+                c.to_lowercase().collect()
+            }
+        })
+        .collect()
 }
 
 fn valid_emoji_name(s: &str) -> bool {
@@ -3903,7 +5702,16 @@ fn valid_emoji_name(s: &str) -> bool {
 
 /// An emoji name from a file name: "party parrot!.gif" → "party_parrot_".
 fn emoji_name(stem: &str) -> String {
-    let mut s: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' { c } else { '_' }).collect();
+    let mut s: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     s.truncate(32);
     while s.len() < 2 {
         s.push('_');
@@ -3936,12 +5744,24 @@ fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], chunk.get(1).copied().unwrap_or(0), chunk.get(2).copied().unwrap_or(0)];
+        let b = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
         let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -3967,41 +5787,67 @@ pub(super) struct Picked {
 
 /// Read an image for upload. PNG / JPEG / GIF up to `max_bytes` go as they
 /// are; anything else (WEBP, too big) is shrunk to `max_dim` and re-encoded.
-pub(super) fn prepare_image(path: &std::path::Path, max_dim: u32, max_bytes: usize) -> Result<Picked, String> {
+pub(super) fn prepare_image(
+    path: &std::path::Path,
+    max_dim: u32,
+    max_bytes: usize,
+) -> Result<Picked, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("Couldn't read the file: {e}"))?;
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let mime = sniff_mime(&bytes);
     if let Some(mime) = mime {
         if bytes.len() <= max_bytes {
             let data_uri = format!("data:{mime};base64,{}", base64(&bytes));
-            return Ok(Picked { data_uri, bytes: bytes.into(), stem });
+            return Ok(Picked {
+                data_uri,
+                bytes: bytes.into(),
+                stem,
+            });
         }
         if mime == "image/gif" {
-            return Err(format!("Animated GIFs must be under {} KB.", max_bytes / 1024));
+            return Err(format!(
+                "Animated GIFs must be under {} KB.",
+                max_bytes / 1024
+            ));
         }
     }
-    let img = image::load_from_memory(&bytes).map_err(|e| format!("That file isn't an image RustCord can read ({e})."))?;
+    let img = image::load_from_memory(&bytes)
+        .map_err(|e| format!("That file isn't an image RustCord can read ({e})."))?;
     let img = if img.width() > max_dim || img.height() > max_dim {
         img.resize(max_dim, max_dim, image::imageops::FilterType::Lanczos3)
     } else {
         img
     };
     let mut png = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| format!("Couldn't convert the image: {e}"))?;
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|e| format!("Couldn't convert the image: {e}"))?;
     let (out, mime) = if png.len() <= max_bytes {
         (png, "image/png")
     } else {
         let mut jpg = Vec::new();
         image::DynamicImage::ImageRgb8(img.to_rgb8())
-            .write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg)
+            .write_to(
+                &mut std::io::Cursor::new(&mut jpg),
+                image::ImageFormat::Jpeg,
+            )
             .map_err(|e| format!("Couldn't convert the image: {e}"))?;
         if jpg.len() > max_bytes {
-            return Err(format!("That image is too big (the limit is {} KB).", max_bytes / 1024));
+            return Err(format!(
+                "That image is too big (the limit is {} KB).",
+                max_bytes / 1024
+            ));
         }
         (jpg, "image/jpeg")
     };
     let data_uri = format!("data:{mime};base64,{}", base64(&out));
-    Ok(Picked { data_uri, bytes: out.into(), stem })
+    Ok(Picked {
+        data_uri,
+        bytes: out.into(),
+        stem,
+    })
 }
 
 #[cfg(test)]
@@ -4049,8 +5895,16 @@ mod tests {
 
     #[test]
     fn synced_ignores_order() {
-        let ow = |id: u64, allow: u64, deny: u64| PermissionOverwrite { id: Id(id), kind: json!(0), allow: allow.to_string(), deny: deny.to_string() };
-        assert!(overwrites_synced(&[ow(1, 1, 0), ow(2, 0, 4)], &[ow(2, 0, 4), ow(1, 1, 0)]));
+        let ow = |id: u64, allow: u64, deny: u64| PermissionOverwrite {
+            id: Id(id),
+            kind: json!(0),
+            allow: allow.to_string(),
+            deny: deny.to_string(),
+        };
+        assert!(overwrites_synced(
+            &[ow(1, 1, 0), ow(2, 0, 4)],
+            &[ow(2, 0, 4), ow(1, 1, 0)]
+        ));
         assert!(!overwrites_synced(&[ow(1, 1, 0)], &[ow(1, 0, 1)]));
         assert!(!overwrites_synced(&[ow(1, 1, 0)], &[]));
     }

@@ -8,8 +8,13 @@
 fn a_camera_gives_a_preview_picture() {
     let cameras = voice::cameras();
     println!("cameras: {cameras:?}");
-    let wanted = std::env::var("RUSTCORD_CAMERA").unwrap_or_default().to_lowercase();
-    let Some(first) = cameras.iter().find(|camera| camera.name.to_lowercase().contains(&wanted)) else {
+    let wanted = std::env::var("RUSTCORD_CAMERA")
+        .unwrap_or_default()
+        .to_lowercase();
+    let Some(first) = cameras
+        .iter()
+        .find(|camera| camera.name.to_lowercase().contains(&wanted))
+    else {
         println!("no camera connected: nothing to open");
         return;
     };
@@ -20,9 +25,17 @@ fn a_camera_gives_a_preview_picture() {
         if let Some(frame) = camera.preview() {
             break frame;
         }
-        assert!(started.elapsed() < std::time::Duration::from_secs(10), "no picture within 10 s");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(10),
+            "no picture within 10 s"
+        );
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
-    println!("preview: {} x {} after {:?}", frame.width, frame.height, started.elapsed());
+    println!(
+        "preview: {} x {} after {:?}",
+        frame.width,
+        frame.height,
+        started.elapsed()
+    );
     assert!(frame.width >= 2 && frame.height >= 2);
 }

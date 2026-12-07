@@ -7,7 +7,10 @@
 use crate::app::RustCord;
 use crate::style::{icon, icon_font, medium, overlay, rgba};
 use discord::model::{Id, User};
-use eframe::egui::{self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Margin, Rect, Sense, Stroke, TextEdit};
+use eframe::egui::{
+    self, pos2, vec2, Align2, Color32, CursorIcon, FontId, Key, Margin, Rect, Sense, Stroke,
+    TextEdit,
+};
 use serde_json::{json, Value};
 
 /// The dialog while it is up.
@@ -41,16 +44,35 @@ impl RustCord {
     /// The user menus' row for `user`: "Add Friend Nickname", or "Change
     /// Friend Nickname" once they have one; None for anyone not a friend.
     pub fn friend_nickname_row(&self, user: Id) -> Option<&'static str> {
-        let rel = self.store.relationships.get(&user).filter(|r| r.kind == 1)?;
-        Some(if rel.nickname.as_deref().is_some_and(|n| !n.is_empty()) { TITLE_CHANGE } else { TITLE_ADD })
+        let rel = self
+            .store
+            .relationships
+            .get(&user)
+            .filter(|r| r.kind == 1)?;
+        Some(if rel.nickname.as_deref().is_some_and(|n| !n.is_empty()) {
+            TITLE_CHANGE
+        } else {
+            TITLE_ADD
+        })
     }
 
     pub fn open_friend_nickname(&mut self, user: Id) {
-        let rel_user = self.store.relationships.get(&user).and_then(|r| r.user.clone());
-        let Some(u) = self.store.users.get(&user).cloned().or(rel_user) else { return };
+        let rel_user = self
+            .store
+            .relationships
+            .get(&user)
+            .and_then(|r| r.user.clone());
+        let Some(u) = self.store.users.get(&user).cloned().or(rel_user) else {
+            return;
+        };
         let current = self.store.friend_nickname(user).map(String::from);
         self.api_results.remove(&tag(user));
-        self.friend_nickname = Some(FriendNickname { user: u, had: current.is_some(), value: current.unwrap_or_default(), opened: self.ctx.cumulative_pass_nr() });
+        self.friend_nickname = Some(FriendNickname {
+            user: u,
+            had: current.is_some(),
+            value: current.unwrap_or_default(),
+            opened: self.ctx.cumulative_pass_nr(),
+        });
     }
 
     /// Discord's dialog, measured on Discord web (2026-12-03): 480 px wide,
@@ -64,7 +86,9 @@ impl RustCord {
     /// without saving.
     pub fn friend_nickname_ui(&mut self, ctx: &egui::Context) {
         self.friend_nickname_results();
-        let Some(dialog) = self.friend_nickname.as_mut() else { return };
+        let Some(dialog) = self.friend_nickname.as_mut() else {
+            return;
+        };
         let t = self.theme.clone();
         let uid = dialog.user.id;
         let tag = tag(uid);
@@ -81,32 +105,90 @@ impl RustCord {
         close |= super::guild_pages::modal_frame(ctx, &t, "friend_nickname", W, |ui| {
             let mut job = egui::text::LayoutJob::single_section(
                 SUBTITLE.into(),
-                egui::TextFormat { font_id: FontId::proportional(16.0), color: t.header_secondary, line_height: Some(20.0), ..Default::default() },
+                egui::TextFormat {
+                    font_id: FontId::proportional(16.0),
+                    color: t.header_secondary,
+                    line_height: Some(20.0),
+                    ..Default::default()
+                },
             );
             job.wrap.max_width = W - 48.0;
             let subtitle = ui.fonts(|f| f.layout_job(job));
             let sub_h = subtitle.size().y;
-            let h = 56.0 + sub_h + 8.0 + 16.0 + 20.0 + 8.0 + 40.0 + 8.0 + 18.0 + 8.0 + 16.0 + 40.0 + 8.0 + 16.0;
+            let h = 56.0
+                + sub_h
+                + 8.0
+                + 16.0
+                + 20.0
+                + 8.0
+                + 40.0
+                + 8.0
+                + 18.0
+                + 8.0
+                + 16.0
+                + 40.0
+                + 8.0
+                + 16.0;
             let (r, _) = ui.allocate_exact_size(vec2(W, h), Sense::hover());
             let left = r.left() + 24.0;
             let title = if dialog.had { TITLE_CHANGE } else { TITLE_ADD };
-            ui.painter().text(pos2(left, r.top() + 36.0), Align2::LEFT_CENTER, title, super::guild_pages::strong(20.0), t.header_primary);
+            ui.painter().text(
+                pos2(left, r.top() + 36.0),
+                Align2::LEFT_CENTER,
+                title,
+                super::guild_pages::strong(20.0),
+                t.header_primary,
+            );
 
-            let x = Rect::from_min_size(pos2(r.right() - 8.0 - 40.0, r.top() + 8.0), vec2(40.0, 40.0));
-            let xr = ui.interact(x, egui::Id::new("friend_nickname_close"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            let x = Rect::from_min_size(
+                pos2(r.right() - 8.0 - 40.0, r.top() + 8.0),
+                vec2(40.0, 40.0),
+            );
+            let xr = ui
+                .interact(x, egui::Id::new("friend_nickname_close"), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
             if xr.hovered() {
                 ui.painter().rect_filled(x, 8.0, t.bg_hover);
             }
-            ui.painter().text(x.center(), Align2::CENTER_CENTER, icon::CLOSE, icon_font(14.0), if xr.hovered() { t.header_primary } else { t.interactive_normal });
+            ui.painter().text(
+                x.center(),
+                Align2::CENTER_CENTER,
+                icon::CLOSE,
+                icon_font(14.0),
+                if xr.hovered() {
+                    t.header_primary
+                } else {
+                    t.interactive_normal
+                },
+            );
             close |= xr.clicked();
-            ui.painter().galley(pos2(left, r.top() + 56.0), subtitle, t.header_secondary);
+            ui.painter()
+                .galley(pos2(left, r.top() + 56.0), subtitle, t.header_secondary);
 
             // The field, under its label.
             let label_top = r.top() + 56.0 + sub_h + 8.0 + 16.0;
-            ui.painter().text(pos2(left, label_top + 10.0), Align2::LEFT_CENTER, "Friend Nickname", medium(16.0), t.header_primary);
+            ui.painter().text(
+                pos2(left, label_top + 10.0),
+                Align2::LEFT_CENTER,
+                "Friend Nickname",
+                medium(16.0),
+                t.header_primary,
+            );
             let field = Rect::from_min_size(pos2(left, label_top + 28.0), vec2(W - 48.0, 40.0));
             let focused = ui.memory(|m| m.has_focus(field_id));
-            ui.painter().rect(field, 8.0, Color32::from_black_alpha(31), Stroke::new(1.0_f32, if focused { t.text_link } else { rgba(151, 151, 159, 61) }));
+            ui.painter().rect(
+                field,
+                8.0,
+                Color32::from_black_alpha(31),
+                Stroke::new(
+                    1.0_f32,
+                    if focused {
+                        t.text_link
+                    } else {
+                        rgba(151, 151, 159, 61)
+                    },
+                ),
+            );
             let edit = TextEdit::singleline(&mut dialog.value)
                 .id(field_id)
                 .frame(false)
@@ -120,14 +202,28 @@ impl RustCord {
             save |= resp.lost_focus() && enter;
 
             // "Reset Friend Nickname": empties the field and gives it the focus back.
-            let link_color = if t.light { TEXT_BRAND_LIGHT } else { TEXT_BRAND };
-            let galley = ui.painter().layout_no_wrap("Reset Friend Nickname".into(), medium(14.0), link_color);
-            let link = Rect::from_min_size(pos2(left, field.bottom() + 8.0), vec2(galley.size().x, 18.0));
-            let lr = ui.interact(link, egui::Id::new("friend_nickname_reset"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+            let link_color = if t.light {
+                TEXT_BRAND_LIGHT
+            } else {
+                TEXT_BRAND
+            };
+            let galley = ui.painter().layout_no_wrap(
+                "Reset Friend Nickname".into(),
+                medium(14.0),
+                link_color,
+            );
+            let link = Rect::from_min_size(
+                pos2(left, field.bottom() + 8.0),
+                vec2(galley.size().x, 18.0),
+            );
+            let lr = ui
+                .interact(link, egui::Id::new("friend_nickname_reset"), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
             let text_pos = pos2(link.left(), link.center().y - galley.size().y / 2.0);
             if lr.hovered() {
                 let y = link.bottom() - 2.0;
-                ui.painter().hline(link.x_range(), y, Stroke::new(1.0_f32, link_color));
+                ui.painter()
+                    .hline(link.x_range(), y, Stroke::new(1.0_f32, link_color));
             }
             ui.painter().galley(text_pos, galley, link_color);
             if lr.clicked() {
@@ -139,21 +235,74 @@ impl RustCord {
             let bw = (W - 48.0 - 8.0) / 2.0;
             let no = Rect::from_min_size(pos2(left, r.bottom() - 24.0 - 40.0), vec2(bw, 40.0));
             let yes = no.translate(vec2(bw + 8.0, 0.0));
-            let nr = ui.interact(no, egui::Id::new("friend_nickname_cancel"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-            ui.painter().rect(no, 8.0, overlay(if nr.hovered() { 0.2 } else { 0.12 }), Stroke::new(1.0_f32, rgba(151, 151, 159, 41)));
-            ui.painter().text(no.center(), Align2::CENTER_CENTER, "Cancel", medium(16.0), t.header_primary);
+            let nr = ui
+                .interact(no, egui::Id::new("friend_nickname_cancel"), Sense::click())
+                .on_hover_cursor(CursorIcon::PointingHand);
+            ui.painter().rect(
+                no,
+                8.0,
+                overlay(if nr.hovered() { 0.2 } else { 0.12 }),
+                Stroke::new(1.0_f32, rgba(151, 151, 159, 41)),
+            );
+            ui.painter().text(
+                no.center(),
+                Align2::CENTER_CENTER,
+                "Cancel",
+                medium(16.0),
+                t.header_primary,
+            );
             close |= nr.clicked();
-            let yr = ui.interact(yes, save_id, if saving { Sense::hover() } else { Sense::click() });
-            let fill = if yr.hovered() && !saving { BRAND_HOVER } else { BRAND };
-            ui.painter().rect(yes, 8.0, if saving { fill.gamma_multiply(0.5) } else { fill }, Stroke::new(1.0_f32, rgba(255, 255, 255, 20)));
-            ui.painter().text(yes.center(), Align2::CENTER_CENTER, "Save", medium(16.0), if saving { Color32::from_white_alpha(128) } else { Color32::WHITE });
+            let yr = ui.interact(
+                yes,
+                save_id,
+                if saving {
+                    Sense::hover()
+                } else {
+                    Sense::click()
+                },
+            );
+            let fill = if yr.hovered() && !saving {
+                BRAND_HOVER
+            } else {
+                BRAND
+            };
+            ui.painter().rect(
+                yes,
+                8.0,
+                if saving {
+                    fill.gamma_multiply(0.5)
+                } else {
+                    fill
+                },
+                Stroke::new(1.0_f32, rgba(255, 255, 255, 20)),
+            );
+            ui.painter().text(
+                yes.center(),
+                Align2::CENTER_CENTER,
+                "Save",
+                medium(16.0),
+                if saving {
+                    Color32::from_white_alpha(128)
+                } else {
+                    Color32::WHITE
+                },
+            );
             save |= yr.on_hover_cursor(CursorIcon::PointingHand).clicked();
         });
 
         if save && !saving {
             let nickname = dialog.value.trim().to_string();
-            let value = if nickname.is_empty() { Value::Null } else { json!(nickname) };
-            self.api(&tag, reqwest::Method::PATCH, format!("/users/@me/relationships/{uid}"), Some(json!({ "nickname": value })));
+            let value = if nickname.is_empty() {
+                Value::Null
+            } else {
+                json!(nickname)
+            };
+            self.api(
+                &tag,
+                reqwest::Method::PATCH,
+                format!("/users/@me/relationships/{uid}"),
+                Some(json!({ "nickname": value })),
+            );
         } else if close {
             ctx.memory_mut(|m| {
                 m.surrender_focus(save_id);
@@ -167,10 +316,16 @@ impl RustCord {
     /// RELATIONSHIP_UPDATE confirms it shortly after) and the dialog closes;
     /// on an error it stays open, with the reason in a toast.
     fn friend_nickname_results(&mut self) {
-        let Some(uid) = self.friend_nickname.as_ref().map(|d| d.user.id) else { return };
+        let Some(uid) = self.friend_nickname.as_ref().map(|d| d.user.id) else {
+            return;
+        };
         match self.api_take(&tag(uid)) {
             Some(Ok(_)) => {
-                let nickname = self.friend_nickname.take().map(|d| d.value.trim().to_string()).unwrap_or_default();
+                let nickname = self
+                    .friend_nickname
+                    .take()
+                    .map(|d| d.value.trim().to_string())
+                    .unwrap_or_default();
                 self.set_friend_nickname_locally(uid, &nickname);
             }
             Some(Err(e)) => self.toast(format!("Couldn't save the friend nickname: {e}"), true),

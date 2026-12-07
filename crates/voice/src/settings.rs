@@ -84,8 +84,14 @@ pub fn set_audio_settings(settings: &AudioSettings) {
             1.0
         }
     };
-    INPUT_GAIN.store(gain(settings.input_volume, 1.0).to_bits(), Ordering::Release);
-    OUTPUT_GAIN.store(gain(settings.output_volume, 2.0).to_bits(), Ordering::Release);
+    INPUT_GAIN.store(
+        gain(settings.input_volume, 1.0).to_bits(),
+        Ordering::Release,
+    );
+    OUTPUT_GAIN.store(
+        gain(settings.output_volume, 2.0).to_bits(),
+        Ordering::Release,
+    );
     ISOLATION.store(settings.voice_isolation, Ordering::Release);
     ECHO_CANCELLATION.store(settings.echo_cancellation, Ordering::Release);
     GAIN_CONTROL.store(settings.automatic_gain_control, Ordering::Release);
@@ -97,7 +103,10 @@ pub fn set_audio_settings(settings: &AudioSettings) {
     };
     SENSITIVITY.store(sensitivity, Ordering::Release);
     let mut chosen = devices();
-    let wanted = (settings.input_device.clone(), settings.output_device.clone());
+    let wanted = (
+        settings.input_device.clone(),
+        settings.output_device.clone(),
+    );
     if *chosen != wanted {
         *chosen = wanted;
         DEVICE_REVISION.fetch_add(1, Ordering::AcqRel);
@@ -352,7 +361,9 @@ mod tests {
 
     #[test]
     fn preferences_round_trip_and_clamp() {
-        let _serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = SERIAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let before = device_revision();
         set_audio_settings(&AudioSettings {
             input_device: Some("wasapi:mic".into()),
@@ -385,7 +396,9 @@ mod tests {
 
     #[test]
     fn processing_scales_and_denoises_finitely() {
-        let _serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = SERIAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut processing = Processing::default();
         INPUT_GAIN.store(0.5f32.to_bits(), Ordering::Release);
         let mut frame = [0.4f32; 960];
@@ -406,9 +419,13 @@ mod tests {
 
     #[test]
     fn echo_is_cancelled_first_and_freed_when_off() {
-        let _serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = SERIAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (far, echo) = crate::echo::test_call(3, 60);
-        let frame = |samples: &[f32], k: usize| -> Frame { samples[k * 960..(k + 1) * 960].try_into().unwrap() };
+        let frame = |samples: &[f32], k: usize| -> Frame {
+            samples[k * 960..(k + 1) * 960].try_into().unwrap()
+        };
         let mut processing = Processing::default();
         // Off: nothing is kept for the speakers' audio, and the echo goes through.
         processing.played(&frame(&far, 0));
@@ -420,11 +437,17 @@ mod tests {
             let mut mic = frame(&echo, k);
             processing.apply(&mut mic);
             if k >= 100 {
-                heard += frame(&echo, k).iter().map(|s| f64::from(*s).powi(2)).sum::<f64>();
+                heard += frame(&echo, k)
+                    .iter()
+                    .map(|s| f64::from(*s).powi(2))
+                    .sum::<f64>();
                 cleaned += mic.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>();
             }
         }
-        assert!(10.0 * (heard / cleaned).log10() > 25.0, "the echo should be gone after two seconds");
+        assert!(
+            10.0 * (heard / cleaned).log10() > 25.0,
+            "the echo should be gone after two seconds"
+        );
         // A new device starts the canceller over; turning it off frees it.
         processing.reset_echo();
         assert!(processing.echo.is_none());
@@ -458,11 +481,15 @@ mod tests {
     #[test]
     #[ignore]
     fn rnnoise_cost() {
-        let _serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = SERIAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         ISOLATION.store(true, Ordering::Release);
         let mut processing = Processing::default();
         // A tone over noise, fresh each frame (silence would take RNNoise's shortcut).
-        let input: Frame = std::array::from_fn(|i| (i as f32 * 0.05).sin() * 0.2 + ((i * 7919) % 200) as f32 / 4000.0);
+        let input: Frame = std::array::from_fn(|i| {
+            (i as f32 * 0.05).sin() * 0.2 + ((i * 7919) % 200) as f32 / 4000.0
+        });
         let frames = 500; // 10 s of audio
         let start = std::time::Instant::now();
         for _ in 0..frames {
@@ -471,7 +498,10 @@ mod tests {
         }
         let per_frame = start.elapsed() / frames;
         ISOLATION.store(false, Ordering::Release);
-        println!("RNNoise: {per_frame:?} per 20 ms frame = {:.2}% of one core", per_frame.as_secs_f64() / 0.02 * 100.0);
+        println!(
+            "RNNoise: {per_frame:?} per 20 ms frame = {:.2}% of one core",
+            per_frame.as_secs_f64() / 0.02 * 100.0
+        );
     }
 
     /// CPU cost of Echo Cancellation (the played audio and the microphone, while the far end
@@ -479,14 +509,19 @@ mod tests {
     #[test]
     #[ignore]
     fn echo_cancellation_cost() {
-        let _serial = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _serial = SERIAL
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         ECHO_CANCELLATION.store(true, Ordering::Release);
         let mut processing = Processing::default();
         let (far, echo) = crate::echo::test_call(10, 80);
         let frames: Vec<(Frame, Frame)> = (0..far.len() / 960)
             .map(|k| {
                 let range = k * 960..(k + 1) * 960;
-                (far[range.clone()].try_into().unwrap(), echo[range].try_into().unwrap())
+                (
+                    far[range.clone()].try_into().unwrap(),
+                    echo[range].try_into().unwrap(),
+                )
             })
             .collect();
         let start = std::time::Instant::now();
@@ -497,6 +532,9 @@ mod tests {
         }
         let per_frame = start.elapsed() / frames.len() as u32;
         ECHO_CANCELLATION.store(false, Ordering::Release);
-        println!("Echo cancellation: {per_frame:?} per 20 ms frame = {:.2}% of one core", per_frame.as_secs_f64() / 0.02 * 100.0);
+        println!(
+            "Echo cancellation: {per_frame:?} per 20 ms frame = {:.2}% of one core",
+            per_frame.as_secs_f64() / 0.02 * 100.0
+        );
     }
 }

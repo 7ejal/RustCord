@@ -181,3 +181,44 @@ dependency paths (cargo tree --locked -i crypto-bigint@0.5.5 and
 cargo tree --locked -i curve25519-dalek@4.1.3), upgrade the compatible
 HPKE/MLS/ECDH/signature stack in an isolated snapshot, run the complete
 voice and workspace tests, and rerun cargo-audit without ignores.
+
+### Supplemental ignored-test and original-baseline evidence
+
+At 953437e, all six runnable ignored tests passed in an isolated container:
+voice resampling_cost, list_devices, rnnoise_cost, echo_cancellation_cost;
+application render_files (synthetic moving circle, actual contact sheet
+produced) and talks_to_a_running_registry (isolated Node memory registry,
+loopback only). No production registry was used. Camera test remains
+unexecuted: it opens a real camera and no such device is available in the
+isolated environment. The default suite still reports seven ignored; these
+six supplemental passes are separate. Totals: 528 default workspace tests,
+6 supplemental tests, 2 standalone XML tests = 536 passes, zero failures
+in these successful test runs. Debug-mode audio cost measurements are not
+release performance certification.
+
+Requested original baseline comparison: both 9a13166 and 953437e built
+with the same toolchain, isolated Debian image, two CPU limit and debug
+profile. Three fresh synthetic demo runs each, 1280x800 Xvfb, llvmpipe,
+fixture disabled, no network; sample eight seconds after six seconds of
+startup. Actual medians:
+
+| Metric | Original 9a13166 | Candidate 953437e |
+|---|---:|---:|
+| CPU (% of one core) | 3.000 | 2.875 |
+| RSS (KiB) | 235400 | 237280 |
+| READY (ms) | 394 | 395 |
+| Median of reported frame CPU means (ms) | 11.56 | 16.72 |
+
+Raw CPU percent: 3/2.875/3 vs 2.875/2.875/2.75. Raw end RSS:
+236768/235400/234896 vs 238244/236692/237280 KiB. RSS changes over
+sampling window: -332/-236/+240 vs -244/+216/-356 KiB. READY:
+390/394/400 vs 395/414/392 ms. Frame CPU report means:
+11.56/10.09/12.65 vs 16.72/11.14/17.42 ms. The higher frame-CPU means
+require investigation; three means are not frame-time percentiles or
+proof of a meaningful sustained regression. No release build, active
+scrolling benchmark, multi-plugin load/unload benchmark or long soak
+certified. Raw comparison CSV and logs retained in the local isolated
+build evidence directory. Release and CI gates remain open.
+
+Baseline debug binary SHA-256:
+9a88a14355c7bb029158eaa1b0cebc353199875b61d55e422a9503e8edf6569f.

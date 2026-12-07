@@ -873,9 +873,16 @@
           "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
           "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
           "note": "Linux debug build and 528 workspace tests pass, zero failed, seven ignored in normal suite; separate vendored XML tests 2 pass. Formatting passes; strict Clippy fails; dependency audit has 2 advisories, 11 unmaintained and 1 unsound warnings. Original-baseline benchmark, release build and final integration matrix not done. CI not started."
+        },
+        {
+          "commit": "953437ef2098cd185f477cc8783f0f10e20e5b71",
+          "environment": "Isolated Debian trixie and network-disabled Xvfb",
+          "command": "cargo test --offline --locked -p voice --lib -- --ignored; cargo test --offline --locked -p rustcord -- --ignored; three-run baseline benchmark",
+          "result": "Six runnable ignored tests passed; camera still unexecuted. Original baseline comparison completed for short idle CPU/RSS/READY; frame CPU report means higher, needs investigation.",
+          "note": "Full performance and release gate remain open; see completion-checklist.md"
         }
       ],
-      "note": "Linux debug build and 528 workspace tests pass, zero failed, seven ignored in normal suite; separate vendored XML tests 2 pass. Formatting passes; strict Clippy fails; dependency audit has 2 advisories, 11 unmaintained and 1 unsound warnings. Original-baseline benchmark, release build and final integration matrix not done. CI not started."
+      "note": "Linux debug build and 528 workspace tests pass, zero failed, seven ignored in normal suite; separate vendored XML tests 2 pass. Formatting passes; strict Clippy fails; dependency audit has 2 advisories, 11 unmaintained and 1 unsound warnings. Original-baseline benchmark, release build and final integration matrix not done. CI not started. Supplemental six ignored tests passed separately; only camera unexecuted. Original baseline short idle comparison done, higher frame CPU means require investigation."
     }
   ],
   "direct_patch_families": [

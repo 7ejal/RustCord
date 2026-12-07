@@ -128,7 +128,8 @@ impl RustCord {
     pub fn call_view_ui(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
         let Some(channel) = self.current_channel else { return };
-        let full = ui.max_rect();
+        self.render_plugin_surface(ui,rencord::surfaces::Surface::VoicePanel{channel});
+        let full = ui.available_rect_before_wrap();
         ui.painter().rect_filled(full, 0.0, t.bg_tertiary);
         let gid = self.store.channels.get(&channel).and_then(|c| c.guild_id);
         let name = self.store.channels.get(&channel).and_then(|c| c.name.clone()).unwrap_or_default();

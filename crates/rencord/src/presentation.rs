@@ -28,6 +28,9 @@ pub(crate) struct Presentation {
     pub revision: u64,
 }
 impl Presentation {
+    pub fn is_empty(&self) -> bool {
+        self.values.is_empty()
+    }
     pub fn apply(
         &mut self,
         scope: Scope,
@@ -55,6 +58,14 @@ impl Presentation {
         let n = self.values.len();
         self.values
             .retain(|(_, c, m), _| *c != channel || *m != message);
+        if n != self.values.len() {
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+    pub fn retain_visible(&mut self, store: &dyn crate::events::StoreView) {
+        let n = self.values.len();
+        self.values
+            .retain(|(_, c, m), _| store.message(*c, *m).is_some());
         if n != self.values.len() {
             self.revision = self.revision.wrapping_add(1);
         }

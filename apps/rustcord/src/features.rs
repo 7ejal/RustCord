@@ -649,7 +649,12 @@ pub fn try_save_prefs(dir:Option<&Path>,prefs:&LocalPrefs)->Result<(),String>{
     let now=serde_json::to_value(prefs).map_err(|e|e.to_string())?;
     let f=d.join("prefs.json");
     let mut seen=PREFS_SEEN.lock().map_err(|_|"Preference storage unavailable")?;
-    let on_disk=std::fs::read_to_string(&f).ok().and_then(|s|serde_json::from_str(&s).ok());
+    let on_disk=match std::fs::read_to_string(&f) {
+        Ok(text)=>Some(serde_json::from_str::<serde_json::Value>(&text).map_err(|e|e.to_string())?),
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>None,
+        Err(e)=>return Err(e.to_string()),
+    };
+    if on_disk.as_ref().is_some_and(|v|!v.is_object()){return Err("Invalid preference file".into());}
     let merged=merge_changed(on_disk,seen.as_ref(),&now);
     std::fs::create_dir_all(d).map_err(|e|e.to_string())?;
     let bytes=serde_json::to_string_pretty(&merged).map_err(|e|e.to_string())?;

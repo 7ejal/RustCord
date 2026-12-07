@@ -26,6 +26,7 @@ pub enum UiAction {
     OpenContext { channel: Id, msg: Id, pos: Pos2 },
     PluginMessageClick {channel:Id,message:Id,primary:bool},
     PluginSurfaceAction {target:rencord::commands::MenuTarget,token:rencord::commands::CommandToken},
+    PluginInteraction {surface:rencord::surfaces::Surface,action:rencord::surfaces::Interaction},
     Reveal(Id, usize),
     LoadOlder(Id),
     Retry(Id),
@@ -1208,6 +1209,7 @@ impl RustCord {
 
     pub(super) fn apply_action(&mut self, action: UiAction) {
         match action {
+            UiAction::PluginInteraction{surface,action}=>self.run_plugin_interaction(surface,action),
             UiAction::PluginSurfaceAction{target,token}=>self.run_plugin_menu_command(target,token),
             UiAction::PluginMessageClick{channel,message,primary}=>self.emit_plugin_event(rencord::events::Event::MessageClicked{channel,message,primary}),
             UiAction::OpenContext { channel, msg, pos } => {
@@ -2855,7 +2857,7 @@ impl RustCord {
                 }
                 if !grouped&&!system {
                     let surface=rencord::surfaces::Surface::MessageHeader{channel:m.channel_id,message:m.id};
-                    if let Some(token)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginSurfaceAction{target:surface.target(),token});}
+                    if let Some(action)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginInteraction{surface,action});}
                 }
                 thread_card = self.message_body(ui, m, color, forced, editing, actions);
                 let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
@@ -2863,7 +2865,7 @@ impl RustCord {
                     ui.label(RichText::new(format!("Local · {}: {}",item.plugin,item.annotation.text)).size(12.0).color(t.text_muted));
                 }
                 let surface=rencord::surfaces::Surface::MessageAccessory{channel:m.channel_id,message:m.id};
-                if let Some(token)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginSurfaceAction{target:surface.target(),token});}
+                if let Some(action)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginInteraction{surface,action});}
             });
         });
         // Discord's spine down into the thread's card: from where the
@@ -3240,6 +3242,8 @@ impl RustCord {
         self.attachments_ui(ui, &m.attachments, actions);
         let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
         for a in m.attachments.iter().take(10){
+            let surface=rencord::surfaces::Surface::AttachmentFooter{channel:m.channel_id,message:m.id,attachment:a.id};
+            if let Some(action)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginInteraction{surface,action});}
             let target=rencord::commands::MenuTarget::Attachment{channel:m.channel_id,message:m.id,attachment:a.id};
             let commands=self.rencord.menu_commands(target,&view);
             if !commands.is_empty(){
@@ -3338,6 +3342,11 @@ impl RustCord {
                 let row = ui.min_rect();
                 ui.ctx().data_mut(|d| d.insert_temp(row_id, Rect::from_min_max(row.min, pos2(row.right() + 30.0, row.bottom()))));
             });
+        }
+
+        if !m.reactions.is_empty() && self.discord_setting("render_reactions", true){
+            let surface=rencord::surfaces::Surface::ReactionFooter{channel:m.channel_id,message:m.id};
+            if let Some(action)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginInteraction{surface,action});}
         }
 
         // The thread started from this message (it has the message's id).
@@ -4303,6 +4312,9 @@ impl RustCord {
                 }
             }
         }
+        // The composer temporarily owns its draft. Restore the current value
+        // before invoking a read-only surface, so plugins never see stale text.
+        self.drafts.insert(ch,draft.clone());
         self.render_plugin_surface(ui, rencord::surfaces::Surface::ComposerFooter { channel: ch });
         let send = send || send_clicked;
         if send && rencord::local_commands::is_local(&draft) {

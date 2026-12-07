@@ -147,6 +147,7 @@ pub trait Plugin: Send {
     fn run_local_command(&mut self,_cx:&ServiceContext<'_>,_path:&str,_args:&local_commands::Arguments)->local_commands::LocalResult{local_commands::LocalResult::Noop}
     fn user_commands(&self) -> &'static [UserCommand] { &[] }
     fn run_user_command(&mut self, _cx: &Cx, _command: &str, _target: UserTarget) -> Option<HostAction> { None }
+    fn run_widget_input(&mut self,_cx:&ServiceContext<'_>,_surface:Surface,_command:&str,_value:&surfaces::WidgetValue)->local_commands::LocalResult{local_commands::LocalResult::Noop}
     fn surface_items(&self, _cx: &Cx, _surface: Surface, _store: &dyn StoreView) -> Vec<SurfaceItem> { Vec::new() }
     fn menu_group(&self,_cx:&Cx,_target:MenuTarget,_id:&str)->commands::MenuGroup{commands::MenuGroup::General}
     fn menu_commands(&self, _cx: &Cx, _target: MenuTarget) -> Vec<MenuCommand> { Vec::new() }
@@ -707,7 +708,16 @@ impl Rencord {
         self.dispatch(Event::ConnectionChanged {state},None);
     }
 
+    pub fn needs_presentation_recheck(&self,event:Event)->bool{
+        !self.presentation.is_empty() && matches!(event,Event::PermissionsChanged{..}|Event::ChannelChanged{..}|Event::GuildChanged{..}|Event::GuildListChanged|Event::ChannelListChanged|Event::MessageHistoryChanged{..}|Event::StoreRefreshed|Event::RolesChanged{..}|Event::MembersChanged{..})
+    }
+
     pub fn dispatch(&mut self, event: Event, store: Option<&dyn StoreView>) {
+        if self.needs_presentation_recheck(event) {
+            if let Some(view)=store.filter(|v|self.me.is_some()&&v.current_user().map(|u|u.id)==self.me){
+                self.presentation.retain_visible(view);
+            }
+        }
         self.drain_read_faults();
         if !self.entries.iter().any(|e| e.active() && e.event_mask.contains(event)) { return; }
         match event {
@@ -1160,7 +1170,7 @@ impl Rencord {
         self.presentation.invalidate(channel,message);
     }
     pub fn message_annotations(&self,channel:Id,message:Id,store:&dyn StoreView)->Vec<presentation::RenderedAnnotation>{
-        if self.me.is_none()||store.current_user().map(|u|u.id)!=self.me||store.message(channel,message).is_none(){return Vec::new();}
+        if self.presentation.is_empty()||self.me.is_none()||store.current_user().map(|u|u.id)!=self.me||store.message(channel,message).is_none(){return Vec::new();}
         self.presentation.get(channel,message).filter(|(scope,_)|self.scope_valid(*scope)).map(|(scope,a)|presentation::RenderedAnnotation{plugin:self.entries[scope.plugin].meta.id,annotation:a.clone()}).collect()
     }
 
@@ -1181,8 +1191,8 @@ impl Rencord {
 
     pub fn surface_items(&self, surface: Surface, store: &dyn StoreView) -> Vec<RenderedItem> {
         let target = surface.target();
-        if self.me.is_none() || store.current_user().map(|u| u.id) != self.me ||
-            !target.visible(store) || !self.entries.iter().any(|e| e.active() && e.hook_mask.contains(HookMask::SURFACE)) {
+        if self.me.is_none() || !self.entries.iter().any(|e| e.active() && e.hook_mask.contains(HookMask::SURFACE)) ||
+            store.current_user().map(|u| u.id) != self.me || !target.visible(store) {
             return Vec::new();
         }
         let mut output = Vec::new();
@@ -1192,13 +1202,31 @@ impl Rencord {
             let mut seen = BTreeSet::new();
             for item in items.into_iter().take(8) {
                 if !item.valid() || !seen.insert(item.id()) { continue; }
+                let plugin=entry.meta.id;
+                let token_for=|command:&str|{
+                    let commands=entry.read(self.me,Vec::new(),|p,cx|p.menu_commands(cx,target));
+                    commands.into_iter().take(16).find(|c|c.id==command&&c.valid()&&self.granted(index,c.capability)&&entry.active()).map(|command|CommandToken{index,account:self.account_generation,generation:entry.generation,target,command,group:commands::MenuGroup::General})
+                };
+                let widget_token=|command:&str,id,kind|token_for(command).filter(|t|t.capability()!=Capability::LocalPreferenceWrite).map(|command|surfaces::WidgetToken{command,surface,id,kind,revision:entry.settings_revision});
                 match item {
-                    SurfaceItem::Label { id, text, tone } => output.push(RenderedItem::Label { plugin:entry.meta.id,id,text,tone }),
-                    SurfaceItem::Badge{id,text,tooltip}=>output.push(RenderedItem::Badge{plugin:entry.meta.id,id,text,tooltip}),
-                    SurfaceItem::Button { id, command } => {
-                        let commands = entry.read(self.me, Vec::new(), |p,cx| p.menu_commands(cx,target));
-                        if let Some(command) = commands.into_iter().take(16).find(|c| c.id == command && c.valid() && self.granted(index,c.capability)) {
-                            output.push(RenderedItem::Button { plugin:entry.meta.id,id,token:CommandToken { index,account:self.account_generation,generation:entry.generation,target,command,group:commands::MenuGroup::General } });
+                    SurfaceItem::Label{id,text,tone}=>output.push(RenderedItem::Label{plugin,id,text,tone}),
+                    SurfaceItem::Badge{id,text,tooltip}=>output.push(RenderedItem::Badge{plugin,id,text,tooltip}),
+                    SurfaceItem::Group{id,label}=>output.push(RenderedItem::Group{plugin,id,label}),
+                    SurfaceItem::Separator{id}=>output.push(RenderedItem::Separator{plugin,id}),
+                    SurfaceItem::Button{id,command}=>{if let Some(token)=token_for(command){output.push(RenderedItem::Button{plugin,id,token});}}
+                    SurfaceItem::Link{id,command}=>{if let Some(token)=token_for(command).filter(|t|t.capability()==Capability::ExternalBrowser){output.push(RenderedItem::Link{plugin,id,token});}}
+                    SurfaceItem::Icon{id,icon,tooltip,command}=>{
+                        let token=command.and_then(token_for);
+                        if command.is_none()||token.is_some(){output.push(RenderedItem::Icon{plugin,id,icon,tooltip,token});}
+                    }
+                    SurfaceItem::Toggle{id,label,checked,command}=>{
+                        if let Some(token)=widget_token(command,id,surfaces::InputKind::Toggle{previous:checked}){
+                            output.push(RenderedItem::Toggle{plugin,id,label,checked,token});
+                        }
+                    }
+                    SurfaceItem::TextField{id,label,value,max_bytes,command}=>{
+                        if let Some(token)=widget_token(command,id,surfaces::InputKind::Text{max_bytes}){
+                            output.push(RenderedItem::TextField{plugin,id,label,value,max_bytes,token});
                         }
                     }
                 }
@@ -1206,6 +1234,33 @@ impl Rencord {
             }
         }
         output
+    }
+
+    /// Revalidate widget identity, current schema, account, grant and target
+    /// on native user input; a stale widget cannot dispatch a command.
+    pub fn run_widget_input(&mut self,token:surfaces::WidgetToken,value:surfaces::WidgetValue,store:&dyn StoreView)->Result<local_commands::LocalResult,String>{
+        use local_commands::LocalResult;
+        self.drain_read_faults();
+        if !token.valid_value(&value){return Err("Invalid widget input".into());}
+        let live=self.surface_items(token.surface,store).into_iter().any(|item|match item{
+            RenderedItem::Toggle{token:t,..}|RenderedItem::TextField{token:t,..}=>t==token,_=>false});
+        if !live{return Err("Widget is no longer available".into());}
+        let result=self.scoped(token.command.index,CallbackPhase::Command,Some(store),|p,cx|p.run_widget_input(cx,token.surface,token.command.command.id,&value)).ok_or("Widget command failed")?;
+        match &result{
+            LocalResult::Text(s) if s.len()>256||s.chars().any(char::is_control)=>Err("Invalid widget result".into()),
+            LocalResult::Action(a) if a.capability()!=token.command.capability()||!self.granted(token.command.index,a.capability())||!a.validate()=>Err("Unauthorized widget result".into()),
+            _=>Ok(result)
+        }
+    }
+
+    pub fn widget_scope_revision(&self)->u64{
+        use std::hash::{Hash,Hasher};
+        let mut hash=std::collections::hash_map::DefaultHasher::new();
+        self.account_generation.hash(&mut hash);
+        for e in &self.entries {
+            if e.active(){e.meta.id.hash(&mut hash);e.generation.hash(&mut hash);e.settings_revision.hash(&mut hash);}
+        }
+        hash.finish()
     }
 
     pub fn ui_policy(&self, request: UiRequest) -> Option<UiContribution> {
@@ -2450,6 +2505,46 @@ mod native_surface_tests {
         assert_ne!(active,r.surface_layout_revision());
         assert_eq!(initial,r.surface_layout_revision());
         assert!(r.surface_items(Surface::MessageHover{channel:Id(2),message:Id(4)},&View(true)).is_empty());
+    }
+    struct InputProbe;
+    impl Plugin for InputProbe {
+        fn meta(&self)->PluginMeta{PluginMeta{id:"InputProbe",name:"Input probe",description:"",authors:&[],vencord_equivalent:None,default_enabled:false}}
+        fn hook_mask(&self)->HookMask{HookMask::SURFACE}
+        fn capabilities(&self)->&'static [Capability]{&[Capability::LocalNotification]}
+        fn menu_commands(&self,_:&Cx,_:MenuTarget)->Vec<MenuCommand>{
+            vec![MenuCommand{id:"input",label:"Input",capability:Capability::LocalNotification}]
+        }
+        fn surface_items(&self,_:&Cx,_:Surface,_:&dyn StoreView)->Vec<SurfaceItem>{
+            vec![SurfaceItem::Toggle{id:"toggle",label:"Toggle".into(),checked:false,command:"input"},
+                 SurfaceItem::TextField{id:"text",label:"Text".into(),value:"".into(),max_bytes:8,command:"input"},
+                 SurfaceItem::Link{id:"bad_link",command:"input"}]
+        }
+        fn run_widget_input(&mut self,_:&ServiceContext<'_>,_:Surface,_:&str,value:&surfaces::WidgetValue)->local_commands::LocalResult{
+            local_commands::LocalResult::Text(format!("{value:?}"))
+        }
+    }
+    #[test]
+    fn widget_inputs_validate_scope_schema_and_capabilities(){
+        use surfaces::WidgetValue;
+        let mut r=Rencord::load_with(None,vec![Box::new(InputProbe)]);
+        r.set_me(Some(Id(1)));r.set_enabled(0,true).unwrap();
+        let surface=Surface::ComposerFooter{channel:Id(2)};
+        assert!(r.surface_items(surface,&View(true)).is_empty());
+        r.set_grant(0,Capability::LocalNotification,true).unwrap();
+        let items=r.surface_items(surface,&View(true));assert_eq!(items.len(),2);
+        let RenderedItem::Toggle{token,..}=items[0] else{panic!("toggle missing")};
+        let RenderedItem::TextField{token:text,..}=items[1] else{panic!("text missing")};
+        assert!(r.run_widget_input(token,WidgetValue::Toggle(false),&View(true)).is_err());
+        assert!(r.run_widget_input(token,WidgetValue::Text("x".into()),&View(true)).is_err());
+        assert!(r.run_widget_input(text,WidgetValue::Text("123456789".into()),&View(true)).is_err());
+        assert!(r.run_widget_input(text,WidgetValue::Text("x\ny".into()),&View(true)).is_err());
+        assert!(r.run_widget_input(token,WidgetValue::Toggle(true),&View(false)).is_err());
+        assert!(matches!(r.run_widget_input(token,WidgetValue::Toggle(true),&View(true)),Ok(local_commands::LocalResult::Text(_))));
+        r.set_grant(0,Capability::LocalNotification,false).unwrap();
+        assert!(r.run_widget_input(text,WidgetValue::Text("x".into()),&View(true)).is_err());
+        r.set_grant(0,Capability::LocalNotification,true).unwrap();
+        r.set_me(None);r.set_me(Some(Id(1)));
+        assert!(r.run_widget_input(token,WidgetValue::Toggle(true),&View(true)).is_err());
     }
     #[test]
     fn surfaces_are_bounded_authorized_and_use_scoped_commands() {

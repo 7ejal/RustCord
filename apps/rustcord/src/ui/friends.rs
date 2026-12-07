@@ -465,6 +465,14 @@ impl RustCord {
         if let Some((tag, badge)) = row.user.server_tag() {
             right += 4.0 + paint_tag_chip(ui, &painter, right + 4.0, name_y, &tag, badge.as_deref(), t);
         }
+        if !hovered {
+            if let Some(text)=self.plugin_row_label(rencord::surfaces::Surface::FriendRow{user:row.id}){
+                let galley=painter.layout_no_wrap(text,FontId::proportional(11.0),t.text_muted);
+                if right+5.0+galley.size().x<=text_right{
+                    painter.galley(pos2(right+5.0,name_y-galley.size().y/2.0),galley,t.text_muted);
+                }
+            }
+        }
         let sub_pos = pos2(x, rect.center().y + 10.0);
         match row.kind {
             1 => {

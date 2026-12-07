@@ -433,6 +433,7 @@ impl RustCord {
     pub(super) fn forum_ui(&mut self, ui: &mut Ui, channel: &Channel) {
         let t = self.theme.clone();
         let ch = channel.id;
+        self.render_plugin_surface(ui,rencord::surfaces::Surface::Forum{channel:ch});
         if self.forum.channel != Some(ch) {
             let mut stale = std::mem::take(&mut self.forum.stale);
             stale.extend(self.forum.tag.take());

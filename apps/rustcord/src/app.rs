@@ -189,6 +189,7 @@ pub struct RustCord {
     pub last_typing_sent: Option<(Id, Instant)>,
     plugin_typing_poll: Option<Instant>,
     plugin_preference_approval: Option<rencord::services::PreferenceApproval>,
+    plugin_widget_edits:std::cell::RefCell<(u64,std::collections::HashMap<egui::Id,String>)>,
     plugin_prefs_snapshot:Option<(u64,rencord::views::ClientPreferencesView)>,
     plugin_voice_snapshot:Option<(u64,Option<rencord::views::OwnVoiceView>)>,
     plugin_draft_snapshot:Option<(u64,Id,u64)>,
@@ -660,6 +661,7 @@ impl RustCord {
             last_typing_sent: None,
             plugin_typing_poll:None,
             plugin_preference_approval:None,
+            plugin_widget_edits:Default::default(),
             plugin_prefs_snapshot:None,
             plugin_voice_snapshot:None,
             plugin_draft_snapshot:None,
@@ -1414,6 +1416,7 @@ impl RustCord {
         self.profile_requested.clear();
         self.plugin_typing_poll=None;
         self.plugin_preference_approval=None;
+        self.plugin_widget_edits.borrow_mut().1.clear();
         self.plugin_prefs_snapshot=None;
         self.plugin_voice_snapshot=None;
         self.plugin_draft_snapshot=None;
@@ -2228,7 +2231,7 @@ impl RustCord {
     }
 
     pub(crate) fn emit_plugin_event(&mut self, event: PluginEvent) {
-        if !self.rencord.has_event_interest(event) {return;}
+        if !self.rencord.has_event_interest(event) && !self.rencord.needs_presentation_recheck(event) {return;}
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
@@ -3553,8 +3556,8 @@ impl RustCord {
     /// Render bounded data-only contributions. Read-only rendering can queue
     /// an action for the normal native dispatcher; no host mutation in layout.
     pub fn plugin_surface_ui(&self,ui:&mut egui::Ui,surface:rencord::surfaces::Surface)
-        ->Option<rencord::commands::CommandToken>{
-        use rencord::surfaces::RenderedItem;
+        ->Option<rencord::surfaces::Interaction>{
+        use rencord::surfaces::{RenderedItem,Interaction,WidgetValue};
         use rencord::services::Tone;
         let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
             .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences())
@@ -3574,7 +3577,7 @@ impl RustCord {
                 if let RenderedItem::Button{plugin,id,token}=item{
                     ui.push_id((plugin,id),|ui|{
                         ui.vertical_centered(|ui|{
-                            if ui.add_sized([36.0,32.0],egui::Button::new("⋯")).on_hover_text(format!("{plugin}: {}",token.label())).clicked(){picked=Some(token);}
+                            if ui.add_sized([36.0,32.0],egui::Button::new("⋯")).on_hover_text(format!("{plugin}: {}",token.label())).clicked(){picked=Some(Interaction::Command(token));}
                         });
                     });
                 }
@@ -3593,7 +3596,47 @@ impl RustCord {
                         ui.push_id((plugin,id),|ui|{ui.label(egui::RichText::new(text).size(12.0).color(color));});
                     }
                     RenderedItem::Button{plugin,id,token}=>{
-                        if ui.push_id((plugin,id),|ui|ui.small_button(token.label()).clicked()).inner{picked=Some(token);}
+                        if ui.push_id((plugin,id),|ui|ui.small_button(token.label()).clicked()).inner{picked=Some(Interaction::Command(token));}
+                    }
+                    RenderedItem::Group{plugin,id,label}=>{
+                        ui.push_id((plugin,id),|ui|{ui.strong(label);});
+                    }
+                    RenderedItem::Separator{plugin,id}=>{
+                        ui.push_id((plugin,id),|ui|{ui.separator();});
+                    }
+                    RenderedItem::Icon{plugin,id,icon,tooltip,token}=>{
+                        ui.push_id((plugin,id),|ui|{
+                            if let Some(token)=token {
+                                // A visible accessible label accompanies the host-owned icon.
+                                if ui.small_button(format!("{} {}",icon.glyph(),token.label())).on_hover_text(tooltip).clicked(){picked=Some(Interaction::Command(token));}
+                            }else{ui.label(icon.glyph()).on_hover_text(tooltip);}
+                        });
+                    }
+                    RenderedItem::Link{plugin,id,token}=>{
+                        if ui.push_id((plugin,id),|ui|ui.link(token.label()).clicked()).inner{picked=Some(Interaction::Command(token));}
+                    }
+                    RenderedItem::Toggle{plugin,id,label,checked,token}=>{
+                        let mut value=checked;
+                        if ui.push_id((plugin,id),|ui|ui.checkbox(&mut value,label).changed()).inner{
+                            picked=Some(Interaction::Input{token,value:WidgetValue::Toggle(value)});
+                        }
+                    }
+                    RenderedItem::TextField{plugin,id,label,value,max_bytes,token}=>{
+                        let key=ui.id().with((plugin,id,surface,token.identity()));
+                        let revision=self.rencord.widget_scope_revision();
+                        let mut edits=self.plugin_widget_edits.borrow_mut();
+                        if edits.0!=revision{edits.0=revision;edits.1.clear();}
+                        let mut text=edits.1.remove(&key).unwrap_or(value);
+                        ui.push_id(key,|ui|{
+                            ui.label(label);
+                            ui.add(egui::TextEdit::singleline(&mut text).desired_width(120.0).char_limit(max_bytes));
+                            while text.len()>max_bytes{text.pop();}
+                            if ui.button("Apply").clicked(){
+                                picked=Some(Interaction::Input{token,value:WidgetValue::Text(text.clone())});
+                            }else if edits.1.len()<64{
+                                edits.1.insert(key,text);
+                            }
+                        });
                     }
                     RenderedItem::Badge{plugin,id,text,tooltip}=>{
                         ui.push_id((plugin,id),|ui|{
@@ -3607,8 +3650,39 @@ impl RustCord {
         picked
     }
 
+    /// A single short local label, drawn only inside the unused portion of a native row.
+    pub fn plugin_row_label(&self,surface:rencord::surfaces::Surface)->Option<String>{
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+        self.rencord.surface_items(surface,&view).into_iter().find_map(|item|match item{
+            rencord::surfaces::RenderedItem::Label{plugin,text,..}|rencord::surfaces::RenderedItem::Badge{plugin,text,..}=>{
+                Some(format!("Local · {}: {}",plugin,text.chars().take(32).collect::<String>()))
+            }
+            _=>None,
+        })
+    }
+
     pub fn render_plugin_surface(&mut self,ui:&mut egui::Ui,surface:rencord::surfaces::Surface){
-        if let Some(token)=self.plugin_surface_ui(ui,surface){self.run_plugin_menu_command(surface.target(),token);}
+        if let Some(action)=self.plugin_surface_ui(ui,surface){self.run_plugin_interaction(surface,action);}
+    }
+
+    pub fn run_plugin_interaction(&mut self,surface:rencord::surfaces::Surface,action:rencord::surfaces::Interaction){
+        use rencord::surfaces::Interaction;
+        use rencord::local_commands::LocalResult;
+        match action{
+            Interaction::Command(token)=>self.run_plugin_menu_command(surface.target(),token),
+            Interaction::Input{token,value}=>{
+                let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
+                    .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences())
+                    .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView{channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf}))
+                    .with_draft(self.current_channel.map(|channel|rencord::views::DraftView{channel,text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),upload_count:self.uploads.get(&channel).map_or(0,Vec::len)}));
+                match self.rencord.run_widget_input(token,value,&view){
+                    Ok(LocalResult::Noop)=>{},
+                    Ok(LocalResult::Text(text))=>self.toast(text,false),
+                    Ok(LocalResult::Action(a))=>self.apply_plugin_host_action(Some(a)),
+                    Err(error)=>self.toast(error,true),
+                }
+            }
+        }
     }
 
     pub fn run_plugin_menu_command(&mut self, target: rencord::commands::MenuTarget, token: rencord::commands::CommandToken) {
@@ -3698,6 +3772,7 @@ impl RustCord {
 
     fn plugin_preference_dialog(&mut self,ctx:&egui::Context){
         use rencord::services::LocalPreference;
+        if self.screen!=Screen::Main || self.captcha.is_some(){self.plugin_preference_approval=None;return;}
         let Some(ticket)=self.plugin_preference_approval.as_ref() else{return;};
         let Some(name)=self.rencord.preference_requester(ticket).map(str::to_owned) else{
             self.plugin_preference_approval=None;return;
@@ -3741,6 +3816,7 @@ impl RustCord {
                 }
                 self.toast("Could not save preference; change reverted.",true);return;
             }
+            crate::features::apply_prefs(&self.prefs);
             self.toast("Local display preference updated.",false);
         }
     }
@@ -4713,6 +4789,11 @@ impl eframe::App for RustCord {
         self.settings_window(ctx);
         self.plugin_preference_dialog(ctx);
         self.plugin_local_changes();
+        {
+            let revision=self.rencord.widget_scope_revision();
+            let mut edits=self.plugin_widget_edits.borrow_mut();
+            if edits.0!=revision{edits.0=revision;edits.1.clear();}
+        }
         self.keyboard_combos_ui(ctx);
         self.request_log_ui(ctx);
         self.spam_warnings_ui(ctx);

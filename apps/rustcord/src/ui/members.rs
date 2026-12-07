@@ -176,6 +176,14 @@ impl RustCord {
                             }
                             x = gem.right();
                         }
+                        if platform_cfg.is_none() {
+                            if let Some(text)=self.plugin_row_label(rencord::surfaces::Surface::MemberRow{guild:gid,user:user.id}){
+                                let galley=painter.layout_no_wrap(text,FontId::proportional(11.0),t.text_muted);
+                                if x+5.0+galley.size().x<=inner.right()-4.0{
+                                    painter.galley(pos2(x+5.0,y-galley.size().y/2.0),galley,t.text_muted);
+                                }
+                            }
+                        }
                         if let Some(color_by_status) = platform_cfg {
                             super::paint_platform_indicators(ui, &painter, x + 5.0, y, &presence.client_status, color_by_status, t.text_muted, &resp);
                         }
@@ -873,6 +881,9 @@ impl RustCord {
     pub fn search_panel(&mut self, ui: &mut Ui) {
         let t = self.theme.clone();
         let Some((query, result)) = self.search.clone() else { return };
+        if let Some(channel)=self.current_channel{
+            self.render_plugin_surface(ui,rencord::surfaces::Surface::SearchPanel{channel});
+        }
         let mut close = false;
         let mut goto: Option<(Id, Id)> = None;
         let mut actions = Vec::new();

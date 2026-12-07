@@ -3011,6 +3011,7 @@ impl RustCord {
 
     fn plugins_tab(&mut self, ui: &mut Ui, t: &Theme) {
         heading(ui, t, "Rencord Plugins");
+        self.render_plugin_surface(ui,rencord::surfaces::Surface::SettingsPanel);
         let target=rencord::commands::MenuTarget::Global;
         let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
         let commands=self.rencord.menu_commands(target,&view);

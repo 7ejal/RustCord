@@ -2145,8 +2145,8 @@ impl RustCord {
                 let frame = Frame::none().rounding(8.0).show(ui, |ui| {
                     out = self.profile_card(ui, POPOUT_W + 2.0 * inset, &user, guild, bg, Some(&mut draft), CardKind::Popout, inset, &mut actions);
                     let surface=rencord::surfaces::Surface::ProfileBadges{user:user.id,guild};
-                    if let Some(token)=self.plugin_surface_ui(ui,surface){
-                        actions.push(UiAction::PluginSurfaceAction{target:surface.target(),token});
+                    if let Some(action)=self.plugin_surface_ui(ui,surface){
+                        actions.push(UiAction::PluginInteraction{surface,action});
                     }
                 });
                 let rect = frame.response.rect;

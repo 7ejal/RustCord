@@ -1039,6 +1039,7 @@ impl RustCord {
     }
 
     pub fn channel_sidebar(&mut self, ui: &mut Ui) {
+        if let Some(channel)=self.current_channel{self.render_plugin_surface(ui,rencord::surfaces::Surface::ChannelSidebar{channel});}
         let t = self.theme.clone();
         let home = self.current_guild.is_none();
         let title = match self.current_guild {

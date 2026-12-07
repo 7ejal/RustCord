@@ -4,16 +4,62 @@ use crate::commands::{CommandToken, MenuTarget};
 use crate::services::Tone;
 use discord::model::Id;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Surface {
-    ComposerFooter { channel: Id },
-    MemberListHeader { guild: Id },
-    MessageHover { channel: Id, message: Id },
-    MessageHeader { channel: Id, message: Id },
-    MessageAccessory { channel: Id, message: Id },
-    ProfileBadges { user: Id, guild: Option<Id> },
+    ComposerFooter {
+        channel: Id,
+    },
+    MemberListHeader {
+        guild: Id,
+    },
+    MessageHover {
+        channel: Id,
+        message: Id,
+    },
+    MessageHeader {
+        channel: Id,
+        message: Id,
+    },
+    MessageAccessory {
+        channel: Id,
+        message: Id,
+    },
+    ProfileBadges {
+        user: Id,
+        guild: Option<Id>,
+    },
     RailTop,
     RailBottom,
+    MemberRow {
+        guild: Id,
+        user: Id,
+    },
+    FriendRow {
+        user: Id,
+    },
+    ChannelSidebar {
+        channel: Id,
+    },
+    VoicePanel {
+        channel: Id,
+    },
+    SearchPanel {
+        channel: Id,
+    },
+    Forum {
+        channel: Id,
+    },
+    SettingsPanel,
+    StatusPanel,
+    AttachmentFooter {
+        channel: Id,
+        message: Id,
+        attachment: Id,
+    },
+    ReactionFooter {
+        channel: Id,
+        message: Id,
+    },
 }
 impl Surface {
     pub fn target(self) -> MenuTarget {
@@ -26,9 +72,97 @@ impl Surface {
                 MenuTarget::Message { channel, message }
             }
             Self::ProfileBadges { user, guild } => MenuTarget::Profile { user, guild },
-            Self::RailTop | Self::RailBottom => MenuTarget::Global,
+            Self::MemberRow { guild, user } => MenuTarget::Member { guild, user },
+            Self::FriendRow { user } => MenuTarget::User(user),
+            Self::ChannelSidebar { channel }
+            | Self::VoicePanel { channel }
+            | Self::SearchPanel { channel }
+            | Self::Forum { channel } => MenuTarget::Channel(channel),
+            Self::AttachmentFooter {
+                channel,
+                message,
+                attachment,
+            } => MenuTarget::Attachment {
+                channel,
+                message,
+                attachment,
+            },
+            Self::ReactionFooter { channel, message } => MenuTarget::Message { channel, message },
+            Self::RailTop | Self::RailBottom | Self::SettingsPanel | Self::StatusPanel => {
+                MenuTarget::Global
+            }
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconKind {
+    Info,
+    Check,
+    Clock,
+    Star,
+    Copy,
+    Link,
+}
+impl IconKind {
+    pub fn glyph(self) -> &'static str {
+        match self {
+            Self::Info => "ⓘ",
+            Self::Check => "✓",
+            Self::Clock => "◷",
+            Self::Star => "☆",
+            Self::Copy => "▣",
+            Self::Link => "↗",
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputKind {
+    Toggle { previous: bool },
+    Text { max_bytes: usize },
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WidgetValue {
+    Toggle(bool),
+    Text(String),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WidgetToken {
+    pub(crate) command: CommandToken,
+    pub(crate) surface: Surface,
+    pub(crate) id: &'static str,
+    pub(crate) kind: InputKind,
+    pub(crate) revision: u64,
+}
+impl WidgetToken {
+    pub fn identity(self) -> (usize, u64, u64, u64) {
+        (
+            self.command.index,
+            self.command.account,
+            self.command.generation,
+            self.revision,
+        )
+    }
+    pub fn valid_value(self, value: &WidgetValue) -> bool {
+        match (self.kind, value) {
+            (InputKind::Toggle { previous }, WidgetValue::Toggle(v)) => previous != *v,
+            (InputKind::Text { max_bytes }, WidgetValue::Text(v)) => {
+                v.len() <= max_bytes && !v.chars().any(char::is_control)
+            }
+            _ => false,
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Interaction {
+    Command(CommandToken),
+    Input {
+        token: WidgetToken,
+        value: WidgetValue,
+    },
+}
+fn valid_text(s: &str, max: usize) -> bool {
+    !s.trim().is_empty() && s.len() <= max && !s.chars().any(char::is_control)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,6 +176,36 @@ pub enum SurfaceItem {
         id: &'static str,
         command: &'static str,
     },
+    Group {
+        id: &'static str,
+        label: String,
+    },
+    Separator {
+        id: &'static str,
+    },
+    Icon {
+        id: &'static str,
+        icon: IconKind,
+        tooltip: String,
+        command: Option<&'static str>,
+    },
+    Link {
+        id: &'static str,
+        command: &'static str,
+    },
+    Toggle {
+        id: &'static str,
+        label: String,
+        checked: bool,
+        command: &'static str,
+    },
+    TextField {
+        id: &'static str,
+        label: String,
+        value: String,
+        max_bytes: usize,
+        command: &'static str,
+    },
     /// A local-only badge, always rendered with visible local attribution.
     Badge {
         id: &'static str,
@@ -52,7 +216,15 @@ pub enum SurfaceItem {
 impl SurfaceItem {
     pub(crate) fn id(&self) -> &'static str {
         match self {
-            Self::Label { id, .. } | Self::Button { id, .. } | Self::Badge { id, .. } => id,
+            Self::Label { id, .. }
+            | Self::Button { id, .. }
+            | Self::Badge { id, .. }
+            | Self::Group { id, .. }
+            | Self::Separator { id }
+            | Self::Icon { id, .. }
+            | Self::Link { id, .. }
+            | Self::Toggle { id, .. }
+            | Self::TextField { id, .. } => id,
         }
     }
     pub(crate) fn valid(&self) -> bool {
@@ -67,6 +239,31 @@ impl SurfaceItem {
                     !text.is_empty() && text.len() <= 256 && !text.chars().any(char::is_control)
                 }
                 Self::Button { command, .. } => !command.is_empty() && command.len() <= 64,
+                Self::Group { label, .. } => valid_text(label, 128),
+                Self::Separator { .. } => true,
+                Self::Icon {
+                    tooltip, command, ..
+                } => {
+                    valid_text(tooltip, 256)
+                        && command.is_none_or(|c| crate::descriptor::valid_id(c))
+                }
+                Self::Link { command, .. } => crate::descriptor::valid_id(command),
+                Self::Toggle { label, command, .. } => {
+                    valid_text(label, 128) && crate::descriptor::valid_id(command)
+                }
+                Self::TextField {
+                    label,
+                    value,
+                    max_bytes,
+                    command,
+                    ..
+                } => {
+                    valid_text(label, 128)
+                        && (1..=4096).contains(max_bytes)
+                        && value.len() <= *max_bytes
+                        && !value.chars().any(char::is_control)
+                        && crate::descriptor::valid_id(command)
+                }
                 Self::Badge { text, tooltip, .. } => {
                     !text.is_empty()
                         && text.len() <= 64
@@ -91,6 +288,42 @@ pub enum RenderedItem {
         plugin: &'static str,
         id: &'static str,
         token: CommandToken,
+    },
+    Group {
+        plugin: &'static str,
+        id: &'static str,
+        label: String,
+    },
+    Separator {
+        plugin: &'static str,
+        id: &'static str,
+    },
+    Icon {
+        plugin: &'static str,
+        id: &'static str,
+        icon: IconKind,
+        tooltip: String,
+        token: Option<CommandToken>,
+    },
+    Link {
+        plugin: &'static str,
+        id: &'static str,
+        token: CommandToken,
+    },
+    Toggle {
+        plugin: &'static str,
+        id: &'static str,
+        label: String,
+        checked: bool,
+        token: WidgetToken,
+    },
+    TextField {
+        plugin: &'static str,
+        id: &'static str,
+        label: String,
+        value: String,
+        max_bytes: usize,
+        token: WidgetToken,
     },
     Badge {
         plugin: &'static str,

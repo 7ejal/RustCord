@@ -616,7 +616,10 @@ impl RustCord {
         crate::spellcheck::install(&cc.egui_ctx);
 
         let config_dir = crate::accounts::project_dirs().map(|d| d.config_dir().to_path_buf());
-        let rencord = if demo && crate::diagnostics::dev_var_os("RUSTCORD_SDK_FIXTURE").is_some() {
+        let rencord = if cfg!(debug_assertions)
+            && demo
+            && crate::diagnostics::dev_var_os("RUSTCORD_SDK_FIXTURE").is_some()
+        {
             let mut plugins = rencord::plugins::builtin();
             plugins.push(Box::new(rencord::fixtures::NativeSdkFixture::default()));
             let mut manager = Rencord::load_with(None, plugins);
@@ -4686,6 +4689,9 @@ impl RustCord {
     ) -> Option<rencord::surfaces::Interaction> {
         use rencord::services::Tone;
         use rencord::surfaces::{Interaction, RenderedItem, WidgetValue};
+        if !self.rencord.has_surface_interest() {
+            return None;
+        }
         let view =
             crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)
                 .with_profiles(&self.profiles)
@@ -5011,6 +5017,9 @@ impl RustCord {
     }
 
     pub fn plugin_row_label(&self, surface: rencord::surfaces::Surface) -> Option<String> {
+        if !self.rencord.has_surface_interest() {
+            return None;
+        }
         let view =
             crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)
                 .with_theme(self.plugin_theme());
@@ -6025,6 +6034,10 @@ pub struct Perf {
     frames: u32,
     since: Option<Instant>,
     pub parts: Vec<(&'static str, f64)>,
+    repaint_causes: Vec<(&'static str, u32, u64)>,
+    excess_causes: u64,
+    frame_samples: Vec<f32>,
+    dropped_samples: u64,
 }
 
 impl Perf {
@@ -6045,6 +6058,32 @@ impl Perf {
         }
     }
 
+    fn repaint_cause(&mut self, file: &'static str, line: u32) {
+        if let Some((_, _, count)) = self
+            .repaint_causes
+            .iter_mut()
+            .find(|(f, l, _)| *f == file && *l == line)
+        {
+            *count = count.saturating_add(1);
+        } else if self.repaint_causes.len() < 128 {
+            self.repaint_causes.push((file, line, 1));
+        } else {
+            self.excess_causes = self.excess_causes.saturating_add(1);
+        }
+    }
+
+    fn record_frame_cpu(&mut self, ms: f32) {
+        if !ms.is_finite() || ms < 0.0 {
+            return;
+        }
+        self.add_ms("frame cpu", f64::from(ms));
+        if self.frame_samples.len() < 4096 {
+            self.frame_samples.push(ms);
+        } else {
+            self.dropped_samples = self.dropped_samples.saturating_add(1);
+        }
+    }
+
     fn frame_done(&mut self, ctx: &egui::Context) {
         if !self.on {
             return;
@@ -6053,11 +6092,38 @@ impl Perf {
         let since = *self.since.get_or_insert_with(Instant::now);
         if since.elapsed() >= Duration::from_secs(5) {
             let n = self.frames.max(1) as f64;
-            let parts: Vec<String> = self
+            let mut parts: Vec<String> = self
                 .parts
                 .iter()
                 .map(|(p, t)| format!("{p} {:.2}ms", t / n))
                 .collect();
+            for &(file, line, count) in &self.repaint_causes {
+                parts.push(format!(
+                    "cause {}:{} {:.2}/frame",
+                    file.rsplit(['/', '\\']).next().unwrap_or(file),
+                    line,
+                    count as f64 / n
+                ));
+            }
+            if self.excess_causes > 0 {
+                parts.push(format!("other repaint causes {}", self.excess_causes));
+            }
+            if !self.frame_samples.is_empty() {
+                self.frame_samples.sort_unstable_by(f32::total_cmp);
+                let percentile = |p: usize| {
+                    self.frame_samples[(self.frame_samples.len() * p)
+                        .div_ceil(100)
+                        .saturating_sub(1)]
+                };
+                parts.push(format!(
+                    "frame CPU sample count {} dropped {} P50 {:.2}ms P95 {:.2}ms P99 {:.2}ms",
+                    self.frame_samples.len(),
+                    self.dropped_samples,
+                    percentile(50),
+                    percentile(95),
+                    percentile(99)
+                ));
+            }
             // What the image pipeline holds: downloaded files, decoded
             // pixels (incl. animation frames) and textures.
             let loaders = ctx.loaders();
@@ -6096,6 +6162,10 @@ impl Perf {
             self.frames = 0;
             self.since = Some(Instant::now());
             self.parts.clear();
+            self.repaint_causes.clear();
+            self.excess_causes = 0;
+            self.frame_samples.clear();
+            self.dropped_samples = 0;
         }
     }
 }
@@ -6946,24 +7016,11 @@ impl eframe::App for RustCord {
             // The whole previous frame on the UI thread (update + tessellate
             // + paint), which "total" above doesn't cover.
             if let Some(cpu) = frame.info().cpu_usage {
-                self.perf.add_ms("frame cpu", cpu as f64 * 1000.0);
+                self.perf.record_frame_cpu(cpu * 1000.0);
             }
             // Who asked for this frame (file:line), to catch redraw loops.
             for c in ctx.repaint_causes() {
-                let key: &'static str = Box::leak(
-                    format!(
-                        "cause {}:{}",
-                        c.file.rsplit(['/', '\\']).next().unwrap_or(c.file),
-                        c.line
-                    )
-                    .into_boxed_str(),
-                );
-                if !self.perf.parts.iter().any(|(p, _)| *p == key) {
-                    self.perf.parts.push((key, 0.0));
-                }
-                if let Some(e) = self.perf.parts.iter_mut().find(|(p, _)| *p == key) {
-                    e.1 += 1.0;
-                }
+                self.perf.repaint_cause(c.file, c.line);
             }
         }
         self.trim_memory(ctx);
@@ -7028,5 +7085,32 @@ impl eframe::App for RustCord {
             }
         }
         self.perf.frame_done(ctx);
+    }
+}
+
+#[cfg(test)]
+mod bounded_perf_tests {
+    use super::*;
+    #[test]
+    fn repeated_repaint_causes_and_frame_samples_are_bounded() {
+        let mut perf = Perf {
+            on: true,
+            ..Perf::default()
+        };
+        for _ in 0..10000 {
+            perf.repaint_cause("fixture.rs", 1);
+        }
+        assert_eq!(perf.repaint_causes, vec![("fixture.rs", 1, 10000)]);
+        for line in 2..=200 {
+            perf.repaint_cause("fixture.rs", line);
+        }
+        assert_eq!(perf.repaint_causes.len(), 128);
+        assert_eq!(perf.excess_causes, 72);
+        for _ in 0..5000 {
+            perf.record_frame_cpu(2.0);
+        }
+        perf.record_frame_cpu(f32::NAN);
+        assert_eq!(perf.frame_samples.len(), 4096);
+        assert_eq!(perf.dropped_samples, 904);
     }
 }

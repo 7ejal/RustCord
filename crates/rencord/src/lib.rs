@@ -2396,20 +2396,16 @@ impl Rencord {
     }
 
     pub fn surface_items(&self, surface: Surface, store: &dyn StoreView) -> Vec<RenderedItem> {
+        if self.me.is_none() || !self.has_surface_interest() {
+            return Vec::new();
+        }
         let target = surface.target();
         if let Surface::GroupMemberRow { channel, user } = surface {
             if store.group_member(channel, user).is_none() {
                 return Vec::new();
             }
         }
-        if self.me.is_none()
-            || !self
-                .entries
-                .iter()
-                .any(|e| e.active() && e.hook_mask.contains(HookMask::SURFACE))
-            || store.current_user().map(|u| u.id) != self.me
-            || !target.visible(store)
-        {
+        if store.current_user().map(|u| u.id) != self.me || !target.visible(store) {
             return Vec::new();
         }
         let mut output = Vec::new();
@@ -2420,11 +2416,14 @@ impl Rencord {
             let items = entry.read(HookKind::Surface, self.me, Vec::new(), |p, cx| {
                 p.surface_items(cx, surface, store)
             });
-            let mut seen = BTreeSet::new();
+            let mut seen = [""; 8];
+            let mut count = 0;
             for item in items.into_iter().take(8) {
-                if !item.valid() || !seen.insert(item.id()) {
+                if !item.valid() || seen[..count].contains(&item.id()) {
                     continue;
                 }
+                seen[count] = item.id();
+                count += 1;
                 let plugin = entry.meta.id;
                 let token_for = |command: &str| {
                     let commands = entry.read(HookKind::Menu, self.me, Vec::new(), |p, cx| {

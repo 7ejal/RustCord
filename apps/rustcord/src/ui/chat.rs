@@ -2858,6 +2858,10 @@ impl RustCord {
                     if let Some(token)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginSurfaceAction{target:surface.target(),token});}
                 }
                 thread_card = self.message_body(ui, m, color, forced, editing, actions);
+                let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+                for item in self.rencord.message_annotations(m.channel_id,m.id,&view){
+                    ui.label(RichText::new(format!("Local · {}: {}",item.plugin,item.annotation.text)).size(12.0).color(t.text_muted));
+                }
                 let surface=rencord::surfaces::Surface::MessageAccessory{channel:m.channel_id,message:m.id};
                 if let Some(token)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginSurfaceAction{target:surface.target(),token});}
             });

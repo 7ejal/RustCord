@@ -267,8 +267,14 @@
       "target": "Typed local presentation invalidation/update for loaded visible message; never forge server truth, authorship, privileges, payment status or gateway events",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "120 Rencord, 57 Discord, 9 adapter tests passed",
+          "note": "Full desktop build pending"
+        }
+      ],
+      "note": "Scoped bounded annotations rendered in native message rows; source message unchanged, live target validated, edits/deletion/disable/account changes clear overlays. Native UI verification pending."
     },
     {
       "id": "SDK-20",

@@ -2204,6 +2204,7 @@ impl RustCord {
                 let (Some(channel), Some(id)) = (Id::from_value(&d["channel_id"]), Id::from_value(&d["id"])) else { return };
                 let Some(old) = self.store.message(channel, id).cloned() else { return };
                 let mut new = old.clone();
+                self.rencord.invalidate_message_presentation(channel,id);
                 new.apply_partial(&d);
                 self.rencord.message_update(&old, &mut new);
                 if let Some(slot) = self.store.message_mut(channel, id) {
@@ -2243,6 +2244,7 @@ impl RustCord {
     }
 
     fn delete_message_locally(&mut self, channel: Id, id: Id) {
+        self.rencord.invalidate_message_presentation(channel,id);
         let was_authorized = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
@@ -3373,10 +3375,6 @@ impl RustCord {
             return self.run_local_plugin_command(channel,&content);
         }
         let Some(me) = self.store.me.clone() else { return false };
-        // Talking in a channel catches you up (no more bar or NEW line).
-        if self.new_since.is_some_and(|n| n.channel == channel) {
-            self.new_since = None;
-        }
         static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed) & 0xFFF;
         let nonce = Id(Id::from_timestamp_ms(now_ms()).0 | n);
@@ -3410,13 +3408,15 @@ impl RustCord {
             return false;
         }
         let Some(target)=self.store.channels.get(&channel) else{return false;};
-        if !self.store.can_send(target) {self.toast("You cannot send messages in this channel.",true);return false;}
+        if !self.store.can_open(channel)||!self.store.can_send(target) {self.toast("You cannot send messages in this channel.",true);return false;}
         let max=if me.premium_type==Some(2){4000}else{2000};
         if out.content.encode_utf16().count()>max {self.toast("Message exceeds your account's message length limit.",true);return false;}
         if target.guild_id.is_some()&&!out.uploads.is_empty()&&
             self.store.channel_perms(target).is_some_and(|p|p&discord::model::permissions::ATTACH_FILES==0){
             self.toast("Attachments are not allowed in this channel.",true);return false;
         }
+        // Talking in a channel catches you up only after accepting the send.
+        if self.new_since.is_some_and(|n| n.channel == channel) {self.new_since=None;}
         // Consume composer state only once the plugin pipeline accepts the send.
         self.uploads.remove(&channel);
         if reply.is_some() {

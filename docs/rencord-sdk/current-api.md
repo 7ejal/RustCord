@@ -155,3 +155,11 @@ guild and any linked channel. Unknown lists are unavailable; attendee identity
 and external location are excluded. ScheduledEventsChanged is a guild-level
 invalidation; guild loss/unavailability or fresh READY clears stale state.
 Subscriber-count delta events are not yet integrated.
+
+### Local message presentation
+ServiceContext::annotate_message stages an owned local annotation for a live
+authorized message. Up to four staged requests per callback, 32 annotations
+per plugin and 256 total; no authoritative message mutation. Host reads
+message_annotations after authorization; annotation revisions invalidate
+cached chat measurements. Message edits/deletions, disablement and account
+changes invalidate relevant overlays. Native rendering identifies local origin.

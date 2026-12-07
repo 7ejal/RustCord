@@ -474,6 +474,7 @@ pub struct EventContext<'a> {
     pub(crate) clear_storage: &'a Cell<bool>,
     pub(crate) tasks: &'a RefCell<Vec<TaskRequest>>,
     pub(crate) timers: &'a RefCell<Vec<TimerRequest>>,
+    pub(crate) annotations: &'a RefCell<Vec<crate::presentation::Request>>,
 }
 impl EventContext<'_> {
     /// Only this plugin's current-account namespace is visible.
@@ -602,6 +603,32 @@ impl EventContext<'_> {
         writes.push((key.to_owned(), value));
         Ok(())
     }
+    /// Stage a local-only annotation for a currently visible, loaded message.
+    /// No server writes or authoritative content replacement.
+    pub fn annotate_message(
+        &self,
+        channel: Id,
+        message: Id,
+        annotation: Option<crate::presentation::Annotation>,
+    ) -> Result<(), &'static str> {
+        let store = self.store.ok_or("Message context unavailable")?;
+        if self.me.is_none()
+            || store.current_user().map(|u| u.id) != self.me
+            || store.message(channel, message).is_none()
+        {
+            return Err("Message unavailable");
+        }
+        if annotation.as_ref().is_some_and(|a| !a.valid()) {
+            return Err("Invalid message annotation");
+        }
+        let mut requests = self.annotations.borrow_mut();
+        if requests.len() >= 4 {
+            return Err("Too many annotation requests");
+        }
+        requests.push((channel, message, annotation));
+        Ok(())
+    }
+
     /// Queue a one-shot or repeating timer, scoped to the current activation.
     /// An identical tag replaces the previous timer. No catch-up bursts.
     pub fn schedule_timer(

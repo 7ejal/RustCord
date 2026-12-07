@@ -12,6 +12,7 @@ pub mod backup;
 pub mod commands;
 pub mod local_commands;
 pub mod message_hooks;
+pub mod presentation;
 pub mod dependencies;
 pub mod descriptor;
 pub mod events;
@@ -297,6 +298,7 @@ pub struct Rencord {
     tasks: TaskPool,
     task_rejections: Vec<(Scope,TaskResult)>,
     timers: TimerPool,
+    presentation:presentation::Presentation,
     pub theme: ThemeConfig,
 }
 
@@ -508,7 +510,7 @@ impl Rencord {
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors, config_extra:file.extra,
-            path, me: None, connection:ConnectionState::Offline, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), task_rejections: Vec::new(), timers: TimerPool::default(), theme: file.theme,
+            path, me: None, connection:ConnectionState::Offline, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), task_rejections: Vec::new(), timers: TimerPool::default(), presentation:Default::default(), theme: file.theme,
         };
         if migrated {
             if let Err(error) = r.try_save() {
@@ -665,6 +667,7 @@ impl Rencord {
         self.tasks.cancel_invalid(|_| false);
         self.timers.cancel_invalid(|_| false);
         self.task_rejections.clear();
+        self.presentation.retain(|_|false);
         let old = self.me;
         let active = self.active_order();
         let mut restart = Vec::new();
@@ -767,6 +770,7 @@ impl Rencord {
         let clear_storage=Cell::new(false);
         let tasks=RefCell::new(Vec::new());
         let timers=RefCell::new(Vec::new());
+        let annotations=RefCell::new(Vec::new());
         let me=self.me;
         let storage_allowed=me.is_some() && self.granted(index,Capability::AccountStorage);
         let data=if storage_allowed {
@@ -775,7 +779,7 @@ impl Rencord {
         let sequence=self.event_sequence;
         let connection=self.connection;
         let result=self.entries[index].guarded(me,None,|p,cx| {
-            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,connection,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,clear_storage:&clear_storage,tasks:&tasks,timers:&timers }))
+            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,connection,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,clear_storage:&clear_storage,tasks:&tasks,timers:&timers,annotations:&annotations }))
         });
         if !self.scope_valid(scope) {
             self.reconcile_dependencies();
@@ -788,6 +792,9 @@ impl Rencord {
             self.entries[index].last_service_error=Some("Account storage write rejected");
             // A failed persisted write must not launch related staged work.
             return Some(result);
+        }
+        for request in annotations.into_inner(){
+            if let Err(error)=self.presentation.apply(scope,request){self.entries[index].last_service_error=Some(error);}
         }
         for request in timers.into_inner() {
             if let Err(error)=self.timers.apply(scope,request,Instant::now()) {
@@ -834,6 +841,7 @@ impl Rencord {
             entries.get(scope.plugin).is_some_and(|e| e.active() && e.generation == scope.activation);
         self.tasks.cancel_invalid(valid);
         self.timers.cancel_invalid(valid);
+        self.presentation.retain(valid);
         self.task_rejections.retain(|(scope,_)| valid(*scope));
     }
 
@@ -1122,12 +1130,21 @@ impl Rencord {
         Some(ticket.change)
     }
 
+    pub fn invalidate_message_presentation(&mut self,channel:Id,message:Id){
+        self.presentation.invalidate(channel,message);
+    }
+    pub fn message_annotations(&self,channel:Id,message:Id,store:&dyn StoreView)->Vec<presentation::RenderedAnnotation>{
+        if self.me.is_none()||store.current_user().map(|u|u.id)!=self.me||store.message(channel,message).is_none(){return Vec::new();}
+        self.presentation.get(channel,message).filter(|(scope,_)|self.scope_valid(*scope)).map(|(scope,a)|presentation::RenderedAnnotation{plugin:self.entries[scope.plugin].meta.id,annotation:a.clone()}).collect()
+    }
+
     /// Layout cache revision changes on activation, settings, account and
     /// scoped state invalidations. No per-message retained plugin state.
     pub fn surface_layout_revision(&self)->u64{
         use std::hash::{Hash,Hasher};
         let mut hash=std::collections::hash_map::DefaultHasher::new();
         self.account_generation.hash(&mut hash);
+        self.presentation.revision.hash(&mut hash);
         for e in &self.entries{
             if e.active()&&e.hook_mask.contains(HookMask::SURFACE){
                 e.meta.id.hash(&mut hash);e.generation.hash(&mut hash);e.settings_revision.hash(&mut hash);
@@ -2993,5 +3010,47 @@ mod typed_draft_tests {
             assert_eq!(r.prepare_edit(EditContext{channel:Id(5),message:Id(9)},&mut edit),!cancel);
             assert_eq!(edit,if cancel{"edit"}else{"edit!"});
         }
+    }
+}
+
+#[cfg(test)]
+mod annotation_integration_tests{
+    use super::*;
+    use crate::events::{UserView,ChannelView,GuildView,MessageView};
+    struct View(bool);
+    impl StoreView for View{
+        fn current_user(&self)->Option<UserView<'_>>{Some(UserView{id:Id(1),username:"me"})}
+        fn selected_channel(&self)->Option<Id>{Some(Id(5))}
+        fn selected_guild(&self)->Option<Id>{None}
+        fn channel(&self,id:Id)->Option<ChannelView<'_>>{(id==Id(5)).then_some(ChannelView{id,guild:None,name:None,kind:1})}
+        fn guild(&self,_:Id)->Option<GuildView<'_>>{None}
+        fn message(&self,ch:Id,id:Id)->Option<MessageView<'_>>{(self.0&&ch==Id(5)&&id==Id(9)).then_some(MessageView{id,channel:ch,author:Id(2),content:"original"})}
+    }
+    struct Probe;
+    impl Plugin for Probe{
+        fn meta(&self)->PluginMeta{PluginMeta{id:"AnnotationProbe",name:"AnnotationProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:true}}
+        fn event_mask(&self)->EventMask{EventMask::MESSAGE_CREATED}
+        fn on_event(&mut self,cx:&EventContext<'_>,event:Event){
+            if let Event::MessageCreated{channel,message}=event{
+                let a=presentation::Annotation{text:"local note".into(),tone:services::Tone::Muted};
+                cx.annotate_message(channel,message,Some(a.clone())).unwrap();
+                assert!(cx.annotate_message(channel,Id(999),Some(a)).is_err());
+            }
+        }
+    }
+    #[test]
+    fn annotations_require_live_target_and_disappear_on_disable(){
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe)]);
+        r.set_me(Some(Id(1)));let view=View(true);
+        let event=Event::MessageCreated{channel:Id(5),message:Id(9)};
+        r.dispatch(event,Some(&view));
+        assert_eq!(r.message_annotations(Id(5),Id(9),&view).len(),1);
+        assert_eq!(view.message(Id(5),Id(9)).unwrap().content,"original");
+        assert!(r.message_annotations(Id(5),Id(9),&View(false)).is_empty());
+        r.invalidate_message_presentation(Id(5),Id(9));
+        assert!(r.message_annotations(Id(5),Id(9),&view).is_empty());
+        r.dispatch(event,Some(&view));
+        r.set_enabled(0,false).unwrap();
+        assert!(r.message_annotations(Id(5),Id(9),&view).is_empty());
     }
 }

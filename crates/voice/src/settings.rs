@@ -247,7 +247,7 @@ impl Processing {
             // RNNoise works on 16-bit-scaled samples.
             let mut input = [0.0f32; HOP];
             let mut output = [0.0f32; HOP];
-            for hop in frame.chunks_exact_mut(HOP) {
+            for hop in frame.as_chunks_mut::<HOP>().0 {
                 for (scaled, sample) in input.iter_mut().zip(hop.iter()) {
                     *scaled = sample * 32_768.0;
                 }

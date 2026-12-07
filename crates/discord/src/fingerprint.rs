@@ -208,7 +208,7 @@ pub fn set_client_build_number(build: u64) {
 /// A build web could be on: the built-in one (web hasn't moved on since this
 /// release) or a newer one, within reason.
 fn plausible_build(build: u64) -> bool {
-    build >= CLIENT_BUILD_NUMBER && build < CLIENT_BUILD_NUMBER + 1_000_000
+    (CLIENT_BUILD_NUMBER..CLIENT_BUILD_NUMBER + 1_000_000).contains(&build)
 }
 
 pub fn client_build_number() -> u64 {

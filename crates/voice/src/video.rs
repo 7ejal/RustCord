@@ -371,6 +371,7 @@ pub(crate) fn packetize(
     Ok(packets)
 }
 
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) fn validate_source(frame: &[u8]) -> Result<(), &'static str> {
     if frame.len() > 2 * 1024 * 1024 {
         return Err("H264 frame exceeds the sharing limit");

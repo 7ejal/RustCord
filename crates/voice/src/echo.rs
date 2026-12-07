@@ -51,7 +51,7 @@ impl Default for Canceller {
 impl Canceller {
     /// 20 ms the speakers played.
     pub fn played(&mut self, frame: &Frame) {
-        for hop in frame.chunks_exact(HOP) {
+        for hop in frame.as_chunks::<HOP>().0 {
             // Nothing changes the played audio, so its copy is discarded. (Only an invalid
             // stream format fails, and this one is fixed.)
             let _ = self
@@ -61,7 +61,7 @@ impl Canceller {
     }
     /// 20 ms of microphone, with the echo taken out in place.
     pub fn capture(&mut self, frame: &mut Frame) {
-        for hop in frame.chunks_exact_mut(HOP) {
+        for hop in frame.as_chunks_mut::<HOP>().0 {
             self.scratch.copy_from_slice(hop);
             let _ = self.apm.process_capture_f32(&[&self.scratch], &mut [hop]);
         }

@@ -611,9 +611,11 @@ where
     F: Fn(GatewayEvent) + Send + Sync,
 {
     // Big accounts get a READY of tens of MB without compression.
-    let mut config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig::default();
-    config.max_message_size = Some(256 << 20);
-    config.max_frame_size = Some(256 << 20);
+    let config = tokio_tungstenite::tungstenite::protocol::WebSocketConfig {
+        max_message_size: Some(256 << 20),
+        max_frame_size: Some(256 << 20),
+        ..Default::default()
+    };
     // Opened like the web client's socket: same user agent and origin as
     // every REST request, not a bare handshake that no browser makes.
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;

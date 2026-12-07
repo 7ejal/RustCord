@@ -126,8 +126,7 @@ mod tests {
         head.push(0);
         let mut file = page(7, 0, &[&head]);
         file.extend(page(7, 1, &[b"OpusTags\0\0\0\0\0\0\0\0"]));
-        let mut seq = 2;
-        for f in 0..5 {
+        for (seq, f) in (2..).zip(0..5) {
             let pcm: Vec<f32> = (0..960)
                 .map(|i| {
                     ((f * 960 + i) as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.5
@@ -137,7 +136,6 @@ mod tests {
             let n = enc.encode_float(&pcm, &mut packet).unwrap();
             packet.truncate(n);
             file.extend(page(7, seq, &[&packet]));
-            seq += 1;
         }
         let (channels, pcm) = decode_ogg_opus(&file).expect("decodes");
         assert_eq!(channels, 1);

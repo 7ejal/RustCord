@@ -10,10 +10,9 @@
 // buffers recycled between capture and encoder; 5 s keyframe interval; statistics.
 // Pacing, keyframe handling, bitrate adaptation and the encoder fallback follow Serein.
 //! Explicitly selected, memory-only screen capture and H.264 encoding for Go Live.
-use crate::{
-    stats::{Counters, Engine},
-    video_receive::{Publisher, VideoSink},
-};
+use crate::{stats::Counters, video_receive::VideoSink};
+#[cfg(target_os = "windows")]
+use crate::{stats::Engine, video_receive::Publisher};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
@@ -35,16 +34,21 @@ mod convert;
 #[path = "video_encode_windows.rs"]
 mod hardware;
 
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) const MAX_RAW_BYTES: usize = 3840 * 2160 * 4;
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) const MAX_ENCODED_BYTES: usize = 2 * 1024 * 1024;
 /// Widest local preview handed to the application: sharp on a large tile, yet a quarter of
 /// a 1440p frame's pixels.
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) const PREVIEW_WIDTH: usize = 1280;
 /// Seconds between periodic keyframes. Viewers that lose a picture or join late ask for
 /// one (PLI); the periodic ones only bound recovery if such a request gets lost. Each IDR
 /// costs many predicted frames' worth of bits, so they are kept rare (Serein used 2 s).
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) const KEYFRAME_SECONDS: u32 = 5;
 /// The preview refreshes at most this often, and only while the application reads it.
+#[cfg(target_os = "windows")]
 const PREVIEW_INTERVAL: std::time::Duration = std::time::Duration::from_millis(66);
 /// Longest system-audio chunk accepted from the OS: 100 ms of 48 kHz stereo.
 pub(crate) const MAX_AUDIO_SAMPLES: usize = 4800 * 2;
@@ -92,6 +96,7 @@ pub(crate) struct Settings {
     pub width: u32,
     pub height: u32,
     pub fps: u32,
+    #[cfg(any(test, target_os = "windows"))]
     pub cursor: bool,
     /// Share system audio with the screen; call microphone settings are independent.
     pub audio: bool,
@@ -134,6 +139,7 @@ impl Settings {
                 23..=45 => 30,
                 _ => 60,
             },
+            #[cfg(any(test, target_os = "windows"))]
             cursor: true,
             audio,
         };
@@ -192,6 +198,7 @@ impl Settings {
     }
 }
 
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) struct RawFrame {
     pub width: u32,
     pub height: u32,
@@ -570,6 +577,7 @@ fn encode_loop(
 
 /// Keep the newest captured picture (returning the replaced buffer to capture) and decide
 /// whether to encode now: fresh pictures always, the retained one for a keyframe request.
+#[cfg(any(test, target_os = "windows"))]
 fn retain_screen_frame(
     latest: &mut Option<RawFrame>,
     previous: Option<RawFrame>,
@@ -728,6 +736,7 @@ impl ScreenEncoder {
 }
 
 /// Whether a software encoder should restart for a new transport target.
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) fn software_rate_change(current: u32, target: u32) -> bool {
     // Always honor congestion cuts of at least 15%; grow in 25% steps.
     u64::from(target) * 100 <= u64::from(current) * 85
@@ -756,6 +765,7 @@ pub(crate) fn i420_to_nv12(
     Ok(())
 }
 
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) fn encoder(
     settings: Settings,
     bitrate: u32,
@@ -783,10 +793,12 @@ pub(crate) fn encoder(
         .map_err(|_| "Screen video encoder is unavailable")
 }
 
+#[cfg(any(test, target_os = "windows"))]
 fn encoder_threads() -> u16 {
     std::thread::available_parallelism().map_or(2, |count| count.get().clamp(2, 8) as u16)
 }
 
+#[cfg(any(test, target_os = "windows"))]
 fn encode_yuv(
     encoder: &mut openh264::encoder::Encoder,
     yuv: &impl openh264::formats::YUVSource,
@@ -821,6 +833,7 @@ fn encode_yuv(
     Ok((data, is_keyframe))
 }
 
+#[cfg(any(test, target_os = "windows"))]
 fn validate_frame(frame: &RawFrame) -> Result<(usize, usize), &'static str> {
     let row_bytes = (frame.width as usize)
         .checked_mul(4)
@@ -843,6 +856,7 @@ fn validate_frame(frame: &RawFrame) -> Result<(usize, usize), &'static str> {
 }
 
 /// A preview size at most `max_width` wide with the source's aspect ratio.
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) fn preview_size(width: usize, height: usize, max_width: usize) -> (usize, usize) {
     let max_width = max_width.max(1);
     if width <= max_width {
@@ -853,6 +867,7 @@ pub(crate) fn preview_size(width: usize, height: usize, max_width: usize) -> (us
 
 /// Scale a BGRA capture into RGBA (opaque), averaging a 2x2 tap footprint per pixel, in
 /// parallel row bands (a 1280-wide preview of a 1440p capture is ~1M pixels).
+#[cfg(any(test, target_os = "windows"))]
 pub(crate) fn downscale_bgra(
     frame: &RawFrame,
     width: usize,
@@ -876,7 +891,7 @@ pub(crate) fn downscale_bgra(
                 &frame.data[top * frame.stride..],
                 &frame.data[bottom * frame.stride..],
             );
-            for (x, pixel) in line.chunks_exact_mut(4).enumerate() {
+            for (x, pixel) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
                 let left = (x * source_width / width).min(source_width - 1);
                 let right = (left + step_x).min(source_width - 1);
                 let (left, right) = (left * 4, right * 4);
@@ -908,6 +923,7 @@ mod tests {
         let hd = Settings::new(source, (1920, 1080), quality(720, 30), false).unwrap();
         assert_eq!((hd.width, hd.height, hd.fps), (1280, 720, 30));
         assert_eq!(hd.bit_rate(), 4_000_000);
+        assert!(hd.cursor);
         let full = Settings::new(source, (2560, 1440), quality(1080, 60), true).unwrap();
         assert_eq!((full.width, full.height, full.fps), (1920, 1080, 60));
         assert_eq!(full.bit_rate(), 10_500_000);

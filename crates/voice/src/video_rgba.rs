@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 /// The chroma plane(s) of a 4:2:0 picture.
 pub(crate) enum Chroma<'a> {
     /// NV12: one plane of interleaved U/V pairs (Media Foundation).
+    #[cfg(any(test, target_os = "windows"))]
     Interleaved { uv: &'a [u8], stride: usize },
     /// I420: separate U and V planes (OpenH264).
     Planar {
@@ -54,6 +55,7 @@ impl Planes<'_> {
         let (chroma_width, chroma_rows) = (self.width.div_ceil(2), self.height.div_ceil(2));
         let valid = fits(self.y.len(), self.height, self.width, self.y_stride)
             && match &self.chroma {
+                #[cfg(any(test, target_os = "windows"))]
                 Chroma::Interleaved { uv, stride } => {
                     fits(uv.len(), chroma_rows, chroma_width * 2, *stride)
                 }
@@ -206,6 +208,7 @@ fn convert_row(planes: &Planes<'_>, row: usize, line: &mut [u8]) {
     let (out_pairs, _) = line[..pairs * 8].as_chunks_mut::<8>();
     let chroma_row = row / 2;
     match &planes.chroma {
+        #[cfg(any(test, target_os = "windows"))]
         Chroma::Interleaved { uv, stride } => {
             let uv = &uv[chroma_row * stride..][..width.div_ceil(2) * 2];
             let (uv_pairs, _) = uv[..pairs * 2].as_chunks::<2>();
@@ -268,6 +271,7 @@ fn scale_row(planes: &Planes<'_>, row: usize, height: usize, columns: &[usize], 
     let chroma_row = sy / 2;
     let chroma = |x: usize| -> (u8, u8) {
         match &planes.chroma {
+            #[cfg(any(test, target_os = "windows"))]
             Chroma::Interleaved { uv, stride } => {
                 let at = chroma_row * stride + (x / 2) * 2;
                 (uv[at], uv[at + 1])
@@ -305,6 +309,7 @@ mod tests {
     fn reference(planes: &Planes<'_>, x: usize, y: usize) -> [u8; 4] {
         let luma = planes.y[y * planes.y_stride + x];
         let (u, v) = match &planes.chroma {
+            #[cfg(any(test, target_os = "windows"))]
             Chroma::Interleaved { uv, stride } => {
                 let at = (y / 2) * stride + (x / 2) * 2;
                 (uv[at], uv[at + 1])

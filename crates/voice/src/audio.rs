@@ -760,7 +760,7 @@ fn open_input_on(
     revision: u64,
 ) -> Result<(cpal::Stream, rtrb::Consumer<Frame>, Option<String>), &'static str> {
     let input_id = input.id().ok().map(|id| id.to_string());
-    let input_config = input_config(&input)?;
+    let input_config = input_config(input)?;
     let stream_config = input_config.config();
     let (input_write, input_read) = rtrb::RingBuffer::new(QUEUE);
     let capture = Capture::with_channels(
@@ -770,16 +770,16 @@ fn open_input_on(
     );
     let stream = match input_config.sample_format() {
         cpal::SampleFormat::F32 => {
-            input_stream::<f32>(&input, stream_config, capture, gate.clone(), revision)
+            input_stream::<f32>(input, stream_config, capture, gate.clone(), revision)
         }
         cpal::SampleFormat::I16 => {
-            input_stream::<i16>(&input, stream_config, capture, gate.clone(), revision)
+            input_stream::<i16>(input, stream_config, capture, gate.clone(), revision)
         }
         cpal::SampleFormat::I32 => {
-            input_stream::<i32>(&input, stream_config, capture, gate.clone(), revision)
+            input_stream::<i32>(input, stream_config, capture, gate.clone(), revision)
         }
         cpal::SampleFormat::U16 => {
-            input_stream::<u16>(&input, stream_config, capture, gate.clone(), revision)
+            input_stream::<u16>(input, stream_config, capture, gate.clone(), revision)
         }
         _ => Err("Microphone sample format is not supported"),
     }?;

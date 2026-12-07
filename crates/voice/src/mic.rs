@@ -73,12 +73,12 @@ impl Downmix {
         if peak.is_finite() && peak > self.frames as f32 * 1e-8 {
             let reference = self.energy[self.reference];
             let mut used = [false; MAX_CHANNELS];
-            for channel in 0..channels {
+            for (channel, slot) in used.iter_mut().enumerate().take(channels) {
                 let energy = self.energy[channel];
                 let loud = energy >= peak * 1e-3;
                 let opposed = reference > 0.0
                     && self.correlation[channel] < -0.5 * (energy * reference).sqrt();
-                used[channel] = channel == loudest || (loud && !opposed);
+                *slot = channel == loudest || (loud && !opposed);
             }
             // Phase is judged against the reference, so an opposed loudest channel keeps
             // the reference's side instead.
@@ -87,12 +87,8 @@ impl Downmix {
                 used[loudest] = false;
             }
             let count = used[..channels].iter().filter(|used| **used).count().max(1);
-            for channel in 0..channels {
-                self.weights[channel] = if used[channel] {
-                    1.0 / count as f32
-                } else {
-                    0.0
-                };
+            for (channel, &selected) in used.iter().enumerate().take(channels) {
+                self.weights[channel] = if selected { 1.0 / count as f32 } else { 0.0 };
             }
             if used[loudest] {
                 self.reference = loudest;

@@ -201,3 +201,9 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
 ## Shared API and direct-patch documentation expansion
 - Detailed reference for 19 public namespaces and their cross-API lifecycle. Direct patch architecture and 18 native hook-family subgates mapped to existing 27 SDK requirements; all 135 patch-flagged entries have preliminary primary-family routing and descriptor-name source candidates. Individual behavioral audits remain pending.
 - No code changes, no additional plugin ports, no CI dispatch or new test run. Native SDK implementation and cross-platform verification remain incomplete; prior code baseline 9a13166.
+
+## Phase A — descriptor, lifecycle and reactive settings foundations
+- Added versioned descriptors, schema/ID/default validation, registration diagnostics, optional dependency ordering and bounded version ranges.
+- Saved desired enablement is separate from runtime lifecycle state. Quarantine and normal shutdown do not overwrite desired enablement; retry is explicit. Manager UI shows runtime state.
+- Versioned settings migration on staged values; failed/newer schema retains original stored data. Atomic multi-key settings changes publish a revision and callback after persistence.
+- Local validation: 103 Rencord + 57 Discord + 2 actual Store adapter tests. Full app compile and CI deferred. No new catalog ports.

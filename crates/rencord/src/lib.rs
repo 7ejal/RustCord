@@ -10,6 +10,7 @@
 
 pub mod commands;
 pub mod dependencies;
+pub mod descriptor;
 pub mod events;
 pub mod hooks;
 pub mod plugins;
@@ -29,6 +30,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use services::{Capability, ComposerLabel, ComposerView, HostAction, UserCommand, UserTarget, UiRequest, UiContribution};
 use dependencies::{DependencyError, Requirements};
+use descriptor::{Descriptor, RuntimeState, SettingsChange, SettingsValues};
 use commands::{CommandToken, MenuCommand, MenuTarget};
 use surfaces::{RenderedItem, Surface, SurfaceItem};
 use events::{Event, EventContext, EventMask, StoreView};
@@ -88,6 +90,13 @@ pub enum ActionOutcome {
 /// implements what it needs.
 pub trait Plugin: Send {
     fn meta(&self) -> PluginMeta;
+    fn descriptor(&self) -> Descriptor { Descriptor::default() }
+    /// Pure migration on a staged settings map. Legacy schema version is zero.
+    fn migrate_settings(&self, from: u32, to: u32, _values: &mut SettingsValues) -> Result<(), String> {
+        if from == to { Ok(()) } else { Err("No settings migration supplied".into()) }
+    }
+    fn on_settings_changed(&mut self, _cx: &Cx, _revision: u64, _changes: &[SettingsChange]) {}
+
 
     fn settings(&self) -> Vec<SettingDef> {
         Vec::new()
@@ -174,6 +183,10 @@ pub struct Entry {
     pub plugin: Box<dyn Plugin>,
     pub meta: PluginMeta,
     pub enabled: bool,
+    pub desired_enabled: bool,
+    pub descriptor: Descriptor,
+    pub state: RuntimeState,
+    pub settings_revision: u64,
     pub settings: PluginSettings,
     grants: BTreeSet<Capability>,
     generation: u64,
@@ -187,6 +200,8 @@ pub struct Entry {
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct PluginConfig {
     pub enabled: bool,
+    #[serde(default)]
+    pub schema_version: u32,
     #[serde(default)]
     pub settings: BTreeMap<String, SettingValue>,
     #[serde(default)]
@@ -222,6 +237,7 @@ pub struct Rencord {
     unknown_plugins: BTreeMap<String, PluginConfig>,
     account_data: BTreeMap<String, BTreeMap<String, BTreeMap<String, serde_json::Value>>>,
     config_read_error: Option<String>,
+    registration_errors: Vec<String>,
     path: Option<PathBuf>,
     me: Option<Id>,
     account_generation: u64,
@@ -237,9 +253,10 @@ impl Entry {
         self.generation = self.generation.wrapping_add(1);
         self.read_fault.store(false, Ordering::Relaxed);
         self.enabled = true;
+        self.state = RuntimeState::Starting;
         self.crashed = None;
         self.guarded(me, (), |p, cx| p.start(cx));
-        if self.enabled { Ok(()) } else { Err(self.crashed.clone().unwrap_or_else(|| "Plugin failed to start".into())) }
+        if self.enabled { self.state = RuntimeState::Running; Ok(()) } else { Err(self.crashed.clone().unwrap_or_else(|| "Plugin failed to start".into())) }
     }
 
     fn active(&self) -> bool {
@@ -260,12 +277,15 @@ impl Entry {
     fn deactivate(&mut self, me: Option<Id>) -> Result<(), String> {
         self.generation = self.generation.wrapping_add(1);
         self.enabled = false;
+        self.state = RuntimeState::Stopping;
         let cx = Cx { me, settings: &self.settings };
         if catch_unwind(AssertUnwindSafe(|| self.plugin.stop(&cx))).is_err() {
             log::error!("Rencord plugin {} panicked during cleanup", self.meta.id);
+            self.state = RuntimeState::Quarantined;
             self.crashed = Some("This plugin crashed during cleanup.".into());
             return Err(self.crashed.clone().unwrap());
         }
+        self.state = RuntimeState::Disabled;
         Ok(())
     }
 
@@ -285,6 +305,7 @@ impl Entry {
                 self.stats.panics = self.stats.panics.saturating_add(1);
                 log::error!("Rencord plugin {} panicked and was disabled", self.meta.id);
                 let cleanup = self.deactivate(me);
+                self.state = RuntimeState::Quarantined;
                 self.crashed = Some(if cleanup.is_ok() {
                     "This plugin crashed and was disabled.".into()
                 } else {
@@ -318,34 +339,85 @@ impl Rencord {
         let mut entries = Vec::new();
         let mut by_id = BTreeMap::new();
         let mut account_data = BTreeMap::new();
+        let mut registration_errors = Vec::new();
+        let mut migrated = false;
         for plugin in plugins {
-            let meta = plugin.meta();
+            let metadata = catch_unwind(AssertUnwindSafe(|| (plugin.meta(), plugin.descriptor(), plugin.settings(), plugin.requirements())));
+            let Ok((meta, descriptor, defs, requirements)) = metadata else {
+                registration_errors.push("Plugin metadata panicked".into());
+                continue;
+            };
             if by_id.contains_key(meta.id) {
-                log::error!("Duplicate Rencord plugin id {}; registration ignored", meta.id);
+                registration_errors.push(format!("Duplicate plugin ID: {}", meta.id));
                 continue;
             }
-            let saved = file.plugins.remove(meta.id);
+            if let Err(error) = descriptor::validate(&meta, descriptor, &defs) {
+                registration_errors.push(format!("{}: {error}",meta.id));
+                continue;
+            }
+            let mut required = BTreeSet::new();
+            let invalid = requirements.required.iter().any(|&id| !descriptor::valid_id(id) || id == meta.id || !required.insert(id)) ||
+                requirements.conflicts.iter().any(|id| !descriptor::valid_id(id) || *id == meta.id || required.contains(id)) ||
+                descriptor.optional_dependencies.iter().any(|id| required.contains(id) || requirements.conflicts.contains(id)) ||
+                descriptor.dependency_versions.iter().any(|v| !required.contains(v.id) && !descriptor.optional_dependencies.contains(&v.id));
+            if invalid {
+                registration_errors.push(format!("{}: Invalid dependency declaration",meta.id));
+                continue;
+            }
+            let saved = file.plugins.get(meta.id).cloned();
             let enabled = saved.as_ref().map(|s| s.enabled).unwrap_or(meta.default_enabled);
-            let saved = saved.unwrap_or_default();
-            let settings = PluginSettings::new(plugin.settings(), saved.settings);
+            let mut saved = saved.unwrap_or_default();
+            if saved.schema_version != descriptor.schema_version {
+                if saved.schema_version > descriptor.schema_version {
+                    registration_errors.push(format!("{}: Saved schema is newer; data preserved",meta.id));
+                    continue;
+                }
+                if file.plugins.contains_key(meta.id) {
+                    let mut values = saved.settings.clone();
+                    let result = catch_unwind(AssertUnwindSafe(|| plugin.migrate_settings(saved.schema_version,descriptor.schema_version,&mut values)));
+                    if !matches!(result, Ok(Ok(()))) || defs.iter().any(|d| values.get(d.key).is_some_and(|v| d.kind.validate(v).is_err())) {
+                        registration_errors.push(format!("{}: Settings migration failed; data preserved",meta.id));
+                        continue;
+                    }
+                    saved.settings = values;
+                    migrated = true;
+                }
+                saved.schema_version = descriptor.schema_version;
+            }
+            file.plugins.remove(meta.id);
+            let settings = PluginSettings::new(defs, saved.settings);
             let grants = saved.grants;
             if !saved.account_data.is_empty() {
                 account_data.insert(meta.id.to_string(), saved.account_data);
             }
             by_id.insert(meta.id, entries.len());
-            entries.push(Entry { plugin, meta, enabled, settings, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
+            entries.push(Entry { plugin, meta, enabled: false, desired_enabled: enabled, descriptor, state: RuntimeState::Disabled, settings_revision: 0, settings, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         }
         let mut r = Self {
-            entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error,
+            entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors,
             path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), timers: TimerPool::default(), theme: file.theme,
         };
-        let desired: Vec<usize> = r.entries.iter().enumerate().filter(|(_, e)| e.enabled).map(|(i, _)| i).collect();
-        for e in &mut r.entries { e.enabled = false; }
+        if migrated {
+            if let Err(error) = r.try_save() {
+                r.config_read_error = Some(format!("Settings migration could not be committed; original file preserved: {error}"));
+                for e in &mut r.entries {
+                    e.state = RuntimeState::Failed;
+                    e.crashed = Some("Config migration was not committed".into());
+                }
+                return r;
+            }
+        }
+        let desired: Vec<usize> = r.entries.iter().enumerate().filter(|(_, e)| e.desired_enabled).map(|(i, _)| i).collect();
         // Only activate a dependency when it was explicitly enabled in saved
         // preferences. Inconsistent legacy config is surfaced, not overridden.
         let requested: std::collections::BTreeSet<_> = desired.iter().copied().collect();
         let mut attempted = std::collections::BTreeSet::new();
-        for i in desired {
+        // Optional edges order only the selected roots; a conflicting or invalid
+        // selection falls back to per-root validation and is surfaced explicitly.
+        let ordered = dependencies::order_optional(&r.graph(), &r.optional_graph(), desired.iter().map(|&i| r.entries[i].meta.id))
+            .ok().map(|v| v.into_iter().map(|id| r.by_id[id]).filter(|i| requested.contains(i)).collect::<Vec<_>>())
+            .unwrap_or(desired);
+        for i in ordered {
             match r.plan(i) {
                 Ok(plan) if plan.iter().all(|j| requested.contains(j)) => {
                     for j in plan {
@@ -365,8 +437,13 @@ impl Rencord {
                 Err(err) => r.entries[i].crashed = Some(err.to_string()),
             }
         }
+        for e in &mut r.entries {
+            if e.crashed.is_some() && e.state == RuntimeState::Disabled { e.state = RuntimeState::Failed; }
+        }
         r
     }
+
+    pub fn registration_errors(&self) -> &[String] { &self.registration_errors }
 
     pub fn config_error(&self) -> Option<&str> {
         self.config_read_error.as_deref()
@@ -381,7 +458,8 @@ impl Rencord {
         let mut plugins = self.unknown_plugins.clone();
         for e in &self.entries {
             plugins.insert(e.meta.id.to_string(), PluginConfig {
-                enabled: e.enabled,
+                enabled: e.desired_enabled,
+                schema_version: e.descriptor.schema_version,
                 settings: e.settings.values().clone(),
                 grants: e.grants.clone(),
                 account_data: self.account_data.get(e.meta.id).cloned().unwrap_or_default(),
@@ -402,25 +480,41 @@ impl Rencord {
         self.entries.iter().map(|e| (e.meta.id, e.plugin.requirements())).collect()
     }
 
+    fn optional_graph(&self) -> BTreeMap<&'static str, &'static [&'static str]> {
+        self.entries.iter().map(|e| (e.meta.id, e.descriptor.optional_dependencies)).collect()
+    }
+
+    fn validate_versions(&self, ids: &[&str]) -> Result<(), DependencyError> {
+        let selected: BTreeSet<_> = ids.iter().copied().collect();
+        for id in ids {
+            let entry = &self.entries[self.by_id[id]];
+            for dep in entry.descriptor.dependency_versions {
+                if selected.contains(dep.id) && !dep.range.contains(self.entries[self.by_id[dep.id]].descriptor.version) {
+                    return Err(DependencyError::Version((*id).into(), dep.id.into()));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn plan(&self, index: usize) -> Result<Vec<usize>, DependencyError> {
         let graph = self.graph();
         let root = self.entries[index].meta.id;
         let active = self.entries.iter().filter(|e| e.enabled).map(|e| e.meta.id);
-        // Validate conflicts with the complete active set, then get this
-        // particular plugin's required activation order.
-        dependencies::order(&graph, active.chain(std::iter::once(root)))?;
+        let order = dependencies::order_optional(&graph, &self.optional_graph(), active.chain(std::iter::once(root)))?;
+        self.validate_versions(&order)?;
         Ok(dependencies::order(&graph, [root])?.into_iter().map(|id| self.by_id[id]).collect())
     }
 
     fn active_order(&self) -> Vec<usize> {
-        if self.entries.iter().all(|e| !e.active() || e.plugin.requirements().required.is_empty()) {
+        if self.entries.iter().all(|e| !e.active() || (e.plugin.requirements().required.is_empty() && e.descriptor.optional_dependencies.is_empty())) {
             return self.entries.iter().enumerate().filter(|(_,e)| e.active()).map(|(i,_)| i).collect();
         }
         let graph = self.graph();
         let roots = self.entries.iter().filter(|e| e.enabled).map(|e| e.meta.id);
-        dependencies::order(&graph, roots)
+        dependencies::order_optional(&graph, &self.optional_graph(), roots)
             .map(|v| v.into_iter().map(|id| self.by_id[id]).filter(|&i| self.entries[i].active()).collect())
-            .unwrap_or_else(|_| self.entries.iter().enumerate().filter(|(_,e)| e.enabled).map(|(i,_)| i).collect())
+            .unwrap_or_else(|_| self.entries.iter().enumerate().filter(|(_,e)| e.active()).map(|(i,_)| i).collect())
     }
 
     fn activate_checked(&mut self, i: usize) -> Result<(), String> {
@@ -442,6 +536,7 @@ impl Rencord {
                 e.plugin.requirements().required.iter().any(|id| self.enabled(id).is_none()));
             let Some(i) = invalid else { break };
             let _ = self.entries[i].deactivate(self.me);
+            self.entries[i].state = RuntimeState::Failed;
             self.entries[i].crashed = Some("Required plugin stopped; re-enable after recovery".into());
         }
     }
@@ -464,6 +559,7 @@ impl Rencord {
         self.last_selection = None;
         for i in restart.into_iter().rev() {
             if let Err(error) = self.activate_checked(i) {
+                if self.entries[i].state != RuntimeState::Quarantined { self.entries[i].state = RuntimeState::Failed; }
                 self.entries[i].crashed = Some(error);
             }
         }
@@ -548,6 +644,7 @@ impl Rencord {
             if e.enabled && e.read_fault.swap(false, Ordering::Relaxed) {
                 e.stats.panics = e.stats.panics.saturating_add(1);
                 let _ = e.deactivate(self.me);
+                e.state = RuntimeState::Quarantined;
                 e.crashed = Some("Plugin panicked in a read-only UI hook".into());
                 changed = true;
             }
@@ -645,27 +742,31 @@ impl Rencord {
     }
 
     pub fn set_enabled(&mut self, index: usize, enabled: bool) -> Result<(), String> {
+        self.drain_read_faults();
         let me = self.me;
         let e = self.entries.get(index).ok_or("Unknown plugin")?;
-        if e.enabled == enabled { return Ok(()); }
+        if e.desired_enabled == enabled && e.active() == enabled { return Ok(()); }
+        let previous = e.desired_enabled;
         if enabled {
             if let Some(error) = &self.config_read_error { return Err(error.clone()); }
             let plan = self.plan(index).map_err(|e| e.to_string())?;
-            // A plugin must not silently override an explicit disabled
-            // dependency. The manager presents the prerequisite to enable.
             if let Some(i) = plan.iter().copied().find(|&i| i != index && !self.entries[i].enabled) {
                 return Err(format!("Enable required plugin {} first", self.entries[i].meta.id));
             }
             self.activate_checked(index)?;
+            self.entries[index].desired_enabled = true;
             if let Err(error) = self.try_save() {
+                self.entries[index].desired_enabled = previous;
                 let _ = self.entries[index].deactivate(me);
+                self.cancel_stale_tasks();
                 return Err(error.to_string());
             }
         } else {
             if let Some(id) = self.dependent_of(e.meta.id) {
                 return Err(DependencyError::RequiredBy(id.into()).to_string());
             }
-            let stopped = self.entries[index].deactivate(me);
+            self.entries[index].desired_enabled = false;
+            let stopped = if self.entries[index].enabled { self.entries[index].deactivate(me) } else { Ok(()) };
             self.cancel_stale_tasks();
             let saved = self.try_save().map_err(|e| format!("Disabled for this session; could not save: {e}"));
             stopped?;
@@ -676,7 +777,10 @@ impl Rencord {
 
     pub fn restart(&mut self, index: usize) -> Result<(), String> {
         let e = self.entries.get(index).ok_or("Unknown plugin")?;
-        if !e.enabled { return Err("Enable the plugin before restarting it".into()); }
+        if !e.enabled {
+            if e.desired_enabled { return self.set_enabled(index, true); }
+            return Err("Enable the plugin before restarting it".into());
+        }
         if let Some(id) = self.dependent_of(e.meta.id) {
             return Err(DependencyError::RequiredBy(id.into()).to_string());
         }
@@ -904,27 +1008,42 @@ impl Rencord {
     /// Invalid writes leave both the current settings and config unchanged.
     /// Persistence failures also restore the in-memory setting.
     pub fn reset_settings(&mut self, index: usize) -> Result<(), String> {
-        let entry = self.entries.get_mut(index).ok_or("Unknown plugin")?;
-        let previous = entry.settings.clone();
-        entry.settings.reset_known();
-        if let Err(error) = self.try_save() {
-            self.entries[index].settings = previous;
-            return Err(error.to_string());
-        }
-        Ok(())
+        let mut next = self.entries.get(index).ok_or("Unknown plugin")?.settings.clone();
+        next.reset_known();
+        self.commit_settings(index, next)
     }
 
     pub fn set_setting(&mut self, index: usize, key: &str, value: SettingValue) -> Result<(), String> {
-        let e = self.entries.get_mut(index).ok_or("Unknown plugin")?;
-        if e.settings.values().get(key) == Some(&value) {
-            // Validate even an identical value; legacy config can contain invalid values.
-            return e.settings.set(key, value).map_err(|e| e.to_string());
+        self.set_settings(index, [(key, value)])
+    }
+
+    pub fn set_settings<'a>(&mut self, index: usize, changes: impl IntoIterator<Item=(&'a str, SettingValue)>) -> Result<(), String> {
+        let mut next = self.entries.get(index).ok_or("Unknown plugin")?.settings.clone();
+        for (key, value) in changes {
+            next.set(key, value).map_err(|e| e.to_string())?;
         }
-        let previous = e.settings.clone();
-        e.settings.set(key, value).map_err(|e| e.to_string())?;
+        self.commit_settings(index, next)
+    }
+
+    fn commit_settings(&mut self, index: usize, next: PluginSettings) -> Result<(), String> {
+        self.drain_read_faults();
+        let entry = self.entries.get_mut(index).ok_or("Unknown plugin")?;
+        if entry.settings.values() == next.values() { return Ok(()); }
+        let changes: Vec<_> = next.defs().iter().filter_map(|d| {
+            let old_value = entry.settings.get(d.key);
+            let new_value = next.get(d.key);
+            (old_value != new_value).then(|| SettingsChange { key:d.key.into(),old_value,new_value })
+        }).collect();
+        let previous = std::mem::replace(&mut entry.settings, next);
         if let Err(error) = self.try_save() {
             self.entries[index].settings = previous;
             return Err(error.to_string());
+        }
+        let entry = &mut self.entries[index];
+        entry.settings_revision = entry.settings_revision.wrapping_add(1);
+        let revision = entry.settings_revision;
+        if !changes.is_empty() && entry.active() {
+            self.invoke(index, |p,cx| p.on_settings_changed(cx,revision,&changes));
         }
         Ok(())
     }
@@ -1185,7 +1304,7 @@ mod lifecycle_tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let p = Box::new(Probe { events: events.clone(), panic_start, panic_hook });
         let meta = p.meta();
-        r.entries.push(Entry { plugin: p, meta, enabled: false, settings: PluginSettings::default(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
+        r.entries.push(Entry { plugin: p, meta, enabled: false, desired_enabled: false, descriptor: Descriptor::default(), state: RuntimeState::Disabled, settings_revision: 0, settings: PluginSettings::default(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         r.by_id.insert("Probe", i);
         (r, i, events)
     }
@@ -1922,5 +2041,125 @@ mod native_surface_tests {
         r.set_enabled(0,false).unwrap();
         assert!(r.surface_items(surface,&View(true)).is_empty());
         assert!(r.run_menu_command(token,surface.target(),&View(true)).is_none());
+    }
+}
+
+#[cfg(test)]
+mod phase_a_descriptor_tests {
+    use super::*;
+    use descriptor::{Version, VersionRange, DependencyVersion};
+    use std::sync::{Arc, Mutex};
+    type Changes = Arc<Mutex<Vec<(u64,Vec<SettingsChange>)>>>;
+    struct Probe {
+        id: &'static str,
+        desc: Descriptor,
+        changes: Changes,
+        bad_schema: bool,
+        bad_migration: bool,
+    }
+    impl Plugin for Probe {
+        fn meta(&self)->PluginMeta { PluginMeta { id:self.id,name:self.id,description:"",authors:&[],vencord_equivalent:None,default_enabled:false } }
+        fn descriptor(&self)->Descriptor { self.desc }
+        fn settings(&self)->Vec<SettingDef> {
+            let mut defs=vec![SettingDef::bool("on","On","",false),SettingDef::number("n","N","",1.0,0.0,10.0)];
+            if self.bad_schema { defs.push(SettingDef::bool("on","Duplicate","",false)); }
+            defs
+        }
+        fn migrate_settings(&self,from:u32,to:u32,values:&mut SettingsValues)->Result<(),String> {
+            if self.bad_migration || from!=0 || to!=1 { return Err("fixture migration failed".into()); }
+            if let Some(value)=values.remove("old") { values.insert("on".into(),value); }
+            Ok(())
+        }
+        fn on_settings_changed(&mut self,_:&Cx,revision:u64,changes:&[SettingsChange]) {
+            self.changes.lock().unwrap().push((revision,changes.to_vec()));
+        }
+    }
+    fn probe(id:&'static str,desc:Descriptor,changes:&Changes)->Probe {
+        Probe { id,desc,changes:changes.clone(),bad_schema:false,bad_migration:false }
+    }
+    #[test]
+    fn desired_preference_survives_shutdown_and_quarantine() {
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("config.json");
+        let mut r=Rencord::load(Some(path.clone()));
+        let i=r.by_id["SilentTyping"];
+        r.set_enabled(i,true).unwrap();
+        r.shutdown();
+        assert!(!r.entries[i].enabled);
+        assert!(r.entries[i].desired_enabled);
+        r.try_save().unwrap();
+        let mut r=Rencord::load(Some(path.clone()));
+        let i=r.by_id["SilentTyping"];
+        assert_eq!(r.entries[i].state,RuntimeState::Running);
+        r.entries[i].read_fault.store(true,Ordering::Relaxed);
+        r.drain_read_faults();
+        assert_eq!(r.entries[i].state,RuntimeState::Quarantined);
+        assert!(r.entries[i].desired_enabled);
+        r.try_save().unwrap();
+        let file:ConfigFile=serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert!(file.plugins["SilentTyping"].enabled);
+        r.restart(i).unwrap();
+        assert_eq!(r.entries[i].state,RuntimeState::Running);
+    }
+    #[test]
+    fn schema_validation_migration_and_future_keys() {
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("config.json");
+        std::fs::write(&path,r#"{"plugins":{"P":{"enabled":true,"settings":{"old":true,"future":7}}}}"#).unwrap();
+        let changes=Changes::default();
+        let desc=Descriptor { schema_version:1,..Descriptor::default() };
+        let r=Rencord::load_with(Some(path.clone()),vec![Box::new(probe("P",desc,&changes))]);
+        assert!(r.entries[0].settings.bool("on"));
+        assert_eq!(r.entries[0].settings.values()["future"],SettingValue::Number(7.0));
+        let file:ConfigFile=serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(file.plugins["P"].schema_version,1);
+        let bad=Probe { bad_schema:true,..probe("Bad",desc,&changes) };
+        let r=Rencord::load_with(None,vec![Box::new(bad),Box::new(probe("P",desc,&changes)),Box::new(probe("P",desc,&changes))]);
+        assert_eq!(r.entries.len(),1);
+        assert_eq!(r.registration_errors.len(),2);
+        std::fs::write(&path,r#"{"plugins":{"P":{"enabled":true,"settings":{"old":true}}}}"#).unwrap();
+        let before=std::fs::read(&path).unwrap();
+        let bad=Probe { bad_migration:true,..probe("P",desc,&changes) };
+        let r=Rencord::load_with(Some(path.clone()),vec![Box::new(bad)]);
+        assert!(r.entries.is_empty());
+        assert_eq!(r.registration_errors.len(),1);
+        assert_eq!(std::fs::read(path).unwrap(),before);
+    }
+    #[test]
+    fn settings_batch_validates_persists_then_notifies_once() {
+        let changes=Changes::default();
+        let mut r=Rencord::load_with(None,vec![Box::new(probe("P",Descriptor::default(),&changes))]);
+        r.set_enabled(0,true).unwrap();
+        assert!(r.set_settings(0,[("on",SettingValue::Bool(true)),("n",SettingValue::Number(11.0))]).is_err());
+        assert!(!r.entries[0].settings.bool("on"));
+        assert!(changes.lock().unwrap().is_empty());
+        r.set_settings(0,[("on",SettingValue::Bool(true)),("n",SettingValue::Number(5.0))]).unwrap();
+        assert_eq!(changes.lock().unwrap()[0].1.len(),2);
+        assert_eq!(r.entries[0].settings_revision,1);
+        r.set_setting(0,"on",SettingValue::Bool(true)).unwrap();
+        assert_eq!(changes.lock().unwrap().len(),1);
+        let dir=tempfile::tempdir().unwrap();
+        r.path=Some(dir.path().to_owned());
+        assert!(r.reset_settings(0).is_err());
+        assert!(r.entries[0].settings.bool("on"));
+        assert_eq!(changes.lock().unwrap().len(),1);
+    }
+    #[test]
+    fn optional_dependencies_do_not_auto_enable_and_versions_are_checked() {
+        const RANGE:VersionRange=VersionRange { min:Version(1,0,0),max_exclusive:Version(2,0,0) };
+        const VERSIONS:&[DependencyVersion]=&[DependencyVersion { id:"B",range:RANGE }];
+        let changes=Changes::default();
+        let a=Descriptor { optional_dependencies:&["B"],dependency_versions:VERSIONS,..Descriptor::default() };
+        let mut r=Rencord::load_with(None,vec![Box::new(probe("A",a,&changes)),Box::new(probe("B",Descriptor::default(),&changes))]);
+        r.set_enabled(0,true).unwrap();
+        assert!(!r.entries[1].enabled);
+        assert!(r.set_enabled(1,true).is_err());
+        let b=Descriptor { version:Version(1,1,0),..Descriptor::default() };
+        let mut r=Rencord::load_with(None,vec![Box::new(probe("A",a,&changes)),Box::new(probe("B",b,&changes))]);
+        r.set_enabled(0,true).unwrap();
+        r.set_enabled(1,true).unwrap();
+        assert_eq!(r.active_order(),vec![1,0]);
+        r.set_enabled(1,false).unwrap();
+        assert!(r.entries[0].enabled);
     }
 }

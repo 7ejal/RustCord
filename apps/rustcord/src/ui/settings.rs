@@ -3033,7 +3033,7 @@ impl RustCord {
                         ui.label(RichText::new(" Vencord port ").size(10.5).strong().color(Color32::WHITE).background_color(t.accent));
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let mut on = e.enabled;
+                        let mut on = e.desired_enabled;
                         if toggle_switch(ui, &mut on, t).changed() {
                             toggles.push((i, on));
                         }
@@ -3047,9 +3047,10 @@ impl RustCord {
                 if !requirements.conflicts.is_empty() {
                     ui.label(format!("Conflicts: {}", requirements.conflicts.join(", ")));
                 }
-                if e.enabled && ui.button("Restart plugin").clicked() {
+                if e.desired_enabled && ui.button(if e.enabled { "Restart plugin" } else { "Retry plugin" }).clicked() {
                     restarts.push(i);
                 }
+                ui.label(format!("Runtime: {:?} · schema {}", e.state, e.descriptor.schema_version));
                 if let Some(c) = &e.crashed {
                     ui.colored_label(t.danger, c);
                 }

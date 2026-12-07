@@ -1,5 +1,7 @@
 # SDK API specification (proposed)
 
+> Original design. For the expanded Vencord-derived v1 target use [native contracts](native-contracts-v1.md) and [store/event reference](store-event-reference.md); for implemented interfaces use [current API](current-api.md).
+
 This document specifies desired contracts. Names and signatures below are
 design-level Rust sketches; they are not currently implemented. Preserve the
 existing Plugin trait during migration or add compatibility adapters.

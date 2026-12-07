@@ -1,5 +1,7 @@
 # Implementation plan and acceptance gates
 
+> Historical mixed SDK/catalog plan. The active SDK-only order and acceptance gates are in [SDK completion plan](sdk-completion-plan.md). Catalog implementation is deferred.
+
 Status: planned; milestones are not completion claims. Work on
 implementation/native-sdk, not the previous translator branch. Keep each
 change reviewable and runnable. No speculative plugin-count target per batch.

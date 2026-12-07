@@ -1,6 +1,6 @@
 # Rencord Native Plugin SDK — design specification
 
-Status: active implementation. See [current API](current-api.md) and [implementation status](implementation-status.md). Baseline: RustCord commit
+Status: active implementation, SDK-only phase. See [SDK completion plan](sdk-completion-plan.md), [Vencord API matrix](vencord-api-matrix.md), [current API](current-api.md) and [implementation status](implementation-status.md). Baseline: RustCord commit
 6bb581f7e31b0a60c0bc7c4e27146f929a808aa0. Target branch: implementation/native-sdk.
 
 ## Objective
@@ -15,7 +15,21 @@ The objective is verified functionality, not catalog count. No Vencord
 JavaScript, QuickJS, Oxc, React compatibility layer, Electron, or separate
 Discord web-client window is required or planned for plugins.
 
-## Read in order
+## SDK-only completion reference
+
+These documents supersede the older mixed SDK/catalog milestone ordering.
+No new catalog ports until shared APIs and final verification are complete.
+
+| Document | Scope |
+|---|---|
+| [Vencord API matrix](vencord-api-matrix.md) | All 19 exported namespaces and eight supporting requirements, baseline gaps and explicit exclusions |
+| [Native SDK v1 contracts](native-contracts-v1.md) | Detailed target contracts, lifecycle, settings, commands, native surfaces, services, security |
+| [Store and event reference](store-event-reference.md) | Upstream store families, native authorization, field and event coverage |
+| [SDK-only completion plan](sdk-completion-plan.md) | Dependency order, 27 acceptance gates, CI, native and benchmark verification |
+| [Machine-readable requirements](sdk-requirements.json) | Traceable requirement IDs and current status |
+| [Implemented API additions](implemented-api.md) | Actual contextual commands, collection queries and generic surfaces |
+
+## Original design and supporting reference
 
 | Document | Scope |
 |---|---|

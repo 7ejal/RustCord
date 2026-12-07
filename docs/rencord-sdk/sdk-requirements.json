@@ -1,0 +1,278 @@
+{
+  "schema_version": 1,
+  "native_baseline": "9a13166a4510a34cfe0ede9c96360e2baf948bb6",
+  "upstream_reference": "cc016948815d3eec824860949d1a53d7d428a807",
+  "scope": "SDK only; catalog ports deferred",
+  "requirements": [
+    {
+      "id": "SDK-01",
+      "reference": "PluginManager \u2014 PluginManager.ts",
+      "baseline": "Partial: Plugin, Requirements, Rencord; deterministic lifecycle and required conflicts",
+      "target": "Versioned descriptors, explicit lifecycle states, optional dependencies, scoped resource ownership, registry validation and recovery; no JS patch engine",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-02",
+      "reference": "Settings \u2014 Settings.ts",
+      "baseline": "Partial: typed bool/number/text/select, atomic config, reset",
+      "target": "Reactive setting-change callbacks; validation of schemas, migrations, account/global scope, UI conditions, custom safe fields and restart policy",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-03",
+      "reference": "Commands \u2014 Commands/index.ts, types.ts, commandHelpers.ts",
+      "baseline": "Partial: user/context commands; token binding",
+      "target": "Native local slash commands with typed options, choices, subcommands, autocomplete, results and cancellable execution; keyboard shortcut dispatcher",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-04",
+      "reference": "ContextMenu \u2014 ContextMenu.ts",
+      "baseline": "Partial: guild/channel/message, separate member/friend path",
+      "target": "Unified contextual targets and grouped native contributions across message, channel/category/DM, guild, role, user/profile/member, voice and attachment",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-05",
+      "reference": "MessageEvents \u2014 MessageEvents.ts",
+      "baseline": "Partial: staged send/edit hooks and gateway events",
+      "target": "Message click and authorized send/edit context incl. message ID, reply, attachments, options; safe bounded async preparation if needed; deterministic cancellation",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-06",
+      "reference": "ChatButtons \u2014 ChatButtons.tsx",
+      "baseline": "Partial: composer footer labels/buttons",
+      "target": "Actual composer toolbar placement, tooltip, accessible icon, visibility, draft selection, correct main/thread/reply scope",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-07",
+      "reference": "MessagePopover \u2014 MessagePopover.tsx",
+      "baseline": "Missing: hover toolbar contract",
+      "target": "Native per-message hover action buttons, authorized target tokens and fixed layout bounds",
+      "status": "missing",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-08",
+      "reference": "MessageAccessories \u2014 MessageAccessories.tsx",
+      "baseline": "Missing: generic message body/footer slot",
+      "target": "Native bounded message accessories, links/buttons, layout measurement and virtualization",
+      "status": "missing",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-09",
+      "reference": "MessageDecorations \u2014 MessageDecorations.tsx",
+      "baseline": "Partial: header names/platform policy",
+      "target": "Generic inline header decorations, badges and tooltips, same measurement/render ordering",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-10",
+      "reference": "MemberListDecorators \u2014 MemberListDecorators.tsx",
+      "baseline": "Partial: member header slot and platform policy",
+      "target": "Per-user row decorator slots in guild member and DM/group/friend lists",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-11",
+      "reference": "Badges \u2014 Badges.ts",
+      "baseline": "Missing: generic plugin profile badge API",
+      "target": "Ordered, local-only badges with host-approved icons, tooltip and optional action; distinguish custom badges from official Discord status",
+      "status": "missing",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-12",
+      "reference": "ServerList \u2014 ServerList.tsx",
+      "baseline": "Partial: rail read-all policy",
+      "target": "General native rail top/bottom/footer contributions with stable ordering, accessible action tokens",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-13",
+      "reference": "Notices \u2014 Notices.tsx",
+      "baseline": "Missing: scoped banner queue",
+      "target": "Host-rendered notices with optional action, dismiss, deduplication, priority, bounded queue and lifecycle cleanup",
+      "status": "missing",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-14",
+      "reference": "Notifications \u2014 Notifications/*",
+      "baseline": "Partial: validated local toast",
+      "target": "Desktop/in-app routing, user grant plus OS permission, history and dismissal, bounded rate and privacy controls",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-15",
+      "reference": "DataStore \u2014 DataStore/index.ts",
+      "baseline": "Implemented-unverified: scoped JSON, atomic event write batch, quotas, user cleanup",
+      "target": "General scoped get/set/delete/getMany/setMany/update/list/clear, error results and versioned data migrations; no global unnamespaced access",
+      "status": "implemented_unverified",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-16",
+      "reference": "Styles \u2014 Styles.ts",
+      "baseline": "Partial: existing theme translation and native UI tones",
+      "target": "Declarative semantic style tokens/overrides for plugin-owned UI, lifecycle cleanup, accessibility and theme reaction; no injected CSS/DOM requirement",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-17",
+      "reference": "Themes \u2014 Themes.ts",
+      "baseline": "Partial: existing native theme handling",
+      "target": "Read-only effective theme, change events, scoped plugin-owned contributions, host validation of theme imports",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-18",
+      "reference": "UserSettings \u2014 UserSettings.ts",
+      "baseline": "Partial: account preference subset",
+      "target": "Typed user and application preferences, read-only by default; explicit confirmation and normal authorization for supported mutations",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-19",
+      "reference": "MessageUpdater \u2014 MessageUpdater.ts",
+      "baseline": "Partial: native message hooks",
+      "target": "Typed local presentation invalidation/update for loaded visible message; never forge server truth, authorship, privileges, payment status or gateway events",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-20",
+      "reference": "webpack/common/stores.ts, common/internal.tsx, Flux subscriptions",
+      "baseline": "Partial: StoreView, EventMask, authorized queries",
+      "target": "Coverage matrix in store-event-reference.md; typed, versioned domain views and lifecycle/invalidation events",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-21",
+      "reference": "utils/native.ts, main/ipcPlugins.ts, main/ipcMain.ts, native plugin handlers",
+      "baseline": "Partial: clipboard, HTTPS links, toast",
+      "target": "Reviewed host service requests, chooser-based file import/export, OS notification/window services, scoped cancellation and explicit consent",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-22",
+      "reference": "Web networking, common REST utilities, main/utils/http.ts",
+      "baseline": "Missing generic managed HTTP/authorized action service",
+      "target": "Bounded opt-in HTTPS service for approved external providers; typed Discord host actions only, never arbitrary authenticated REST or raw tokens",
+      "status": "missing",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-23",
+      "reference": "Webpack common/components.ts, menu.ts, modals.ts, React utilities",
+      "baseline": "Partial: data-only SurfaceItem",
+      "target": "Shared native widget vocabulary, dialogs, menu sections, accessibility, deterministic host rendering",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-24",
+      "reference": "SettingsSync/cloudSetup.tsx, cloudSync.ts, offline.ts",
+      "baseline": "Partial: atomic local config",
+      "target": "Safe local settings export/import with schema validation and explicit preview. Cloud sync is optional separate product work, not required for SDK v1; no automatic network transfer",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-25",
+      "reference": "JS promises, browser timer utilities, queue/lazy helpers",
+      "baseline": "Implemented-unverified: shared worker, timers, scopes",
+      "target": "Unified scoped service context for lifecycle, events, commands and results, cancellation and quotas; deterministic tests",
+      "status": "implemented_unverified",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-26",
+      "reference": "utils/types.ts, logger, diagnostics and manager UX",
+      "baseline": "Partial: hook masks, manager, counters",
+      "target": "Developer reference, manager bulk/dependency controls, per-hook diagnostics, meaningful error/status results",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    },
+    {
+      "id": "SDK-27",
+      "reference": "Cross-platform builds and integration",
+      "baseline": "Partial: manual CI workflow and isolated demo",
+      "target": "SDK test matrix, complete desktop app compile/test on all supported OSes, native fixture UI and benchmark evidence",
+      "status": "partial",
+      "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
+      "verification_evidence": [],
+      "note": "Baseline source inventory; no new verification in documentation commit."
+    }
+  ]
+}

@@ -193,3 +193,7 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   Native executable and UI rendering still require verification.
 - Added implemented-api.md to distinguish usable source contracts from
   proposed interfaces and enumerate remaining gaps. No new catalog ports.
+
+## SDK-only documentation baseline
+- Inventory: all 19 public Vencord API namespaces plus eight supporting requirements, pinned to cc016948. New v1 target contracts, store/event mapping, 27 acceptance gates and machine-readable requirement ledger.
+- Native code unchanged from 9a13166; previously measured 158 local passes retained as historical evidence, no additional test run. No catalog port or CI dispatch. SDK remains incomplete.

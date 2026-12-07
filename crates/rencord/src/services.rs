@@ -15,6 +15,8 @@ pub enum Capability {
     UserFileExport,
     Navigate,
     ExternalHttp,
+    LocalDialog,
+    WindowAttention,
 }
 impl Capability {
     pub const fn label(self) -> &'static str {
@@ -28,6 +30,8 @@ impl Capability {
             Self::UserFileExport => "Export text to a user-selected new file",
             Self::Navigate => "Navigate to an authorized channel",
             Self::ExternalHttp => "Request public metadata from reviewed HTTPS providers",
+            Self::LocalDialog => "Show a user-confirmed local dialog",
+            Self::WindowAttention => "Request attention for the RustCord window",
         }
     }
 }

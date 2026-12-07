@@ -434,6 +434,9 @@ pub trait StoreView {
     fn client_preferences(&self) -> Option<crate::views::ClientPreferencesView> {
         None
     }
+    fn draft_selection(&self) -> Option<crate::views::DraftSelectionView> {
+        None
+    }
     fn draft(&self) -> Option<crate::views::DraftView<'_>> {
         None
     }

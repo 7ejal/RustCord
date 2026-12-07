@@ -4,8 +4,54 @@ use discord::model::Id;
 use std::time::Instant;
 
 pub const MAX_FILE_BYTES: usize = 16 * 1024;
+/// Dialog contents are ordinary local text, not authentication or privileged
+/// prompts. The host controls origin, buttons, dimensions and cancellation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dialog {
+    Confirm {
+        message: String,
+    },
+    Text {
+        message: String,
+        initial: String,
+        max_bytes: usize,
+    },
+}
+impl Dialog {
+    pub fn valid(&self) -> bool {
+        let message = match self {
+            Self::Confirm { message } | Self::Text { message, .. } => message,
+        };
+        if message.trim().is_empty() || message.len() > 512 || message.chars().any(char::is_control)
+        {
+            return false;
+        }
+        match self {
+            Self::Confirm { .. } => true,
+            Self::Text {
+                initial, max_bytes, ..
+            } => {
+                (1..=1024).contains(max_bytes)
+                    && initial.len() <= *max_bytes
+                    && !initial.chars().any(char::is_control)
+            }
+        }
+    }
+    pub fn message(&self) -> &str {
+        match self {
+            Self::Confirm { message } | Self::Text { message, .. } => message,
+        }
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
+    Dialog {
+        tag: String,
+        dialog: Dialog,
+    },
+    WindowAttention {
+        tag: String,
+    },
     ImportText {
         tag: String,
     },
@@ -40,6 +86,8 @@ fn repository_name(s: &str) -> bool {
 impl Request {
     pub fn capability(&self) -> Capability {
         match self {
+            Self::Dialog { .. } => Capability::LocalDialog,
+            Self::WindowAttention { .. } => Capability::WindowAttention,
             Self::ImportText { .. } => Capability::UserFileImport,
             Self::ExportText { .. } => Capability::UserFileExport,
             Self::NavigateChannel { .. } => Capability::Navigate,
@@ -48,6 +96,8 @@ impl Request {
     }
     pub fn valid(&self) -> bool {
         match self {
+            Self::Dialog { tag, dialog } => identifier(tag) && dialog.valid(),
+            Self::WindowAttention { tag } => identifier(tag),
             Self::ImportText { tag } => identifier(tag),
             Self::ExportText { tag, text } => identifier(tag) && text.len() <= MAX_FILE_BYTES,
             Self::NavigateChannel { channel } => channel.0 != 0,
@@ -60,13 +110,18 @@ impl Request {
     }
     pub fn tag(&self) -> &str {
         match self {
-            Self::ImportText { tag } | Self::ExportText { tag, .. } => tag,
+            Self::Dialog { tag, .. }
+            | Self::WindowAttention { tag }
+            | Self::ImportText { tag }
+            | Self::ExportText { tag, .. } => tag,
             Self::GitHubRepository { tag, .. } => tag,
             Self::NavigateChannel { .. } => "navigation",
         }
     }
     pub fn description(&self) -> String {
         match self {
+            Self::Dialog{dialog,..}=>dialog.message().to_owned(),
+            Self::WindowAttention{..}=>"Request a standard notification indication on the RustCord window or taskbar.".into(),
             Self::ImportText{..}=>"Choose a UTF-8 text or JSON file (up to 16 KiB) to share with this plugin.".into(),
             Self::ExportText{text,..}=>format!("Choose a new text file to export {} bytes. Existing files are never replaced.",text.len()),
             Self::NavigateChannel{..}=>"Open a currently visible channel.".into(),
@@ -90,12 +145,41 @@ impl Approval {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResultValue {
+    Confirmed,
+    Text(String),
+    AttentionRequested,
     Imported(String),
     Exported,
     Navigated,
     Cancelled,
     Unavailable,
     Failed,
+}
+impl Request {
+    pub(crate) fn accepts(&self, result: &ResultValue) -> bool {
+        match (self, result) {
+            (_, ResultValue::Cancelled | ResultValue::Unavailable | ResultValue::Failed) => true,
+            (
+                Self::Dialog {
+                    dialog: Dialog::Confirm { .. },
+                    ..
+                },
+                ResultValue::Confirmed,
+            ) => true,
+            (
+                Self::Dialog {
+                    dialog: Dialog::Text { max_bytes, .. },
+                    ..
+                },
+                ResultValue::Text(text),
+            ) => text.len() <= *max_bytes && !text.chars().any(char::is_control),
+            (Self::WindowAttention { .. }, ResultValue::AttentionRequested) => true,
+            (Self::ImportText { .. }, ResultValue::Imported(text)) => text.len() <= MAX_FILE_BYTES,
+            (Self::ExportText { .. }, ResultValue::Exported)
+            | (Self::NavigateChannel { .. }, ResultValue::Navigated) => true,
+            _ => false,
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Result {
@@ -129,5 +213,27 @@ mod tests {
             repository: "repo.rs".into()
         }
         .valid());
+    }
+}
+
+#[cfg(test)]
+mod dialog_tests {
+    use super::*;
+    #[test]
+    fn dialog_results_match_request_and_bounds() {
+        let r = Request::Dialog {
+            tag: "local".into(),
+            dialog: Dialog::Text {
+                message: "Ordinary text".into(),
+                initial: "x".into(),
+                max_bytes: 4,
+            },
+        };
+        assert!(r.valid());
+        assert!(r.accepts(&ResultValue::Text("😀".into())));
+        assert!(!r.accepts(&ResultValue::Text("😀x".into())));
+        assert!(!r.accepts(&ResultValue::Text("x\ny".into())));
+        assert!(!r.accepts(&ResultValue::Confirmed));
+        assert!(r.accepts(&ResultValue::Cancelled));
     }
 }

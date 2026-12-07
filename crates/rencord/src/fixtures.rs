@@ -43,6 +43,8 @@ impl Plugin for NativeSdkFixture {
             Capability::UserFileImport,
             Capability::UserFileExport,
             Capability::Navigate,
+            Capability::LocalDialog,
+            Capability::WindowAttention,
         ]
     }
     fn local_commands(&self) -> &'static [LocalCommand] {
@@ -96,6 +98,16 @@ impl Plugin for NativeSdkFixture {
                     label: "SDK fixture export",
                     capability: Capability::UserFileExport,
                 },
+                MenuCommand {
+                    id: "dialog",
+                    label: "SDK fixture text dialog",
+                    capability: Capability::LocalDialog,
+                },
+                MenuCommand {
+                    id: "attention",
+                    label: "SDK fixture window attention",
+                    capability: Capability::WindowAttention,
+                },
             ]);
         }
         commands
@@ -121,6 +133,19 @@ impl Plugin for NativeSdkFixture {
                 crate::services::PreferenceChange {
                     key: crate::services::LocalPreference::Hour24,
                     value: !cx.store?.client_preferences()?.hour24,
+                },
+            )),
+            "dialog" => Some(HostAction::Desktop(crate::desktop::Request::Dialog {
+                tag: "fixture-dialog".into(),
+                dialog: crate::desktop::Dialog::Text {
+                    message: "Enter synthetic fixture text".into(),
+                    initial: "fixture".into(),
+                    max_bytes: 64,
+                },
+            })),
+            "attention" => Some(HostAction::Desktop(
+                crate::desktop::Request::WindowAttention {
+                    tag: "fixture-attention".into(),
                 },
             )),
             "import" => Some(HostAction::Desktop(crate::desktop::Request::ImportText {
@@ -211,6 +236,10 @@ impl Plugin for NativeSdkFixture {
     }
     fn on_desktop_result(&mut self, cx: &ServiceContext<'_>, result: crate::desktop::Result) {
         let description = match result.value {
+            crate::desktop::ResultValue::Text(_) => "SDK fixture dialog submitted",
+            crate::desktop::ResultValue::Confirmed => "SDK fixture dialog confirmed",
+            crate::desktop::ResultValue::AttentionRequested => "SDK fixture attention requested",
+
             crate::desktop::ResultValue::Imported(_) => "SDK fixture import complete",
             crate::desktop::ResultValue::Exported => "SDK fixture export complete",
             crate::desktop::ResultValue::Cancelled => "SDK fixture request cancelled",

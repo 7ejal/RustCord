@@ -151,6 +151,40 @@ pub struct DraftView<'a> {
     pub reply: Option<Id>,
     pub upload_count: usize,
 }
+/// UTF-8 byte offsets into the exact current native draft. Never exposes
+/// another editor or a selection that is no longer valid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DraftSelectionView {
+    pub channel: Id,
+    pub start_byte: usize,
+    pub end_byte: usize,
+}
+impl DraftSelectionView {
+    pub fn from_chars(channel: Id, text: &str, a: usize, b: usize) -> Option<Self> {
+        let (lo, hi) = (a.min(b), a.max(b));
+        if lo == hi {
+            return None;
+        }
+        let mut offsets = text
+            .char_indices()
+            .map(|(i, _)| i)
+            .chain(std::iter::once(text.len()));
+        let start_byte = offsets.nth(lo)?;
+        let end_byte = offsets.nth(hi - lo - 1)?;
+        Some(Self {
+            channel,
+            start_byte,
+            end_byte,
+        })
+    }
+    pub fn selected<'a>(&self, draft: DraftView<'a>) -> Option<&'a str> {
+        if draft.channel != self.channel || self.start_byte >= self.end_byte {
+            return None;
+        }
+        draft.text.get(self.start_byte..self.end_byte)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PublicConnectionView<'a> {
     pub kind: &'a str,
@@ -244,4 +278,35 @@ pub struct ScheduledEventView<'a> {
     pub status: u8,
     pub kind: u8,
     pub user_count: Option<u32>,
+}
+
+#[cfg(test)]
+mod draft_selection_tests {
+    use super::*;
+    #[test]
+    fn selection_uses_valid_utf8_byte_boundaries() {
+        let text = "a😀بz";
+        let draft = DraftView {
+            channel: Id(1),
+            text,
+            reply: None,
+            upload_count: 0,
+        };
+        let sel = DraftSelectionView::from_chars(Id(1), text, 3, 1).unwrap();
+        assert_eq!(sel.selected(draft), Some("😀ب"));
+        assert!(DraftSelectionView::from_chars(Id(1), text, 1, 5).is_none());
+        assert!(DraftSelectionView {
+            channel: Id(1),
+            start_byte: 2,
+            end_byte: 5
+        }
+        .selected(draft)
+        .is_none());
+        assert!(DraftSelectionView {
+            channel: Id(2),
+            ..sel
+        }
+        .selected(draft)
+        .is_none());
+    }
 }

@@ -2262,6 +2262,8 @@ impl Rencord {
                 | Capability::UserFileExport
                 | Capability::Navigate
                 | Capability::ExternalHttp
+                | Capability::LocalDialog
+                | Capability::WindowAttention
         ) {
             return None;
         }
@@ -2304,11 +2306,10 @@ impl Rencord {
         if self.desktop_requester(&ticket).is_none() {
             return;
         }
-        let value = match value {
-            desktop::ResultValue::Imported(s) if s.len() > desktop::MAX_FILE_BYTES => {
-                desktop::ResultValue::Failed
-            }
-            v => v,
+        let value = if ticket.request.accepts(&value) {
+            value
+        } else {
+            desktop::ResultValue::Failed
         };
         let result = desktop::Result {
             tag: ticket.request.tag().to_owned(),

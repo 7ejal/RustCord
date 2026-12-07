@@ -191,10 +191,12 @@ pub struct RustCord {
     plugin_typing_poll: Option<Instant>,
     plugin_preference_approval: Option<rencord::services::PreferenceApproval>,
     plugin_desktop_approval: Option<rencord::desktop::Approval>,
+    plugin_dialog_input: String,
     plugin_widget_edits: std::cell::RefCell<(u64, std::collections::HashMap<egui::Id, String>)>,
     plugin_prefs_snapshot: Option<(u64, rencord::views::ClientPreferencesView)>,
     plugin_voice_snapshot: Option<(u64, Option<rencord::views::OwnVoiceView>)>,
     plugin_draft_snapshot: Option<(u64, Id, u64)>,
+    plugin_draft_selection: Option<(rencord::views::DraftSelectionView, u64)>,
     pub editing: Option<EditState>,
     pub context_menu: Option<ContextMenu>,
     pub revealed: HashSet<(Id, usize)>,
@@ -726,10 +728,12 @@ impl RustCord {
             plugin_typing_poll: None,
             plugin_preference_approval: None,
             plugin_desktop_approval: None,
+            plugin_dialog_input: String::new(),
             plugin_widget_edits: Default::default(),
             plugin_prefs_snapshot: None,
             plugin_voice_snapshot: None,
             plugin_draft_snapshot: None,
+            plugin_draft_selection: None,
             editing: None,
             context_menu: None,
             revealed: HashSet::new(),
@@ -1567,10 +1571,12 @@ impl RustCord {
         self.plugin_typing_poll = None;
         self.plugin_preference_approval = None;
         self.plugin_desktop_approval = None;
+        self.plugin_dialog_input.clear();
         self.plugin_widget_edits.borrow_mut().1.clear();
         self.plugin_prefs_snapshot = None;
         self.plugin_voice_snapshot = None;
         self.plugin_draft_snapshot = None;
+        self.plugin_draft_selection = None;
         self.registry.clear();
         self.registry_asked.clear();
         self.registry_wanted.borrow_mut().clear();
@@ -2263,6 +2269,7 @@ impl RustCord {
                         muted: self.self_mute || self.self_deaf,
                         deafened: self.self_deaf,
                     }))
+                    .with_draft_selection(self.plugin_selection())
                     .with_draft(self.current_channel.map(|channel| {
                         rencord::views::DraftView {
                             channel,
@@ -2294,6 +2301,7 @@ impl RustCord {
                         muted: self.self_mute || self.self_deaf,
                         deafened: self.self_deaf,
                     }))
+                    .with_draft_selection(self.plugin_selection())
                     .with_draft(self.current_channel.map(|channel| {
                         rencord::views::DraftView {
                             channel,
@@ -2340,6 +2348,7 @@ impl RustCord {
                         muted: self.self_mute || self.self_deaf,
                         deafened: self.self_deaf,
                     }))
+                    .with_draft_selection(self.plugin_selection())
                     .with_draft(self.current_channel.map(|channel| {
                         rencord::views::DraftView {
                             channel,
@@ -2747,6 +2756,7 @@ impl RustCord {
                     muted: self.self_mute || self.self_deaf,
                     deafened: self.self_deaf,
                 }))
+                .with_draft_selection(self.plugin_selection())
                 .with_draft(self.current_channel.map(|channel| {
                     rencord::views::DraftView {
                         channel,
@@ -2775,6 +2785,7 @@ impl RustCord {
                     muted: self.self_mute || self.self_deaf,
                     deafened: self.self_deaf,
                 }))
+                .with_draft_selection(self.plugin_selection())
                 .with_draft(self.current_channel.map(|channel| {
                     rencord::views::DraftView {
                         channel,
@@ -2886,6 +2897,7 @@ impl RustCord {
 
     pub fn select_channel(&mut self, channel: Option<Id>) {
         if self.current_channel != channel {
+            self.plugin_draft_selection = None;
             // Back where you were in that chat, if you'd scrolled up in it.
             self.scroll_restore.set(channel.and_then(|c| {
                 self.scroll_marks
@@ -2939,6 +2951,7 @@ impl RustCord {
                     muted: self.self_mute || self.self_deaf,
                     deafened: self.self_deaf,
                 }))
+                .with_draft_selection(self.plugin_selection())
                 .with_draft(self.current_channel.map(|channel| {
                     rencord::views::DraftView {
                         channel,
@@ -4604,6 +4617,7 @@ impl RustCord {
                 muted: self.self_mute || self.self_deaf,
                 deafened: self.self_deaf,
             }))
+            .with_draft_selection(self.plugin_selection())
             .with_draft(self.current_channel.map(|channel| {
                 rencord::views::DraftView {
                     channel,
@@ -4675,6 +4689,7 @@ impl RustCord {
                     muted: self.self_mute || self.self_deaf,
                     deafened: self.self_deaf,
                 }))
+                .with_draft_selection(self.plugin_selection())
                 .with_draft(self.current_channel.map(|channel| {
                     rencord::views::DraftView {
                         channel,
@@ -4962,6 +4977,7 @@ impl RustCord {
                     muted: self.self_mute || self.self_deaf,
                     deafened: self.self_deaf,
                 }))
+                .with_draft_selection(self.plugin_selection())
                 .with_draft(self.current_channel.map(|channel| {
                     rencord::views::DraftView {
                         channel,
@@ -5000,6 +5016,7 @@ impl RustCord {
                     muted: self.self_mute || self.self_deaf,
                     deafened: self.self_deaf,
                 }))
+                .with_draft_selection(self.plugin_selection())
                 .with_draft(self.current_channel.map(|channel| {
                     rencord::views::DraftView {
                         channel,
@@ -5018,9 +5035,30 @@ impl RustCord {
                 | rencord::services::Capability::UserFileExport
                 | rencord::services::Capability::Navigate
                 | rencord::services::Capability::ExternalHttp
+                | rencord::services::Capability::LocalDialog
+                | rencord::services::Capability::WindowAttention
         ) {
             if self.plugin_desktop_approval.is_none() && self.plugin_preference_approval.is_none() {
                 self.plugin_desktop_approval = self.rencord.request_desktop(token, target, &view);
+                self.plugin_dialog_input = self
+                    .plugin_desktop_approval
+                    .as_ref()
+                    .and_then(|ticket| match ticket.request() {
+                        rencord::desktop::Request::Dialog {
+                            dialog: rencord::desktop::Dialog::Text { initial, .. },
+                            ..
+                        } => Some(initial.clone()),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                if self.plugin_desktop_approval.is_some() {
+                    self.ctx.memory_mut(|m| {
+                        m.close_popup();
+                        if let Some(id) = m.focused() {
+                            m.surrender_focus(id);
+                        }
+                    });
+                }
             }
             return;
         }
@@ -5073,6 +5111,27 @@ impl RustCord {
 
     /// Snapshot only subscribed local state, once per frame after native UI.
     /// Initial snapshots are baselines, not synthetic change notifications.
+    pub fn set_plugin_selection(&mut self, channel: Id, text: &str, range: Option<(usize, usize)>) {
+        use std::hash::{Hash, Hasher};
+        self.plugin_draft_selection = range.and_then(|(a, b)| {
+            let selection = rencord::views::DraftSelectionView::from_chars(channel, text, a, b)?;
+            let mut hash = std::collections::hash_map::DefaultHasher::new();
+            text.hash(&mut hash);
+            Some((selection, hash.finish()))
+        });
+    }
+    pub fn plugin_selection(&self) -> Option<rencord::views::DraftSelectionView> {
+        use std::hash::{Hash, Hasher};
+        let (selection, expected) = self.plugin_draft_selection?;
+        if self.current_channel != Some(selection.channel) || self.store.me_id().is_none() {
+            return None;
+        }
+        let text = self.drafts.get(&selection.channel)?;
+        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        text.as_str().hash(&mut hash);
+        (hash.finish() == expected).then_some(selection)
+    }
+
     fn plugin_local_changes(&mut self) {
         use rencord::views::OwnVoiceView;
         use std::hash::{Hash, Hasher};
@@ -5133,6 +5192,7 @@ impl RustCord {
                 view.channel(channel)?;
                 let mut hash = std::collections::hash_map::DefaultHasher::new();
                 self.drafts.get(&channel).hash(&mut hash);
+                self.plugin_selection().hash(&mut hash);
                 self.reply
                     .as_ref()
                     .filter(|r| r.channel == channel)
@@ -5156,10 +5216,11 @@ impl RustCord {
     }
 
     fn plugin_desktop_dialog(&mut self, ctx: &egui::Context) {
-        use rencord::desktop::{Request, ResultValue};
+        use rencord::desktop::{Dialog, Request, ResultValue};
         use rencord::events::StoreView;
         if self.screen != Screen::Main || self.captcha.is_some() {
             self.plugin_desktop_approval = None;
+            self.plugin_dialog_input.clear();
             return;
         }
         let Some(ticket) = self.plugin_desktop_approval.as_ref() else {
@@ -5167,25 +5228,70 @@ impl RustCord {
         };
         let Some(name) = self.rencord.desktop_requester(ticket).map(str::to_owned) else {
             self.plugin_desktop_approval = None;
+            self.plugin_dialog_input.clear();
             return;
         };
-        let mut decision = None;
-        egui::Window::new("Local plugin service request")
-            .id(egui::Id::new("plugin_desktop_approval"))
-            .collapsible(false)
-            .resizable(false)
+        let mut decision = ctx
+            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            .then_some(false);
+        let screen = ctx.screen_rect();
+        egui::Area::new(egui::Id::new("plugin_desktop_dim"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                ui.allocate_exact_size(screen.size(), egui::Sense::click());
+                ui.painter()
+                    .rect_filled(screen, 0.0, egui::Color32::from_black_alpha(160));
+            });
+        egui::Area::new(egui::Id::new("plugin_desktop_approval"))
+            .order(egui::Order::Foreground)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ctx, |ui| {
-                ui.label(format!("Requested by {name}"));
-                ui.label(ticket.request().description());
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        decision = Some(false);
-                    }
-                    if ui.button("Continue").clicked() {
-                        decision = Some(true);
-                    }
-                });
+                ui.ctx().move_to_top(ui.layer_id());
+                egui::Frame::popup(ui.style())
+                    .inner_margin(16.0)
+                    .show(ui, |ui| {
+                        ui.set_width((screen.width() - 48.0).clamp(120.0, 400.0));
+                        ui.heading("Local plugin service request");
+                        ui.label(format!("Requested by {name}"));
+                        ui.add(egui::Label::new(ticket.request().description()).wrap());
+                        let input = matches!(
+                            ticket.request(),
+                            Request::Dialog {
+                                dialog: Dialog::Text { .. },
+                                ..
+                            }
+                        );
+                        if let Request::Dialog {
+                            dialog: Dialog::Text { max_bytes, .. },
+                            ..
+                        } = ticket.request()
+                        {
+                            ui.label(
+                                "Ordinary local text only. Do not enter passwords or credentials.",
+                            );
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.plugin_dialog_input)
+                                    .desired_width(ui.available_width())
+                                    .char_limit(*max_bytes),
+                            );
+                            while self.plugin_dialog_input.len() > *max_bytes {
+                                self.plugin_dialog_input.pop();
+                            }
+                            self.plugin_dialog_input.retain(|c| !c.is_control());
+                        }
+                        ui.horizontal(|ui| {
+                            if ui.button("Cancel").clicked() {
+                                decision = Some(false);
+                            }
+                            if ui
+                                .button(if input { "Submit text" } else { "Continue" })
+                                .clicked()
+                            {
+                                decision = Some(true);
+                            }
+                        });
+                    });
             });
         let Some(approved) = decision else {
             return;
@@ -5193,6 +5299,7 @@ impl RustCord {
         let Some(ticket) = self.plugin_desktop_approval.take() else {
             return;
         };
+        let dialog_input = std::mem::take(&mut self.plugin_dialog_input);
         if !approved {
             self.rencord
                 .complete_desktop(ticket, ResultValue::Cancelled);
@@ -5206,6 +5313,20 @@ impl RustCord {
             return;
         }
         let value = match ticket.request().clone() {
+            Request::Dialog {
+                dialog: Dialog::Confirm { .. },
+                ..
+            } => ResultValue::Confirmed,
+            Request::Dialog {
+                dialog: Dialog::Text { .. },
+                ..
+            } => ResultValue::Text(dialog_input),
+            Request::WindowAttention { .. } => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                    egui::UserAttentionType::Informational,
+                ));
+                ResultValue::AttentionRequested
+            }
             Request::ImportText { .. } => {
                 let path = rfd::FileDialog::new()
                     .set_title("Share a text file with plugin")

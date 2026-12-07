@@ -18,6 +18,7 @@ pub struct View<'a> {
     client_preferences: Option<ClientPreferencesView>,
     theme: Option<ThemeView>,
     draft: Option<DraftView<'a>>,
+    selection: Option<DraftSelectionView>,
     own_voice: Option<OwnVoiceView>,
 }
 impl<'a> View<'a> {
@@ -30,6 +31,7 @@ impl<'a> View<'a> {
             client_preferences: None,
             theme: None,
             draft: None,
+            selection: None,
             own_voice: None,
         }
     }
@@ -46,6 +48,10 @@ impl<'a> View<'a> {
     }
     pub fn with_theme(mut self, theme: ThemeView) -> Self {
         self.theme = Some(theme);
+        self
+    }
+    pub fn with_draft_selection(mut self, selection: Option<DraftSelectionView>) -> Self {
+        self.selection = selection;
         self
     }
     pub fn with_draft(mut self, draft: Option<DraftView<'a>>) -> Self {
@@ -731,6 +737,11 @@ impl StoreView for View<'_> {
     fn client_preferences(&self) -> Option<ClientPreferencesView> {
         self.store.me.as_ref()?;
         self.client_preferences
+    }
+    fn draft_selection(&self) -> Option<DraftSelectionView> {
+        let selection = self.selection?;
+        selection.selected(self.draft()?)?;
+        Some(selection)
     }
     fn draft(&self) -> Option<DraftView<'_>> {
         let mut draft = self.draft?;

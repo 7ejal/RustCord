@@ -6914,6 +6914,14 @@ impl RustCord {
                 }
             }
         }
+        let range = if ui.memory(|m| m.has_focus(id)) {
+            TextEdit::load_state(ui.ctx(), id)
+                .and_then(|s| s.cursor.char_range())
+                .map(|r| (r.primary.index, r.secondary.index))
+        } else {
+            None
+        };
+        self.set_plugin_selection(ch, &draft, range);
         let selection = if ui.memory(|m| m.has_focus(id)) {
             TextEdit::load_state(ui.ctx(), id)
                 .and_then(|state| state.cursor.char_range())
@@ -7187,6 +7195,9 @@ impl RustCord {
         let target = rencord::commands::MenuTarget::Composer(ch);
         let view =
             crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)
+                .with_draft_selection(rencord::views::DraftSelectionView::from_chars(
+                    ch, draft, a, b,
+                ))
                 .with_draft(Some(rencord::views::DraftView {
                     channel: ch,
                     text: draft,
@@ -7299,6 +7310,8 @@ impl RustCord {
         if let Some(token) = plugin_pick {
             self.compose.text_menu = None;
             self.compose.text_menu_word = None;
+            self.drafts.insert(ch, draft.clone());
+            self.set_plugin_selection(ch, draft, Some((a, b)));
             self.run_plugin_menu_command(target, token);
             return;
         }
@@ -7392,6 +7405,7 @@ impl RustCord {
                     muted: self.self_mute || self.self_deaf,
                     deafened: self.self_deaf,
                 }))
+                .with_draft_selection(self.plugin_selection())
                 .with_draft(self.current_channel.map(|channel| {
                     rencord::views::DraftView {
                         channel,
@@ -7425,6 +7439,7 @@ impl RustCord {
                     muted: self.self_mute || self.self_deaf,
                     deafened: self.self_deaf,
                 }))
+                .with_draft_selection(self.plugin_selection())
                 .with_draft(self.current_channel.map(|channel| {
                     rencord::views::DraftView {
                         channel,

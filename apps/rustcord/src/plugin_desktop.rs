@@ -88,6 +88,83 @@ fn public_ip(ip: IpAddr) -> bool {
         || a == 198 && (b == 18 || b == 19 || b == 51 && c == 100)
         || a == 203 && b == 0 && c == 113)
 }
+#[derive(serde::Deserialize, serde::Serialize)]
+struct RepositoryMetadata {
+    full_name: String,
+    private: bool,
+    description: Option<String>,
+    stargazers_count: u64,
+    forks_count: u64,
+    open_issues_count: u64,
+    archived: bool,
+}
+fn parse_repository(bytes: &[u8], owner: &str, repository: &str) -> Result<String, TaskError> {
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(TaskError::OutputTooLarge);
+    }
+    let mut data: RepositoryMetadata =
+        serde_json::from_slice(bytes).map_err(|_| TaskError::Failed)?;
+    if data.private
+        || !data
+            .full_name
+            .eq_ignore_ascii_case(&format!("{owner}/{repository}"))
+    {
+        return Err(TaskError::Failed);
+    }
+    if let Some(description) = data.description.as_mut() {
+        if description.len() > 1024 {
+            return Err(TaskError::OutputTooLarge);
+        }
+        description.retain(|c| !c.is_control());
+    }
+    serde_json::to_string(&data).map_err(|_| TaskError::Failed)
+}
+async fn repository_response(
+    mut response: reqwest::Response,
+    cancelled: impl Fn() -> bool,
+    owner: &str,
+    repository: &str,
+) -> Result<String, TaskError> {
+    if response.status() != reqwest::StatusCode::OK {
+        return Err(TaskError::Failed);
+    }
+    if !response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|h| h.to_str().ok())
+        .is_some_and(|h| {
+            matches!(
+                h.split(';').next().unwrap_or("").trim(),
+                "application/json" | "application/vnd.github+json"
+            )
+        })
+    {
+        return Err(TaskError::Failed);
+    }
+    if response
+        .content_length()
+        .is_some_and(|n| n > MAX_FILE_BYTES as u64)
+    {
+        return Err(TaskError::OutputTooLarge);
+    }
+    let mut bytes = Vec::new();
+    loop {
+        if cancelled() {
+            return Err(TaskError::Cancelled);
+        }
+        let Some(chunk) = response.chunk().await.map_err(|_| TaskError::Failed)? else {
+            break;
+        };
+        if bytes.len().saturating_add(chunk.len()) > MAX_FILE_BYTES {
+            return Err(TaskError::OutputTooLarge);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if cancelled() {
+        return Err(TaskError::Cancelled);
+    }
+    parse_repository(&bytes, owner, repository)
+}
 pub fn github_job(tag: &'static str, owner: String, repository: String) -> TaskRequest {
     TaskRequest::new(tag, Duration::from_secs(12), move |cancel| {
         if cancel.cancelled() {
@@ -120,38 +197,87 @@ pub fn github_job(tag: &'static str, owner: String, repository: String) -> TaskR
                 if cancel.cancelled() {
                     return Err(TaskError::Cancelled);
                 }
-                let mut response = client
+                let response = client
                     .get(format!("https://api.github.com/repos/{owner}/{repository}"))
                     .header("Accept", "application/vnd.github+json")
                     .send()
                     .await
                     .map_err(|_| TaskError::Failed)?;
-                if !response.status().is_success() {
-                    return Err(TaskError::Failed);
-                }
-                if response
-                    .content_length()
-                    .is_some_and(|n| n > MAX_FILE_BYTES as u64)
-                {
-                    return Err(TaskError::OutputTooLarge);
-                }
-                let mut bytes = Vec::new();
-                while let Some(chunk) = response.chunk().await.map_err(|_| TaskError::Failed)? {
-                    if cancel.cancelled() {
-                        return Err(TaskError::Cancelled);
-                    }
-                    if bytes.len() + chunk.len() > MAX_FILE_BYTES {
-                        return Err(TaskError::OutputTooLarge);
-                    }
-                    bytes.extend_from_slice(&chunk);
-                }
-                String::from_utf8(bytes).map_err(|_| TaskError::Failed)
+                repository_response(response, || cancel.cancelled(), &owner, &repository).await
             })
             .await
             .map_err(|_| TaskError::TimedOut)?
         })
     })
 }
+/// The platform receives only explicitly confirmed ordinary text. No custom
+/// sender identity, arbitrary actions, icon files, URLs or audio are accepted.
+pub fn notification_job(
+    tag: &'static str,
+    plugin: String,
+    text: String,
+    allowed: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> TaskRequest {
+    TaskRequest::new(tag, Duration::from_secs(8), move |cancel| {
+        if cancel.cancelled() || !allowed.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(TaskError::Cancelled);
+        }
+        let title = format!(
+            "RustCord · Local plugin · {}",
+            plugin.chars().take(64).collect::<String>()
+        );
+        #[cfg(windows)]
+        let result = crate::tray::try_notify(&title, &text)
+            .then_some(())
+            .ok_or(TaskError::Failed);
+        #[cfg(target_os = "linux")]
+        let result = (|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|_| TaskError::Failed)?;
+            // Notification servers may render markup; send only literal text.
+            let body = text
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            runtime.block_on(async {
+                let mut notification = notify_rust::Notification::new();
+                notification
+                    .appname("RustCord")
+                    .summary(&title)
+                    .body(&body)
+                    .hint(notify_rust::Hint::SuppressSound(true))
+                    .timeout(5000);
+                tokio::time::timeout(Duration::from_secs(5), notification.show_async())
+                    .await
+                    .map_err(|_| TaskError::TimedOut)?
+                    .map(|_| ())
+                    .map_err(|_| TaskError::Failed)
+            })
+        })();
+        #[cfg(target_os = "macos")]
+        let result = (|| {
+            // Never fall back to pretending to be another installed app.
+            notify_rust::set_application("dev.RustCord.RustCord").map_err(|_| TaskError::Failed)?;
+            notify_rust::Notification::new()
+                .summary(&title)
+                .body(&text)
+                .show()
+                .map(|_| ())
+                .map_err(|_| TaskError::Failed)
+        })();
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        let result: Result<(), TaskError> = Err(TaskError::Failed);
+        result?;
+        if cancel.cancelled() {
+            return Err(TaskError::Cancelled);
+        }
+        // Acceptance by the backend is not proof the OS displayed it.
+        Ok("Notification request accepted by platform backend".into())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +316,93 @@ mod tests {
         std::fs::write(&path, vec![b'x'; MAX_FILE_BYTES + 1]).unwrap();
         assert_eq!(import_text(&path), ResultValue::Failed);
         std::fs::remove_file(path).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod provider_tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    const VALID: &str = r#"{"full_name":"Owner/Repo","private":false,"description":"Synthetic","stargazers_count":1,"forks_count":2,"open_issues_count":3,"archived":false,"unused_secret":"not forwarded"}"#;
+    #[test]
+    fn repository_parser_rejects_private_mismatched_and_malformed_metadata() {
+        let parsed = parse_repository(VALID.as_bytes(), "owner", "repo").unwrap();
+        assert!(!parsed.contains("unused_secret"));
+        assert!(parse_repository(VALID.as_bytes(), "other", "repo").is_err());
+        assert!(
+            parse_repository(VALID.replace("false", "true").as_bytes(), "owner", "repo").is_err()
+        );
+        assert!(parse_repository(b"{", "owner", "repo").is_err());
+        assert_eq!(
+            parse_repository(&vec![b'x'; MAX_FILE_BYTES + 1], "owner", "repo"),
+            Err(TaskError::OutputTooLarge)
+        );
+    }
+    async fn mock_response(status: &str, body: Vec<u8>, delay: Duration) -> reqwest::Response {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let status = status.to_owned();
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 2048];
+            let _ = stream.read(&mut request).await;
+            let header=format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",body.len());
+            if stream.write_all(header.as_bytes()).await.is_ok() {
+                tokio::time::sleep(delay).await;
+                let _ = stream.write_all(&body).await;
+            }
+        });
+        reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap()
+            .get(format!("http://{addr}/fixture"))
+            .send()
+            .await
+            .unwrap()
+    }
+    #[tokio::test]
+    async fn bounded_mock_response_success_error_and_cancellation() {
+        let response = mock_response("200 OK", VALID.as_bytes().to_vec(), Duration::ZERO).await;
+        assert!(repository_response(response, || false, "owner", "repo")
+            .await
+            .is_ok());
+        let response = mock_response("302 Found", VALID.as_bytes().to_vec(), Duration::ZERO).await;
+        assert_eq!(
+            repository_response(response, || false, "owner", "repo").await,
+            Err(TaskError::Failed)
+        );
+        let response =
+            mock_response("200 OK", vec![b'x'; MAX_FILE_BYTES + 1], Duration::ZERO).await;
+        assert_eq!(
+            repository_response(response, || false, "owner", "repo").await,
+            Err(TaskError::OutputTooLarge)
+        );
+        let response = mock_response("200 OK", b"broken".to_vec(), Duration::ZERO).await;
+        assert_eq!(
+            repository_response(response, || false, "owner", "repo").await,
+            Err(TaskError::Failed)
+        );
+        let response = mock_response("200 OK", VALID.as_bytes().to_vec(), Duration::ZERO).await;
+        assert_eq!(
+            repository_response(response, || true, "owner", "repo").await,
+            Err(TaskError::Cancelled)
+        );
+    }
+    #[tokio::test]
+    async fn slow_mock_body_obeys_deadline() {
+        let response = mock_response(
+            "200 OK",
+            VALID.as_bytes().to_vec(),
+            Duration::from_millis(100),
+        )
+        .await;
+        assert!(tokio::time::timeout(
+            Duration::from_millis(20),
+            repository_response(response, || false, "owner", "repo")
+        )
+        .await
+        .is_err());
     }
 }

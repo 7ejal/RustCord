@@ -17,6 +17,7 @@ pub enum Capability {
     ExternalHttp,
     LocalDialog,
     WindowAttention,
+    DesktopNotification,
 }
 impl Capability {
     pub const fn label(self) -> &'static str {
@@ -32,6 +33,7 @@ impl Capability {
             Self::ExternalHttp => "Request public metadata from reviewed HTTPS providers",
             Self::LocalDialog => "Show a user-confirmed local dialog",
             Self::WindowAttention => "Request attention for the RustCord window",
+            Self::DesktopNotification => "Request a user-approved OS notification",
         }
     }
 }

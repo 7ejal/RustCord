@@ -2264,6 +2264,7 @@ impl Rencord {
                 | Capability::ExternalHttp
                 | Capability::LocalDialog
                 | Capability::WindowAttention
+                | Capability::DesktopNotification
         ) {
             return None;
         }
@@ -2327,8 +2328,10 @@ impl Rencord {
         store: &dyn StoreView,
         request: tasks::TaskRequest,
     ) -> Result<(), String> {
-        if !matches!(ticket.request, desktop::Request::GitHubRepository { .. })
-            || request.tag != ticket.request.tag()
+        if !matches!(
+            ticket.request,
+            desktop::Request::GitHubRepository { .. } | desktop::Request::OsNotification { .. }
+        ) || request.tag != ticket.request.tag()
             || !self.desktop_authorized(&ticket, store)
         {
             return Err("Desktop request no longer authorized".into());

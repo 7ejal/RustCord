@@ -52,6 +52,10 @@ pub enum Request {
     WindowAttention {
         tag: String,
     },
+    OsNotification {
+        tag: &'static str,
+        text: String,
+    },
     ImportText {
         tag: String,
     },
@@ -88,6 +92,7 @@ impl Request {
         match self {
             Self::Dialog { .. } => Capability::LocalDialog,
             Self::WindowAttention { .. } => Capability::WindowAttention,
+            Self::OsNotification { .. } => Capability::DesktopNotification,
             Self::ImportText { .. } => Capability::UserFileImport,
             Self::ExportText { .. } => Capability::UserFileExport,
             Self::NavigateChannel { .. } => Capability::Navigate,
@@ -98,6 +103,12 @@ impl Request {
         match self {
             Self::Dialog { tag, dialog } => identifier(tag) && dialog.valid(),
             Self::WindowAttention { tag } => identifier(tag),
+            Self::OsNotification { tag, text } => {
+                identifier(tag)
+                    && !text.trim().is_empty()
+                    && text.len() <= 256
+                    && !text.chars().any(char::is_control)
+            }
             Self::ImportText { tag } => identifier(tag),
             Self::ExportText { tag, text } => identifier(tag) && text.len() <= MAX_FILE_BYTES,
             Self::NavigateChannel { channel } => channel.0 != 0,
@@ -114,7 +125,7 @@ impl Request {
             | Self::WindowAttention { tag }
             | Self::ImportText { tag }
             | Self::ExportText { tag, .. } => tag,
-            Self::GitHubRepository { tag, .. } => tag,
+            Self::GitHubRepository { tag, .. } | Self::OsNotification { tag, .. } => tag,
             Self::NavigateChannel { .. } => "navigation",
         }
     }
@@ -122,6 +133,7 @@ impl Request {
         match self {
             Self::Dialog{dialog,..}=>dialog.message().to_owned(),
             Self::WindowAttention{..}=>"Request a standard notification indication on the RustCord window or taskbar.".into(),
+            Self::OsNotification{text,..}=>format!("Show this local notification in the operating system: {text}"),
             Self::ImportText{..}=>"Choose a UTF-8 text or JSON file (up to 16 KiB) to share with this plugin.".into(),
             Self::ExportText{text,..}=>format!("Choose a new text file to export {} bytes. Existing files are never replaced.",text.len()),
             Self::NavigateChannel{..}=>"Open a currently visible channel.".into(),

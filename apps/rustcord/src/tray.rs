@@ -36,7 +36,7 @@ pub use linux::{remove, start};
 pub use win::{
     ask_others_to_quit, from_tray, is_foreground, notify, others_running, remove, round_corners,
     set_badge, set_window_icons, start, system_animations, system_high_contrast,
-    system_light_theme, take_keyboard_focus, to_tray,
+    system_light_theme, take_keyboard_focus, to_tray, try_notify,
 };
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -423,9 +423,12 @@ mod win {
     /// A Windows notification from the tray icon (silent: RustCord plays its
     /// own sound). Clicking it sends [`TrayAction::Notification`].
     pub fn notify(title: &str, text: &str) {
+        let _ = try_notify(title, text);
+    }
+    pub fn try_notify(title: &str, text: &str) -> bool {
         let h = TRAY_HWND.load(Ordering::Acquire);
         if h == 0 {
-            return;
+            return false;
         }
         unsafe {
             let mut nid = icon_data(h as HWND);
@@ -440,7 +443,7 @@ mod win {
             put(title, &mut nid.szInfoTitle);
             // An empty text would remove the notification instead of showing it.
             put(if text.is_empty() { " " } else { text }, &mut nid.szInfo);
-            Shell_NotifyIconW(NIM_MODIFY, &nid);
+            Shell_NotifyIconW(NIM_MODIFY, &nid) != 0
         }
     }
 

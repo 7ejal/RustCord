@@ -45,6 +45,7 @@ impl Plugin for NativeSdkFixture {
             Capability::Navigate,
             Capability::LocalDialog,
             Capability::WindowAttention,
+            Capability::DesktopNotification,
         ]
     }
     fn local_commands(&self) -> &'static [LocalCommand] {
@@ -108,6 +109,11 @@ impl Plugin for NativeSdkFixture {
                     label: "SDK fixture window attention",
                     capability: Capability::WindowAttention,
                 },
+                MenuCommand {
+                    id: "os_notice",
+                    label: "SDK fixture OS notification",
+                    capability: Capability::DesktopNotification,
+                },
             ]);
         }
         commands
@@ -143,6 +149,12 @@ impl Plugin for NativeSdkFixture {
                     max_bytes: 64,
                 },
             })),
+            "os_notice" => Some(HostAction::Desktop(
+                crate::desktop::Request::OsNotification {
+                    tag: "fixture-os-notice",
+                    text: "Synthetic native SDK notification".into(),
+                },
+            )),
             "attention" => Some(HostAction::Desktop(
                 crate::desktop::Request::WindowAttention {
                     tag: "fixture-attention".into(),

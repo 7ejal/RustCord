@@ -192,6 +192,8 @@ pub struct RustCord {
     plugin_preference_approval: Option<rencord::services::PreferenceApproval>,
     plugin_desktop_approval: Option<rencord::desktop::Approval>,
     plugin_dialog_input: String,
+    plugin_notification_at: Option<Instant>,
+    plugin_notification_allowed: std::sync::Arc<std::sync::atomic::AtomicBool>,
     plugin_widget_edits: std::cell::RefCell<(u64, std::collections::HashMap<egui::Id, String>)>,
     plugin_prefs_snapshot: Option<(u64, rencord::views::ClientPreferencesView)>,
     plugin_voice_snapshot: Option<(u64, Option<rencord::views::OwnVoiceView>)>,
@@ -729,6 +731,8 @@ impl RustCord {
             plugin_preference_approval: None,
             plugin_desktop_approval: None,
             plugin_dialog_input: String::new(),
+            plugin_notification_at: None,
+            plugin_notification_allowed: Default::default(),
             plugin_widget_edits: Default::default(),
             plugin_prefs_snapshot: None,
             plugin_voice_snapshot: None,
@@ -1572,6 +1576,10 @@ impl RustCord {
         self.plugin_preference_approval = None;
         self.plugin_desktop_approval = None;
         self.plugin_dialog_input.clear();
+        self.plugin_notification_at = None;
+        self.plugin_notification_allowed
+            .store(false, std::sync::atomic::Ordering::Release);
+        self.plugin_notification_allowed = Default::default();
         self.plugin_widget_edits.borrow_mut().1.clear();
         self.plugin_prefs_snapshot = None;
         self.plugin_voice_snapshot = None;
@@ -5114,6 +5122,7 @@ impl RustCord {
                 | rencord::services::Capability::ExternalHttp
                 | rencord::services::Capability::LocalDialog
                 | rencord::services::Capability::WindowAttention
+                | rencord::services::Capability::DesktopNotification
         ) {
             if self.plugin_desktop_approval.is_none() && self.plugin_preference_approval.is_none() {
                 self.plugin_desktop_approval = self.rencord.request_desktop(token, target, &view);
@@ -5209,7 +5218,21 @@ impl RustCord {
         (hash.finish() == expected).then_some(selection)
     }
 
+    fn plugin_os_notifications_allowed(&self) -> bool {
+        self.prefs.desktop_notifications
+            && !self.prefs.streaming_hides(|p| p.streamer_no_notifications)
+            && self
+                .store
+                .me
+                .as_ref()
+                .is_some_and(|u| self.store.dot_status(u.id) != "dnd")
+    }
     fn plugin_local_changes(&mut self) {
+        self.plugin_notification_allowed.store(
+            self.plugin_os_notifications_allowed(),
+            std::sync::atomic::Ordering::Release,
+        );
+
         use rencord::views::OwnVoiceView;
         use std::hash::{Hash, Hasher};
         let generation = self.rencord.account_generation();
@@ -5436,6 +5459,30 @@ impl RustCord {
                 } else {
                     ResultValue::Unavailable
                 }
+            }
+            Request::OsNotification { tag, text } => {
+                if !self.plugin_os_notifications_allowed()
+                    || self
+                        .plugin_notification_at
+                        .is_some_and(|at| at.elapsed() < Duration::from_secs(5))
+                {
+                    self.rencord
+                        .complete_desktop(ticket, ResultValue::Unavailable);
+                    return;
+                }
+                self.plugin_notification_allowed
+                    .store(true, std::sync::atomic::Ordering::Release);
+                let job = crate::plugin_desktop::notification_job(
+                    tag,
+                    name,
+                    text,
+                    self.plugin_notification_allowed.clone(),
+                );
+                match self.rencord.submit_desktop_job(ticket, &view, job) {
+                    Ok(()) => self.plugin_notification_at = Some(Instant::now()),
+                    Err(error) => self.toast(error, true),
+                }
+                return;
             }
             Request::GitHubRepository {
                 tag,

@@ -69,6 +69,8 @@ embed-resource = "2"
 # The notification-area icon (StatusNotifierItem over D-Bus). Pure Rust: no
 # extra C library to install, unlike the AppIndicator bindings.
 ksni = { version = "0.3", features = ["blocking"] }
+# User-approved SDK notifications, compatible with the existing zbus 5 graph.
+notify-rust = "=4.14.0"
 # The embedded web pages are WebKitGTK views there: GTK is started and pumped
 # by src/linux.rs. The version wry 0.57 uses.
 gtk = "0.18"
@@ -81,6 +83,7 @@ raw-window-handle = "0.6"
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+notify-rust = "=4.14.0"
 # The Process Viewer's memory and processor figures (src/diagnostics.rs), and
 # clips' frames in memory of their own (src/video.rs).
 libc = "0.2"

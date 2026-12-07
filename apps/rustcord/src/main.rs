@@ -38,6 +38,7 @@ mod markdown;
 mod media_copy;
 mod store;
 mod plugin_host;
+mod plugin_desktop;
 mod style;
 mod system_fonts;
 mod ui;

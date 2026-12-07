@@ -189,6 +189,7 @@ pub struct RustCord {
     pub last_typing_sent: Option<(Id, Instant)>,
     plugin_typing_poll: Option<Instant>,
     plugin_preference_approval: Option<rencord::services::PreferenceApproval>,
+    plugin_desktop_approval:Option<rencord::desktop::Approval>,
     plugin_widget_edits:std::cell::RefCell<(u64,std::collections::HashMap<egui::Id,String>)>,
     plugin_prefs_snapshot:Option<(u64,rencord::views::ClientPreferencesView)>,
     plugin_voice_snapshot:Option<(u64,Option<rencord::views::OwnVoiceView>)>,
@@ -661,6 +662,7 @@ impl RustCord {
             last_typing_sent: None,
             plugin_typing_poll:None,
             plugin_preference_approval:None,
+            plugin_desktop_approval:None,
             plugin_widget_edits:Default::default(),
             plugin_prefs_snapshot:None,
             plugin_voice_snapshot:None,
@@ -1416,6 +1418,7 @@ impl RustCord {
         self.profile_requested.clear();
         self.plugin_typing_poll=None;
         self.plugin_preference_approval=None;
+        self.plugin_desktop_approval=None;
         self.plugin_widget_edits.borrow_mut().1.clear();
         self.plugin_prefs_snapshot=None;
         self.plugin_voice_snapshot=None;
@@ -3715,8 +3718,14 @@ impl RustCord {
                 reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
                 upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
             }));
+        if matches!(token.capability(),rencord::services::Capability::UserFileImport|rencord::services::Capability::UserFileExport|rencord::services::Capability::Navigate|rencord::services::Capability::ExternalHttp){
+            if self.plugin_desktop_approval.is_none()&&self.plugin_preference_approval.is_none(){
+                self.plugin_desktop_approval=self.rencord.request_desktop(token,target,&view);
+            }
+            return;
+        }
         if token.capability()==rencord::services::Capability::LocalPreferenceWrite {
-            if self.plugin_preference_approval.is_none() {
+            if self.plugin_preference_approval.is_none()&&self.plugin_desktop_approval.is_none() {
                 self.plugin_preference_approval=self.rencord.request_preference(token,target,&view);
             }
             return;
@@ -3730,6 +3739,7 @@ impl RustCord {
             Some(rencord::services::HostAction::CopyText(text)) => self.ctx.copy_text(text),
             Some(rencord::services::HostAction::OpenUrl(url)) => self.ctx.open_url(egui::OpenUrl::new_tab(url)),
             Some(rencord::services::HostAction::Notify(text)) => self.toast(text, false),
+            Some(rencord::services::HostAction::Desktop(_))=>self.toast("Desktop requests require a confirmed native action.",true),
             Some(rencord::services::HostAction::RequestPreference(_))=>self.toast("Preference changes require a confirmed native request.",true),
             None => self.toast("Plugin action is no longer available.", true),
         }
@@ -3786,6 +3796,46 @@ impl RustCord {
                 if a==b&&c==d&&h!=i{self.emit_plugin_event(PluginEvent::DraftChanged{channel:d});}
             }
         }else{self.plugin_draft_snapshot=None;}
+    }
+
+    fn plugin_desktop_dialog(&mut self,ctx:&egui::Context){
+        use rencord::desktop::{Request,ResultValue};
+        use rencord::events::StoreView;
+        if self.screen!=Screen::Main||self.captcha.is_some(){self.plugin_desktop_approval=None;return;}
+        let Some(ticket)=self.plugin_desktop_approval.as_ref() else{return;};
+        let Some(name)=self.rencord.desktop_requester(ticket).map(str::to_owned) else{self.plugin_desktop_approval=None;return;};
+        let mut decision=None;
+        egui::Window::new("Local plugin service request").id(egui::Id::new("plugin_desktop_approval"))
+            .collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO).show(ctx,|ui|{
+                ui.label(format!("Requested by {name}"));
+                ui.label(ticket.request().description());
+                ui.horizontal(|ui|{if ui.button("Cancel").clicked(){decision=Some(false);}if ui.button("Continue").clicked(){decision=Some(true);}});
+            });
+        let Some(approved)=decision else{return;};
+        let Some(ticket)=self.plugin_desktop_approval.take()else{return;};
+        if !approved{self.rencord.complete_desktop(ticket,ResultValue::Cancelled);return;}
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles);
+        if !self.rencord.desktop_authorized(&ticket,&view){self.toast("Plugin service request expired or unauthorized.",true);return;}
+        let value=match ticket.request().clone(){
+            Request::ImportText{..}=>{
+                let path=rfd::FileDialog::new().set_title("Share a text file with plugin").add_filter("Text or JSON",&["txt","json"]).pick_file();
+                if !self.rencord.desktop_authorized(&ticket,&view){return;}
+                path.as_deref().map_or(ResultValue::Cancelled,crate::plugin_desktop::import_text)
+            }
+            Request::ExportText{text,..}=>{
+                let path=rfd::FileDialog::new().set_title("Export plugin text to a new file").set_file_name("plugin-export.txt").add_filter("Text",&["txt"]).save_file();
+                if !self.rencord.desktop_authorized(&ticket,&view){return;}
+                path.as_deref().map_or(ResultValue::Cancelled,|p|crate::plugin_desktop::export_text(p,&text))
+            }
+            Request::NavigateChannel{channel}=>{
+                if let Some(ch)=view.channel(channel){self.select_guild(ch.guild);self.select_channel(Some(channel));ResultValue::Navigated}else{ResultValue::Unavailable}
+            }
+            Request::GitHubRepository{tag,owner,repository}=>{
+                if let Err(error)=self.rencord.submit_desktop_job(ticket,&view,crate::plugin_desktop::github_job(tag,owner,repository)){self.toast(error,true);}
+                return;
+            }
+        };
+        self.rencord.complete_desktop(ticket,value);
     }
 
     fn plugin_preference_dialog(&mut self,ctx:&egui::Context){
@@ -4806,6 +4856,7 @@ impl eframe::App for RustCord {
         self.manage_players(ctx, frame);
         self.settings_window(ctx);
         self.plugin_preference_dialog(ctx);
+        self.plugin_desktop_dialog(ctx);
         self.plugin_local_changes();
         {
             let revision=self.rencord.widget_scope_revision();

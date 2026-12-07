@@ -14,6 +14,7 @@ pub mod local_commands;
 pub mod message_hooks;
 pub mod presentation;
 pub mod notices;
+pub mod desktop;
 pub mod dependencies;
 pub mod descriptor;
 pub mod events;
@@ -107,6 +108,7 @@ pub trait Plugin: Send {
     }
     fn on_settings_changed(&mut self, _cx: &Cx, _revision: u64, _changes: &[SettingsChange]) {}
     /// Called after durable enablement and successful legacy start.
+    fn on_desktop_result(&mut self,_cx:&ServiceContext<'_>,_result:desktop::Result){}
     fn on_started(&mut self, _cx: &ServiceContext<'_>) {}
     fn on_settings_changed_scoped(&mut self, cx: &ServiceContext<'_>, revision: u64, changes: &[SettingsChange]) {
         self.on_settings_changed(&Cx { me:cx.me, settings:cx.plugin },revision,changes);
@@ -1181,6 +1183,39 @@ impl Rencord {
         if self.me.is_none()||store.current_user().map(|u|u.id)!=self.me||!ticket.target.visible(store)||
             ticket.change.key.read(store.client_preferences()?)!=ticket.previous{return None;}
         Some(ticket.change)
+    }
+
+    pub fn request_desktop(&mut self,token:CommandToken,target:MenuTarget,store:&dyn StoreView)->Option<desktop::Approval>{
+        if !matches!(token.capability(),Capability::UserFileImport|Capability::UserFileExport|Capability::Navigate|Capability::ExternalHttp){return None;}
+        let HostAction::Desktop(request)=self.run_menu_command(token,target,store)? else{return None;};
+        if let desktop::Request::NavigateChannel{channel}=&request{store.channel(*channel)?;}
+        Some(desktop::Approval{index:token.index,account:token.account,activation:token.generation,target,request,expires:Instant::now()+Duration::from_secs(60)})
+    }
+    pub fn desktop_requester(&self,ticket:&desktop::Approval)->Option<&str>{
+        let e=self.entries.get(ticket.index)?;
+        (self.account_generation==ticket.account&&e.active()&&e.generation==ticket.activation&&
+            self.granted(ticket.index,ticket.request.capability())&&Instant::now()<ticket.expires)
+            .then_some(e.meta.name)
+    }
+    pub fn desktop_authorized(&self,ticket:&desktop::Approval,store:&dyn StoreView)->bool{
+        self.desktop_requester(ticket).is_some()&&self.me.is_some()&&store.current_user().map(|u|u.id)==self.me&&ticket.target.visible(store)&&
+        match &ticket.request{desktop::Request::NavigateChannel{channel}=>store.channel(*channel).is_some(),_=>true}
+    }
+    pub fn complete_desktop(&mut self,ticket:desktop::Approval,value:desktop::ResultValue){
+        self.drain_read_faults();
+        if self.desktop_requester(&ticket).is_none(){return;}
+        let value=match value{desktop::ResultValue::Imported(s) if s.len()>desktop::MAX_FILE_BYTES=>desktop::ResultValue::Failed,v=>v};
+        let result=desktop::Result{tag:ticket.request.tag().to_owned(),value};
+        self.scoped(ticket.index,CallbackPhase::TaskResult,None,|p,cx|p.on_desktop_result(cx,result));
+    }
+    /// Submit a reviewed host job to the existing shared worker. Results are
+    /// scoped to the activation and account; no new per-plugin thread.
+    pub fn submit_desktop_job(&mut self,ticket:desktop::Approval,store:&dyn StoreView,request:tasks::TaskRequest)->Result<(),String>{
+        if !matches!(ticket.request,desktop::Request::GitHubRepository{..})||request.tag!=ticket.request.tag()||!self.desktop_authorized(&ticket,store){
+            return Err("Desktop request no longer authorized".into());
+        }
+        let scope=Scope{plugin:ticket.index,account:ticket.account,activation:ticket.activation};
+        self.tasks.submit(scope,request).map_err(|e|format!("{e:?}"))
     }
 
     pub fn invalidate_message_presentation(&mut self,channel:Id,message:Id){

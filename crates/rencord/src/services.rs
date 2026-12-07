@@ -11,6 +11,10 @@ pub enum Capability {
     ExternalBrowser,
     AccountStorage,
     LocalPreferenceWrite,
+    UserFileImport,
+    UserFileExport,
+    Navigate,
+    ExternalHttp,
 }
 impl Capability {
     pub const fn label(self) -> &'static str {
@@ -20,6 +24,10 @@ impl Capability {
             Self::ExternalBrowser => "Open external links (may share selected content)",
             Self::AccountStorage => "Save account-scoped plugin data",
             Self::LocalPreferenceWrite => "Request confirmed local display preference changes",
+            Self::UserFileImport => "Import a user-selected text file",
+            Self::UserFileExport => "Export text to a user-selected new file",
+            Self::Navigate => "Navigate to an authorized channel",
+            Self::ExternalHttp => "Request public metadata from reviewed HTTPS providers",
         }
     }
 }
@@ -90,6 +98,7 @@ pub enum HostAction {
     CopyText(String),
     Notify(String),
     RequestPreference(PreferenceChange),
+    Desktop(crate::desktop::Request),
     OpenUrl(String),
 }
 impl HostAction {
@@ -97,6 +106,7 @@ impl HostAction {
         match self {
             Self::Notify(_) => Capability::LocalNotification,
             Self::RequestPreference(_) => Capability::LocalPreferenceWrite,
+            Self::Desktop(r) => r.capability(),
             Self::CopyText(_) => Capability::ClipboardWrite,
             Self::OpenUrl(_) => Capability::ExternalBrowser,
         }
@@ -104,6 +114,7 @@ impl HostAction {
     pub(crate) fn validate(&self) -> bool {
         match self {
             Self::RequestPreference(_) => true,
+            Self::Desktop(r) => r.valid(),
             Self::Notify(text) => {
                 !text.trim().is_empty() && text.len() <= 256 && !text.chars().any(char::is_control)
             }

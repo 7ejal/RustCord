@@ -317,7 +317,7 @@ impl RustCord {
                                     _=>t.text_normal,
                                 };
                                 if ui.small_button("Dismiss").clicked(){self.rencord.dismiss_notice(n.token);}
-                                ui.label(RichText::new(format!("Local · {}: {}",n.plugin,n.text)).color(color));
+                                ui.label(egui::RichText::new(format!("Local · {}: {}",n.plugin,n.text)).color(color));
                             });
                         }
                     });

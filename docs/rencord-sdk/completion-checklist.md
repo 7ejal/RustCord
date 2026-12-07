@@ -222,3 +222,30 @@ build evidence directory. Release and CI gates remain open.
 
 Baseline debug binary SHA-256:
 9a88a14355c7bb029158eaa1b0cebc353199875b61d55e422a9503e8edf6569f.
+
+### Windows personal test build at 2019cc5
+
+Exact source commit 2019cc54f4ce85a0049ef4a87235e114a473f61d,
+locked Windows x86_64-pc-windows-msvc release build on the existing
+Linux cross-build cache; opt-level 3, thin LTO disabled, 16 codegen
+units, no incremental compilation. No source changes for the package.
+Cross-build-only fixes: Windows SDK Intsafe.h case alias, explicit
+SSE4.1 flags for the Opus per-ISA translation units, and host-derived
+libm linkage resolved via the genuine MSVC CRT import library.
+Portable executable PE32+ AMD64 GUI, 49,660,416 bytes, SHA-256
+9dadf0a054e284fe4a7905df8be7c33499f765309b561b223760d41ba96c293b.
+Archive SHA-256 e2893a06bdccfb867d20ba72d0d85cc33e53fd4b4a5c733e33d3ce8009af7f8d.
+Includes official VC++ x64 redistributable and demo launcher.
+Actual Windows desktop smoke: hashes matched, installer signature
+Valid (Microsoft Corporation), installed vcruntime140 and
+vcruntime140_1 version 14.51.36247.0. Executable launched with --demo,
+window RustCord (demo) had a nonzero native window handle and remained
+responsive after three additional seconds. No production account used
+or runtime installer executed. Demo left running for personal testing.
+This is not a Windows full workspace test or official release; remaining
+cryptographic advisories and full cross-platform acceptance are open.
+CI unchanged.
+
+At the subsequent resume, strict Rencord Clippy's two remaining test
+diagnostics were corrected using the existing Events type alias and
+contains_key. Targeted strict lint and SDK tests passed.

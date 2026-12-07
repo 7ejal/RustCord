@@ -3405,7 +3405,7 @@ mod lifecycle_tests {
     use std::sync::{Arc, Mutex};
 
     struct Probe {
-        events: Arc<Mutex<Vec<(&'static str, Option<Id>)>>>,
+        events: Events,
         panic_start: bool,
         panic_hook: bool,
     }
@@ -5233,7 +5233,7 @@ mod phase_a_service_tests {
         let (mut r, _) = fixture(true);
         r.poll_services_at(Instant::now() + Duration::from_millis(100));
         assert_eq!(r.entries[0].state, RuntimeState::Quarantined);
-        assert!(r.account_data["ScopedProbe"]["1"].get("timer").is_none());
+        assert!(!r.account_data["ScopedProbe"]["1"].contains_key("timer"));
         assert_eq!(r.pending_tasks(0), 0);
         assert_eq!(r.pending_timers(0), 0);
     }

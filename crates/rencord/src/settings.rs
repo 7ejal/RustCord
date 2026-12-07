@@ -185,6 +185,13 @@ impl PluginSettings {
             .collect()
     }
 
+    /// Restore known schema defaults while preserving unknown keys from newer versions.
+    pub fn reset_known(&mut self) {
+        for def in &self.defs {
+            self.values.remove(def.key);
+        }
+    }
+
     pub fn set(&mut self, key: &str, value: SettingValue) -> Result<(), SettingError> {
         let def = self.defs.iter().find(|d| d.key == key).ok_or(SettingError::UnknownKey)?;
         def.kind.validate(&value)?;

@@ -7,7 +7,11 @@ use crate::{Plugin, PluginMeta};
 pub struct AlwaysTrust;
 
 impl Plugin for AlwaysTrust {
-    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::NONE }
+    fn hook_mask(&self) -> crate::hooks::HookMask { crate::hooks::HookMask::UI_POLICY }
+    fn ui_policy(&self, _: &crate::Cx, request: crate::services::UiRequest) -> Option<crate::services::UiContribution> {
+        matches!(request, crate::services::UiRequest::ExternalLinkPrompt)
+            .then_some(crate::services::UiContribution::SkipLinkPrompt)
+    }
 
     fn meta(&self) -> PluginMeta {
         PluginMeta {

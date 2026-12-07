@@ -30,7 +30,8 @@ impl RustCord {
     /// May `url` open without asking? Discord's sites and trusted ones may.
     pub fn link_trusted(&self, url: &str) -> bool {
         let Some(h) = host(url) else { return false };
-        if self.rencord.enabled("AlwaysTrust").is_some() {
+        if matches!(self.rencord.ui_policy(rencord::services::UiRequest::ExternalLinkPrompt),
+            Some(rencord::services::UiContribution::SkipLinkPrompt)) {
             return true;
         }
         DISCORD_HOSTS.iter().any(|d| under(&h, d)) || self.prefs.trusted_domains.iter().any(|d| under(&h, d))

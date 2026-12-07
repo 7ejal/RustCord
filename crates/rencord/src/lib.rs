@@ -14,6 +14,7 @@ pub mod hooks;
 pub mod plugins;
 pub mod settings;
 pub mod services;
+pub mod relative_time;
 pub mod theme;
 pub mod tasks;
 mod timers;
@@ -732,6 +733,10 @@ impl Rencord {
             .find_map(|e| e.read(self.me, None, |p,cx| p.ui_policy(cx,request)).filter(|value| request.accepts(value)))
     }
 
+    pub fn relative_time(&self, secs: i64) -> String {
+        relative_time::relative_time(secs, matches!(self.ui_policy(UiRequest::RelativeTimeRounding), Some(UiContribution::FloorRelativeTime)))
+    }
+
     pub fn show_ui(&self, request: UiRequest) -> bool {
         matches!(self.ui_policy(request), Some(UiContribution::Show))
     }
@@ -825,6 +830,17 @@ impl Rencord {
 
     /// Invalid writes leave both the current settings and config unchanged.
     /// Persistence failures also restore the in-memory setting.
+    pub fn reset_settings(&mut self, index: usize) -> Result<(), String> {
+        let entry = self.entries.get_mut(index).ok_or("Unknown plugin")?;
+        let previous = entry.settings.clone();
+        entry.settings.reset_known();
+        if let Err(error) = self.try_save() {
+            self.entries[index].settings = previous;
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
+
     pub fn set_setting(&mut self, index: usize, key: &str, value: SettingValue) -> Result<(), String> {
         let e = self.entries.get_mut(index).ok_or("Unknown plugin")?;
         if e.settings.values().get(key) == Some(&value) {
@@ -1005,10 +1021,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 mod sdk_foundation_tests {
     use super::*;
     #[test]
-    fn registry_contains_25_unique_ids() {
+    fn registry_contains_26_unique_ids() {
         let r = Rencord::load(None);
-        assert_eq!(r.entries().len(), 25);
-        assert_eq!(r.by_id.len(), 25);
+        assert_eq!(r.entries().len(), 26);
+        assert_eq!(r.by_id.len(), 26);
         for e in r.entries() {
             assert_eq!(r.entry(e.meta.id).unwrap().meta.id, e.meta.id);
         }
@@ -1643,5 +1659,68 @@ mod timer_lifecycle_tests {
         r.set_enabled(0,false).unwrap();
         assert_eq!(r.pending_timers(0),0);
         assert_eq!(fired.load(Ordering::Relaxed),1);
+    }
+}
+
+#[cfg(test)]
+mod additional_policy_tests {
+    use super::*;
+    #[test]
+    fn relative_rounding_enable_disable_is_reversible() {
+        let mut r = Rencord::load(None);
+        let i = r.by_id["DontRoundMyTimestamps"];
+        let seconds = 365 * 86400 * 7 + 219 * 86400;
+        assert_eq!(r.relative_time(-seconds), "8 years ago");
+        r.set_enabled(i, true).unwrap();
+        assert_eq!(r.relative_time(-seconds), "7 years ago");
+        assert_eq!(r.relative_time(seconds), "in 7 years");
+        r.set_enabled(i, false).unwrap();
+        assert_eq!(r.relative_time(-seconds), "8 years ago");
+    }
+    #[test]
+    fn message_selection_and_link_policy_follow_enablement() {
+        let mut r = Rencord::load(None);
+        let selection = r.by_id["MessageSelect"];
+        let trust = r.by_id["AlwaysTrust"];
+        assert_eq!(r.ui_policy(UiRequest::MessageSelection), None);
+        assert_eq!(r.ui_policy(UiRequest::ExternalLinkPrompt), None);
+        r.set_enabled(selection, true).unwrap();
+        assert_eq!(r.ui_policy(UiRequest::MessageSelection), Some(UiContribution::Selection { include_authors: false }));
+        r.set_setting(selection, "authors", SettingValue::Bool(true)).unwrap();
+        assert_eq!(r.ui_policy(UiRequest::MessageSelection), Some(UiContribution::Selection { include_authors: true }));
+        r.set_enabled(trust, true).unwrap();
+        assert_eq!(r.ui_policy(UiRequest::ExternalLinkPrompt), Some(UiContribution::SkipLinkPrompt));
+        r.set_enabled(trust, false).unwrap();
+        assert_eq!(r.ui_policy(UiRequest::ExternalLinkPrompt), None);
+    }
+}
+
+#[cfg(test)]
+mod reset_settings_tests {
+    use super::*;
+    #[test]
+    fn reset_restores_defaults_but_preserves_forward_compatible_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rencord.json");
+        std::fs::write(&path, r#"{"plugins":{"SilentTyping":{"enabled":true,"settings":{"future":42,"ignoreChannels":"1,2"}}}}"#).unwrap();
+        let mut r = Rencord::load(Some(path.clone()));
+        let i = r.by_id["SilentTyping"];
+        r.reset_settings(i).unwrap();
+        assert_eq!(r.entry("SilentTyping").unwrap().settings.text("ignoreChannels"), "");
+        let reloaded = Rencord::load(Some(path));
+        let e = reloaded.entry("SilentTyping").unwrap();
+        assert!(e.enabled);
+        assert_eq!(e.settings.values().get("future"), Some(&SettingValue::Number(42.0)));
+        assert_eq!(e.settings.text("ignoreChannels"), "");
+    }
+    #[test]
+    fn reset_failed_persistence_restores_previous_values() {
+        let mut r = Rencord::load(None);
+        let i = r.by_id["SilentTyping"];
+        r.set_setting(i, "ignoreChannels", SettingValue::Text("123".into())).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        r.path = Some(dir.path().to_owned());
+        assert!(r.reset_settings(i).is_err());
+        assert_eq!(r.entry("SilentTyping").unwrap().settings.text("ignoreChannels"), "123");
     }
 }

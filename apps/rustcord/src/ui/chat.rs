@@ -1,7 +1,7 @@
 //! The chat area: header, message list, composer and message context menu.
 
 use rencord::events::StoreView;
-use super::{format_timestamp, format_unix, human_size, paint_avatar, short_time};
+use super::{format_timestamp, human_size, paint_avatar, short_time};
 use super::chat_placeholder::Placeholder;
 use crate::app::{ContextMenu, EditState, RustCord};
 use crate::emoji::twemoji_url;
@@ -1153,7 +1153,8 @@ impl RustCord {
     /// Rencord's MessageSelect, before the chat is drawn: whether Ctrl/Cmd + Shift
     /// is picking messages, and Ctrl/Cmd + C / Esc on the picked ones.
     fn message_select_input(&mut self, ch: Id) {
-        let Some(plugin) = self.rencord.enabled(rencord::plugins::message_select::ID) else {
+        let Some(rencord::services::UiContribution::Selection { include_authors }) =
+            self.rencord.ui_policy(rencord::services::UiRequest::MessageSelection) else {
             self.picking = false;
             self.picked_msgs.1.clear();
             return;
@@ -1195,7 +1196,7 @@ impl RustCord {
                 })
                 .unwrap_or_default();
             let n = picked.len();
-            self.ctx.copy_text(rencord::plugins::message_select::format(&plugin.settings, picked.iter().map(|(a, t)| (a.as_str(), t.as_str()))));
+            self.ctx.copy_text(rencord::plugins::message_select::format_selection(include_authors, picked.iter().map(|(a, t)| (a.as_str(), t.as_str()))));
             self.toast(format!("Copied {n} message{}", if n == 1 { "" } else { "s" }), false);
         }
         if copy || clear {
@@ -2964,7 +2965,7 @@ impl RustCord {
                 let when = field("raid_datetime")
                     .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
                     .or_else(|| chrono::DateTime::parse_from_rfc3339(&m.timestamp).ok())
-                    .map(|d| super::relative_time(d.timestamp() - chrono::Utc::now().timestamp()));
+                    .map(|d| self.rencord.relative_time(d.timestamp() - chrono::Utc::now().timestamp()));
                 card(ui, &mut |ui| {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 6.0;
@@ -3520,6 +3521,17 @@ impl RustCord {
     /// How wide `text` would be on unbroken lines (its widest line), as
     /// [`Self::render_markdown_with`] draws it: what CSS calls max-content.
     /// Embeds size their field columns with it.
+    fn plugin_timestamp(&self, unix: i64, style: char) -> String {
+        if style == 'R' && chrono::DateTime::from_timestamp(unix, 0).is_some() {
+            self.rencord.relative_time(unix.saturating_sub(chrono::Utc::now().timestamp()))
+        } else {
+            super::format_unix(unix, style)
+        }
+    }
+
+    /// How wide \`text\` would be on unbroken lines (its widest line), as
+    /// [\`Self::render_markdown_with\`] draws it: what CSS calls max-content.
+    /// Embeds size their field columns with it.
     pub(super) fn markdown_width(&self, ui: &Ui, m: &Message, text: &str, base: f32, strong: bool) -> f32 {
         let emoji = if base < text_px() { (base * 9.0 / 7.0).round() } else { (base * 1.375).round() };
         let measure = |s: &str, font: FontId| ui.fonts(|f| f.layout_no_wrap(s.replace(['\u{FE0E}', '\u{FE0F}'], ""), font, Color32::WHITE).size().x);
@@ -3554,7 +3566,7 @@ impl RustCord {
                     Inline::Command(name) => chip(format!("/{name}")),
                     Inline::Nav(label) => chip(label.to_string()),
                     Inline::Emoji { .. } | Inline::Unicode { .. } => emoji,
-                    Inline::Timestamp { unix, style } => measure(&format_unix(*unix, *style), FontId::proportional(size)) + 4.0,
+                    Inline::Timestamp { unix, style } => measure(&self.plugin_timestamp(*unix, *style), FontId::proportional(size)) + 4.0,
                 };
             }
             widest = widest.max(w);
@@ -3759,7 +3771,7 @@ impl RustCord {
                     }
                     Inline::Timestamp { unix, style } => {
                         // Discord: --background-mod-subtle, 3 px corners, 2 px padding.
-                        let galley = ui.painter().layout_no_wrap(format_unix(*unix, *style), FontId::proportional(size), color);
+                        let galley = ui.painter().layout_no_wrap(self.plugin_timestamp(*unix, *style), FontId::proportional(size), color);
                         let (rect, r) = ui.allocate_exact_size(vec2(galley.size().x + 4.0, galley.size().y), Sense::hover());
                         ui.painter().rect_filled(rect, 3.0, crate::style::rgba(151, 151, 159, 31));
                         ui.painter().galley(pos2(rect.left() + 2.0, rect.top()), galley, color);

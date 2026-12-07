@@ -3003,12 +3003,26 @@ impl RustCord {
             ui.data_mut(|d| d.insert_temp(search_id, search.clone()));
         }
         let query = search.trim().to_lowercase();
+        let filter_id = ui.id().with("native_plugin_status");
+        let mut filter = ui.data(|d| d.get_temp::<usize>(filter_id)).unwrap_or(0).min(3);
+        let statuses = ["All", "Enabled", "Disabled", "Needs attention"];
+        ComboBox::from_id_salt(filter_id).selected_text(statuses[filter]).show_ui(ui, |ui| {
+            for (index, label) in statuses.iter().enumerate() {
+                ui.selectable_value(&mut filter, index, *label);
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(filter_id, filter));
+        ui.label(format!("{} built-in plugins · {} enabled", self.rencord.entries().len(),
+            self.rencord.entries().iter().filter(|e| e.enabled).count()));
+        let mut resets = Vec::new();
         let mut toggles = Vec::new();
         let mut grants = Vec::new();
         let mut restarts = Vec::new();
         let mut clear_data = Vec::new();
         let mut changes = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {
+            if (filter == 1 && !e.enabled) || (filter == 2 && e.enabled) ||
+                (filter == 3 && e.crashed.is_none() && e.last_service_error.is_none()) { continue; }
             if !query.is_empty() && !e.meta.name.to_lowercase().contains(&query)
                 && !e.meta.description.to_lowercase().contains(&query) { continue; }
             Frame::none().fill(t.bg_secondary).rounding(8.0).inner_margin(14.0).show(ui, |ui| {
@@ -3026,6 +3040,13 @@ impl RustCord {
                     });
                 });
                 ui.label(RichText::new(e.meta.description).color(t.text_normal));
+                let requirements = e.plugin.requirements();
+                if !requirements.required.is_empty() {
+                    ui.label(format!("Requires: {}", requirements.required.join(", ")));
+                }
+                if !requirements.conflicts.is_empty() {
+                    ui.label(format!("Conflicts: {}", requirements.conflicts.join(", ")));
+                }
                 if e.enabled && ui.button("Restart plugin").clicked() {
                     restarts.push(i);
                 }
@@ -3075,6 +3096,9 @@ impl RustCord {
                                 changes.push((i, def.key, v));
                             }
                         }
+                        if ui.button("Restore default settings").clicked() {
+                            resets.push(i);
+                        }
                     });
                 }
             });
@@ -3105,7 +3129,14 @@ impl RustCord {
             }
         }
         for (i, key, value) in changes {
+            if resets.contains(&i) { continue; }
             match self.rencord.set_setting(i, key, value) {
+                Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
+                Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
+            }
+        }
+        for i in resets {
+            match self.rencord.reset_settings(i) {
                 Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
                 Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
             }

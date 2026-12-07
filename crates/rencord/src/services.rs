@@ -107,6 +107,9 @@ pub enum UiRequest {
     VoiceDuration { seconds: u64 },
     RailReadAll,
     ActivitySharingToggle,
+    MessageSelection,
+    ExternalLinkPrompt,
+    RelativeTimeRounding,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UiContribution {
@@ -114,10 +117,16 @@ pub enum UiContribution {
     PlatformIcons { colored: bool },
     HideRelationships { blocked: bool, ignored: bool },
     Text(String),
+    Selection { include_authors: bool },
+    SkipLinkPrompt,
+    FloorRelativeTime,
 }
 impl UiRequest {
     pub(crate) fn accepts(self, value: &UiContribution) -> bool {
         match (self, value) {
+            (Self::MessageSelection, UiContribution::Selection { .. })
+            | (Self::ExternalLinkPrompt, UiContribution::SkipLinkPrompt)
+            | (Self::RelativeTimeRounding, UiContribution::FloorRelativeTime) => true,
             (Self::PlatformIndicators(_), UiContribution::PlatformIcons { .. })
             | (Self::RelationshipFilter, UiContribution::HideRelationships { .. }) => true,
             (Self::VoiceDuration { .. }, UiContribution::Text(text)) => {

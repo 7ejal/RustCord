@@ -819,19 +819,33 @@
       "name": "DontRoundMyTimestamps",
       "inventory_target": "any",
       "inventory_declares_patches": false,
-      "native_plugin": null,
-      "status": "unsupported",
-      "audit_status": "unreviewed",
-      "source_commit": null,
-      "source_paths": [],
-      "features": [],
+      "native_plugin": "DontRoundMyTimestamps",
+      "status": "partial_unverified",
+      "audit_status": "source_reviewed",
+      "source_commit": "cc016948815d3eec824860949d1a53d7d428a807",
+      "source_paths": [
+        "src/plugins/dontRoundMyTimestamps/index.ts"
+      ],
+      "features": [
+        "Floor native relative timestamp units when enabled",
+        "Restore original rounding when disabled"
+      ],
       "settings": [],
       "dependencies": [],
-      "required_apis": [],
-      "implementation_refs": [],
-      "verification_evidence": [],
+      "required_apis": [
+        "UiRequest::RelativeTimeRounding",
+        "Native relative timestamp formatter"
+      ],
+      "implementation_refs": [
+        "crates/rencord/src/relative_time.rs",
+        "crates/rencord/src/plugins/native_ui.rs",
+        "apps/rustcord/src/ui/chat.rs"
+      ],
+      "verification_evidence": [
+        "SDK activation/deactivation regression passes for past and future 7.6 year intervals; native chat rendering unverified"
+      ],
       "exceptions": [],
-      "notes": "Not implemented in clean branch."
+      "notes": "Native chat timestamp rendering and AutoMod relative timestamp callsite use this policy. Other profile/forum/friend relative displays and exact upstream moment thresholds are not yet certified."
     },
     {
       "name": "EditUsers",
@@ -3244,11 +3258,11 @@
     }
   ],
   "current": {
-    "registered_native_plugins": 24,
-    "declared_catalog_mappings": 22,
+    "registered_native_plugins": 26,
+    "declared_catalog_mappings": 24,
     "verified_catalog_entries": 0,
-    "partial_unverified": 22,
-    "unsupported": 152,
+    "partial_unverified": 24,
+    "unsupported": 150,
     "justified_exceptions": 0
   }
 }

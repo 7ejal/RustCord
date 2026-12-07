@@ -72,5 +72,6 @@ pub fn builtin() -> Vec<Box<dyn Plugin>> {
         Box::new(native_ui::CharacterCounter),
         Box::new(native_ui::CopyUserUrls),
         Box::new(image_filename::ImageFilename),
+        Box::new(native_ui::DontRoundMyTimestamps),
     ]
 }

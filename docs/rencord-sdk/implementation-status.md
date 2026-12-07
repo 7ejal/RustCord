@@ -138,3 +138,21 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   clear invalidates that plugin's pending jobs and timers.
 - Main-server locked library tests passed, 91 Rencord and 57 Discord.
   Native manager interaction and the manual CI workflow remain pending.
+
+## Relative timestamps, remaining direct UI switches, and manager controls
+
+- DontRoundMyTimestamps uses the native relative timestamp policy in chat
+  markdown measurement/rendering and AutoMod relative time. Original rounding
+  returns on disable. Other native relative-time surfaces and exact moment
+  threshold parity require audit; this is not full upstream certification.
+- MessageSelect and AlwaysTrust now contribute typed UI policies. The UI no
+  longer calls Rencord::enabled by plugin ID. Existing opt-in link-prompt
+  behavior is preserved; no new browser or network permission is introduced.
+- Manager includes enabled/disabled/error filters, installed/enabled counts,
+  dependency/conflict descriptions, and atomic restore-default settings.
+  Unknown future settings survive reset, and failed writes roll back.
+- Local tests: Rencord 95/95, Discord 57/57, actual Store adapter headless 2/2.
+  Native app controls still need full build and live UI verification.
+- Corrected stale catalog aggregate from preceding ImageFilename commit:
+  26 native registrations, 24 catalog mappings, 150 unsupported, zero verified.
+  Final CI remains manual-only.

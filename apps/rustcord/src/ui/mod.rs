@@ -2243,36 +2243,7 @@ pub fn format_unix(unix: i64, style: char) -> String {
 /// Discord's `<t:…:R>` wording (moment.js thresholds): "a few seconds ago",
 /// "a minute ago", "5 minutes ago", "an hour ago", "a day ago", "in 3 days"…
 pub fn relative_time(secs: i64) -> String {
-    let s = secs.unsigned_abs() as f64;
-    let (m, h, d) = (s / 60.0, s / 3600.0, s / 86_400.0);
-    let text = if s < 45.0 {
-        "a few seconds".to_string()
-    } else if s < 90.0 {
-        "a minute".to_string()
-    } else if m < 45.0 {
-        format!("{} minutes", m.round() as i64)
-    } else if m < 90.0 {
-        "an hour".to_string()
-    } else if h < 22.0 {
-        format!("{} hours", h.round() as i64)
-    } else if h < 36.0 {
-        "a day".to_string()
-    } else if d < 26.0 {
-        format!("{} days", d.round() as i64)
-    } else if d < 45.0 {
-        "a month".to_string()
-    } else if d < 320.0 {
-        format!("{} months", (d / 30.4).round().max(2.0) as i64)
-    } else if d < 548.0 {
-        "a year".to_string()
-    } else {
-        format!("{} years", (d / 365.0).round() as i64)
-    };
-    if secs > 0 {
-        format!("in {text}")
-    } else {
-        format!("{text} ago")
-    }
+    rencord::relative_time::relative_time(secs, false)
 }
 
 pub fn human_size(bytes: u64) -> String {

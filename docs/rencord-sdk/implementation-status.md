@@ -170,3 +170,14 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
 - Local validation: 97 Rencord and 57 Discord tests, two headless actual-store
   adapter tests. Native app compilation and actual menu UI verification
   remain pending. CI remains manual-only. Registry remains at 26 built-ins.
+
+## Bounded store collection API
+- StoreView::collection now supports cursor-based pages of authorized guilds,
+  channels, messages, known members, roles and relationships. Page sizes are
+  capped at 100 and sorted deterministically by snowflake ID. The host uses
+  existing loaded data only, with current permission checks; no network fetch,
+  raw credentials, stale message cache or hidden channel IDs are exposed.
+- SDK pagination test and the two actual Store adapter tests passed, including
+  hidden/unknown channel, stale/deleted message and membership restrictions.
+  Rencord 98/98, Discord 57/57, headless adapter 2/2. Native app and CI pending.
+- The cursor is an exclusive ID, not a snapshot across store mutations.

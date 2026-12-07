@@ -16,6 +16,7 @@ pub mod plugins;
 pub mod settings;
 pub mod services;
 pub mod relative_time;
+pub mod query;
 pub mod theme;
 pub mod tasks;
 mod timers;

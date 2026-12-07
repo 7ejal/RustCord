@@ -77,6 +77,90 @@ pub fn user_target(
 }
 
 impl StoreView for View<'_> {
+    fn collection(
+        &self,
+        collection: rencord::query::Collection,
+        page: rencord::query::PageRequest,
+    ) -> Option<rencord::query::IdPage> {
+        use rencord::query::Collection;
+        self.store.me.as_ref()?;
+        Some(match collection {
+            Collection::Guilds => page.collect(
+                self.store
+                    .guilds
+                    .keys()
+                    .copied()
+                    .filter(|id| self.guild(*id).is_some()),
+            ),
+            Collection::Channels { guild } => {
+                if let Some(id) = guild {
+                    self.guild(id)?;
+                }
+                page.collect(
+                    self.store
+                        .channels
+                        .values()
+                        .filter(|ch| ch.guild_id == guild)
+                        .filter(|ch| self.channel(ch.id).is_some())
+                        .map(|ch| ch.id),
+                )
+            }
+            Collection::Messages { channel } => {
+                let ch = self.visible_channel(channel)?;
+                if ch.guild_id.is_some() && self.store.channel_perms(ch)? & (1 << 16) == 0 {
+                    return None;
+                }
+                let cache = self.store.messages.get(&channel)?;
+                if !cache.loaded || cache.stale || cache.from_cache {
+                    return None;
+                }
+                page.collect(
+                    cache
+                        .list
+                        .iter()
+                        .filter(|m| {
+                            m.channel_id == channel
+                                && !m.meta.deleted
+                                && !m.meta.pending
+                                && !m.meta.failed
+                        })
+                        .map(|m| m.id),
+                )
+            }
+            Collection::Members { guild } => {
+                self.guild(guild)?;
+                if self
+                    .selected_channel()
+                    .and_then(|id| self.visible_channel(id))
+                    .and_then(|ch| ch.guild_id)
+                    != Some(guild)
+                {
+                    return None;
+                }
+                page.collect(
+                    self.store
+                        .members
+                        .keys()
+                        .filter(|(g, _)| *g == guild)
+                        .map(|(_, user)| *user),
+                )
+            }
+            Collection::Roles { guild } => {
+                self.guild(guild)?;
+                page.collect(
+                    self.store
+                        .guilds
+                        .get(&guild)?
+                        .guild
+                        .roles
+                        .iter()
+                        .map(|role| role.id),
+                )
+            }
+            Collection::Relationships => page.collect(self.store.relationships.keys().copied()),
+        })
+    }
+
     fn current_user(&self) -> Option<UserView<'_>> {
         let me = self.store.me.as_ref()?;
         Some(UserView {
@@ -354,6 +438,34 @@ mod tests {
         assert!(v.channel(unknown_guild_channel).is_none());
         assert!(v.channel(hidden).is_none());
         assert!(v.message(unknown_guild_channel, Id(1)).is_none());
+        use rencord::query::{Collection, PageRequest};
+        let page = PageRequest {
+            after: None,
+            limit: 100,
+        };
+        assert_eq!(
+            v.collection(Collection::Channels { guild: None }, page)
+                .unwrap()
+                .ids,
+            vec![dm]
+        );
+        assert_eq!(
+            v.collection(Collection::Messages { channel: dm }, page)
+                .unwrap()
+                .ids,
+            vec![Id(1)]
+        );
+        assert!(v
+            .collection(Collection::Messages { channel: hidden }, page)
+            .is_none());
+        assert!(v
+            .collection(
+                Collection::Channels {
+                    guild: Some(Id(40))
+                },
+                page
+            )
+            .is_none());
     }
     #[test]
     fn actual_guild_permissions_gate_store_views_and_unknown_data() {
@@ -424,6 +536,39 @@ mod tests {
         let view = View::new(&store, Some(visible), Some(guild));
         assert_eq!(view.channel(visible).unwrap().name, Some("visible"));
         assert!(view.channel(hidden).is_none());
+        use rencord::query::{Collection, PageRequest};
+        let page = PageRequest {
+            after: None,
+            limit: 100,
+        };
+        assert_eq!(
+            view.collection(Collection::Channels { guild: Some(guild) }, page)
+                .unwrap()
+                .ids,
+            vec![visible]
+        );
+        assert_eq!(
+            view.collection(Collection::Members { guild }, page)
+                .unwrap()
+                .ids,
+            vec![Id(2)]
+        );
+        assert_eq!(
+            view.collection(Collection::Roles { guild }, page)
+                .unwrap()
+                .ids,
+            vec![guild]
+        );
+        assert_eq!(
+            view.collection(Collection::Messages { channel: visible }, page)
+                .unwrap()
+                .ids,
+            vec![Id(8)]
+        );
+        assert!(view
+            .collection(Collection::Messages { channel: hidden }, page)
+            .is_none());
+
         assert!(view.channel(Id(12)).is_none());
         assert!(view.channel(Id(13)).is_none());
         assert_eq!(

@@ -207,6 +207,10 @@ pub struct AccountPreferencesView<'a> {
 /// No fetches, mutable Discord objects, authentication or raw gateway JSON.
 /// None means absent, unavailable or not authorized; callers cannot distinguish.
 pub trait StoreView {
+    /// None means the collection is unavailable or unauthorized. An empty
+    /// page means it is accessible but currently has no matching loaded IDs.
+    fn collection(&self, _collection: crate::query::Collection, _page: crate::query::PageRequest) -> Option<crate::query::IdPage> { None }
+
     fn current_user(&self) -> Option<UserView<'_>>;
     fn selected_channel(&self) -> Option<Id>;
     fn selected_guild(&self) -> Option<Id>;

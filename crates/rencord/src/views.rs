@@ -1,0 +1,183 @@
+//! Borrowed domain data, without raw gateway objects or authenticated URLs.
+use discord::model::Id;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserDetails<'a> {
+    pub id: Id,
+    pub display_name: &'a str,
+    pub avatar_hash: Option<&'a str>,
+    pub bot: bool,
+    pub public_flags: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GuildDetails<'a> {
+    pub id: Id,
+    pub icon_hash: Option<&'a str>,
+    pub owner: Option<Id>,
+    pub member_count: Option<u64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChannelDetails<'a> {
+    pub parent: Option<Id>,
+    pub topic: Option<&'a str>,
+    pub nsfw: bool,
+    pub archived: bool,
+    pub locked: bool,
+    pub slowmode_seconds: u32,
+    pub muted: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MessageDetails<'a> {
+    pub timestamp: &'a str,
+    pub edited_timestamp: Option<&'a str>,
+    pub kind: u8,
+    pub pinned: bool,
+    /// Only when the reference resolves to an authorized loaded message.
+    pub reply: Option<(Id, Id)>,
+    pub attachment_count: usize,
+    pub reaction_count: usize,
+    pub embed_count: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttachmentView<'a> {
+    pub id: Id,
+    pub filename: &'a str,
+    pub content_type: Option<&'a str>,
+    pub size: u64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub description: Option<&'a str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReactionView<'a> {
+    pub emoji: Option<Id>,
+    pub name: Option<&'a str>,
+    pub animated: bool,
+    pub count: u32,
+    pub reacted_by_me: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoiceParticipantView {
+    pub user: Id,
+    pub muted: bool,
+    pub deafened: bool,
+    pub streaming: bool,
+    pub video: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TypingView<'a> {
+    pub user: Id,
+    pub display_name: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ActivityView<'a> {
+    pub kind: u8,
+    pub name: &'a str,
+    pub state: Option<&'a str>,
+    pub details: Option<&'a str>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfileView<'a> {
+    pub user: Id,
+    pub guild: Option<Id>,
+    pub bio: Option<&'a str>,
+    pub pronouns: Option<&'a str>,
+    pub banner_hash: Option<&'a str>,
+    pub accent_color: Option<u32>,
+    pub badge_count: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfileBadgeView<'a> {
+    pub id: &'a str,
+    pub description: &'a str,
+    pub icon_hash: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotificationPreferencesView {
+    pub channel_muted: bool,
+    pub guild_muted: bool,
+    pub override_level: Option<u8>,
+    pub pinned_dm: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClientPreferencesView {
+    pub reduced_motion: bool,
+    /// Configured local contrast preference (not OS-effective theme).
+    pub high_contrast: bool,
+    pub hour24: bool,
+    pub spellcheck: bool,
+    pub desktop_notifications: bool,
+    pub streamer_mode: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DraftView<'a> {
+    pub channel: Id,
+    pub text: &'a str,
+    pub reply: Option<Id>,
+    pub upload_count: usize,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PublicConnectionView<'a> {
+    pub kind: &'a str,
+    pub name: &'a str,
+    pub verified: bool,
+}
+/// Offset pagination for small ordered collections (reactions, badges, etc).
+/// Offsets are not stable across mutations. The host rechecks authorization.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IndexPage {
+    pub offset: usize,
+    pub limit: usize,
+}
+impl IndexPage {
+    pub fn collect<T>(self, values: impl IntoIterator<Item = T>) -> Vec<T> {
+        values
+            .into_iter()
+            .skip(self.offset)
+            .take(self.limit.min(crate::query::MAX_PAGE_SIZE))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn ordered_pages_cap_items_and_handle_large_offsets() {
+        assert_eq!(
+            IndexPage {
+                offset: 2,
+                limit: 2
+            }
+            .collect(0..5),
+            vec![2, 3]
+        );
+        assert_eq!(
+            IndexPage {
+                offset: 0,
+                limit: usize::MAX
+            }
+            .collect(0..200)
+            .len(),
+            100
+        );
+        assert!(IndexPage {
+            offset: usize::MAX,
+            limit: 100
+        }
+        .collect(0..2)
+        .is_empty());
+    }
+}

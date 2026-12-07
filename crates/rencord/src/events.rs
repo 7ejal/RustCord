@@ -20,8 +20,41 @@ pub(crate) fn valid_storage_key(key: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
+/// Gateway lifecycle only; no error bodies, credentials or session IDs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConnectionState {
+    #[default]
+    Offline,
+    Connecting,
+    Ready,
+    Reconnecting,
+    Failed,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
+    ConnectionChanged {
+        state: ConnectionState,
+    },
+    Ready {
+        resumed: bool,
+    },
+    StoreRefreshed,
+    MessageHistoryChanged {
+        channel: Id,
+    },
+    ProfileChanged {
+        user: Id,
+        guild: Option<Id>,
+    },
+    PermissionsChanged {
+        guild: Id,
+    },
+    ThemeChanged,
+    VoiceConnectionChanged {
+        channel: Option<Id>,
+    },
+
     AccountChanged {
         signed_in: bool,
     },
@@ -102,6 +135,12 @@ impl EventMask {
     pub const REACTION: Self = Self(1 << 14);
     pub const EXPRESSION: Self = Self(1 << 15);
     pub const SETTINGS: Self = Self(1 << 16);
+    pub const CONNECTION: Self = Self(1 << 17);
+    pub const REFRESH: Self = Self(1 << 18);
+    pub const HISTORY: Self = Self(1 << 19);
+    pub const PROFILE: Self = Self(1 << 20);
+    pub const PERMISSIONS: Self = Self(1 << 21);
+    pub const THEME: Self = Self(1 << 22);
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
@@ -113,6 +152,13 @@ impl Event {
     const fn mask(self) -> EventMask {
         match self {
             Self::AccountChanged { .. } => EventMask::ACCOUNT,
+            Self::ConnectionChanged { .. } | Self::Ready { .. } => EventMask::CONNECTION,
+            Self::StoreRefreshed => EventMask::REFRESH,
+            Self::MessageHistoryChanged { .. } => EventMask::HISTORY,
+            Self::ProfileChanged { .. } => EventMask::PROFILE,
+            Self::PermissionsChanged { .. } => EventMask::PERMISSIONS,
+            Self::ThemeChanged => EventMask::THEME,
+            Self::VoiceConnectionChanged { .. } => EventMask::VOICE,
             Self::SelectionChanged { .. } => EventMask::SELECTION,
             Self::MessageCreated { .. } => EventMask::MESSAGE_CREATED,
             Self::MessageUpdated { .. } => EventMask::MESSAGE_UPDATED,
@@ -259,6 +305,95 @@ pub trait StoreView {
     fn sticker(&self, _guild: Id, _id: Id) -> Option<ExpressionView<'_>> {
         None
     }
+    fn user_details(&self, _id: Id) -> Option<crate::views::UserDetails<'_>> {
+        None
+    }
+    fn guild_details(&self, _id: Id) -> Option<crate::views::GuildDetails<'_>> {
+        None
+    }
+    fn channel_details(&self, _id: Id) -> Option<crate::views::ChannelDetails<'_>> {
+        None
+    }
+    fn message_details(
+        &self,
+        _channel: Id,
+        _message: Id,
+    ) -> Option<crate::views::MessageDetails<'_>> {
+        None
+    }
+    fn attachments(
+        &self,
+        _channel: Id,
+        _message: Id,
+        _page: crate::views::IndexPage,
+    ) -> Option<Vec<crate::views::AttachmentView<'_>>> {
+        None
+    }
+    fn reactions(
+        &self,
+        _channel: Id,
+        _message: Id,
+        _page: crate::views::IndexPage,
+    ) -> Option<Vec<crate::views::ReactionView<'_>>> {
+        None
+    }
+    fn voice_participant(
+        &self,
+        _channel: Id,
+        _user: Id,
+    ) -> Option<crate::views::VoiceParticipantView> {
+        None
+    }
+    fn typing(
+        &self,
+        _channel: Id,
+        _page: crate::views::IndexPage,
+    ) -> Option<Vec<crate::views::TypingView<'_>>> {
+        None
+    }
+    fn activities(
+        &self,
+        _user: Id,
+        _page: crate::views::IndexPage,
+    ) -> Option<Vec<crate::views::ActivityView<'_>>> {
+        None
+    }
+    fn profile(&self, _user: Id, _guild: Option<Id>) -> Option<crate::views::ProfileView<'_>> {
+        None
+    }
+    fn profile_badges(
+        &self,
+        _user: Id,
+        _guild: Option<Id>,
+        _page: crate::views::IndexPage,
+    ) -> Option<Vec<crate::views::ProfileBadgeView<'_>>> {
+        None
+    }
+    fn notification_preferences(
+        &self,
+        _channel: Id,
+    ) -> Option<crate::views::NotificationPreferencesView> {
+        None
+    }
+    fn account_locale(&self) -> Option<&str> {
+        None
+    }
+    fn client_preferences(&self) -> Option<crate::views::ClientPreferencesView> {
+        None
+    }
+    fn draft(&self) -> Option<crate::views::DraftView<'_>> {
+        None
+    }
+    fn profile_connections(
+        &self,
+        _user: Id,
+        _page: crate::views::IndexPage,
+    ) -> Option<Vec<crate::views::PublicConnectionView<'_>>> {
+        None
+    }
+    fn channel_unread(&self, _channel: Id) -> Option<bool> {
+        None
+    }
     fn account_preferences(&self) -> Option<AccountPreferencesView<'_>> {
         None
     }
@@ -281,6 +416,7 @@ pub struct EventContext<'a> {
     pub me: Option<Id>,
     pub activation: u64,
     pub phase: CallbackPhase,
+    pub connection: ConnectionState,
     pub account_generation: u64,
     pub sequence: u64,
     /// None during lifecycle account transitions, before a host view is supplied.

@@ -249,6 +249,7 @@ pub struct Store {
     pub favorites: discord::settings_proto::Favorites,
     /// Your own status and custom status.
     pub my_status: String,
+    pub account_locale: Option<String>,
     pub my_custom: Option<CustomStatus>,
     /// Your own activities (see `own_activities`): Discord sends no presence
     /// updates about yourself, only your sessions.
@@ -387,6 +388,7 @@ impl Store {
         self.me = User::deserialize(&d["user"]).ok();
         if let Some(locale) = d["user"]["locale"].as_str() {
             discord::http::set_account_locale(locale);
+            self.account_locale=Some(locale.to_owned());
         }
         self.session_id = d["session_id"].as_str().map(str::to_string);
         let me = self.me_id();
@@ -1554,6 +1556,11 @@ impl Store {
 
     /// A voice state (VOICE_STATE_UPDATE): where someone is, and their
     /// mute / deafen / stream / camera flags.
+    /// Prior voice state in this exact guild or DM scope.
+    pub fn voice_channel_in(&self,guild:Option<Id>,user:Id)->Option<Id> {
+        self.voice_at.get(&(guild,user)).copied()
+    }
+
     pub fn voice_state_update(&mut self, v: &Value) {
         self.voice_state_in(Id::from_value(&v["guild_id"]), v);
     }
@@ -1979,6 +1986,19 @@ impl Store {
         if let Some(list) = self.typing.get_mut(&channel) {
             list.retain(|t| t.user != user);
         }
+    }
+
+    /// Prune expired typing state and report only channels whose list changed.
+    pub fn expire_typing(&mut self,now:Instant)->Vec<Id>{
+        let mut changed=Vec::new();
+        self.typing.retain(|channel,list|{
+            let before=list.len();
+            list.retain(|t|now.saturating_duration_since(t.since)<TYPING_TIMEOUT);
+            if before!=list.len(){changed.push(*channel);}
+            !list.is_empty()
+        });
+        changed.sort_by_key(|id|id.0);
+        changed
     }
 
     pub fn typing_names(&self, channel: Id) -> Vec<String> {

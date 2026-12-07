@@ -518,6 +518,15 @@ impl Default for Experiments {
 }
 
 impl LocalPrefs {
+    pub fn plugin_preferences(&self)->rencord::views::ClientPreferencesView {
+        rencord::views::ClientPreferencesView {
+            reduced_motion:self.reduced_motion,
+            high_contrast:self.high_contrast,
+            hour24:self.hour24,spellcheck:self.spellcheck,desktop_notifications:self.desktop_notifications,streamer_mode:self.streamer_mode,
+        }
+    }
+}
+impl LocalPrefs {
     /// Streamer Mode is on and hiding this.
     pub fn streaming_hides(&self, what: fn(&LocalPrefs) -> bool) -> bool {
         self.streamer_mode && what(self)
@@ -1182,6 +1191,7 @@ impl RustCord {
     pub fn mark_unread(&mut self, channel: Id, msg: Id) {
         self.unread_marker.insert(channel, msg);
         self.store.mark_unread_from(channel, msg);
+        self.emit_plugin_event(rencord::events::Event::ReadStateChanged {channel});
         // Discord's "Mark Unread" acks the message *before* the chosen one.
         let previous = self
             .store

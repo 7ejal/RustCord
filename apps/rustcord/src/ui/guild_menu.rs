@@ -146,7 +146,14 @@ impl RustCord {
             return;
         }
         let mut rows = self.guild_menu_rows(g);
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            }));
         let commands = self.rencord.menu_commands(rencord::commands::MenuTarget::Guild(g), &view);
         if !commands.is_empty() { rows.push(Row::Sep); }
         rows.extend(commands.into_iter().map(|token| item(None, token.label(), GuildAct::Plugin(token))));
@@ -397,6 +404,7 @@ impl RustCord {
             self.unread_marker.remove(&ch);
             if let Some(msg) = self.store.mark_read(ch) {
                 states.push(json!({ "channel_id": ch.to_string(), "message_id": msg.to_string(), "read_state_type": 0 }));
+                self.emit_plugin_event(rencord::events::Event::ReadStateChanged {channel:ch});
             }
         }
         if self.new_since.is_some_and(|n| self.store.channels.get(&n.channel).is_some_and(|c| c.guild_id.is_some_and(|g| guilds.contains(&g)))) {

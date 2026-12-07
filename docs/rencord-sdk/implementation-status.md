@@ -228,3 +228,23 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   prerequisites are missing on main-server; do not install them on production.
   No CI dispatch or additional catalog ports. Final host/OS integration
   verification and later manager/diagnostics enhancements remain open.
+
+## Phase B: store and event implementation batch
+
+Added 17 StoreView methods, four ID collection kinds, bounded ordered
+pages and typed connection/event coverage. Expanded actual Store adapter
+fixtures cover visibility, stale caches, history permission revocation,
+known/unknown profiles, voice departures, expired typing and selected
+draft/account isolation. Real app source is wired for the new events;
+full GUI compilation and native event-loop verification are deferred.
+
+Local tests: 113 Rencord + 57 Discord + 7 actual Store/adapter tests
+(177 total); SDK library and headless adapter compilation passed.
+Existing GTK, WebKitGTK and ALSA development dependencies are missing.
+No catalog ports, production changes or CI dispatch.
+
+Remaining: SDK-18 supported preference mutation path and finer-grained
+preference notifications; SDK-20 remaining domain views when legitimate
+host sources exist (e.g. media state, thread/event metadata, precise
+draft selection), full native event verification. No claim that every
+private upstream store has an equivalent or that Phase B is certified.

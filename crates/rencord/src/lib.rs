@@ -22,6 +22,7 @@ pub mod relative_time;
 pub mod query;
 pub mod theme;
 pub mod tasks;
+pub mod views;
 mod timers;
 
 pub use settings::{PluginSettings, SettingDef, SettingError, SettingKind, SettingValue, SettingScope};
@@ -34,7 +35,7 @@ use dependencies::{DependencyError, Requirements};
 use descriptor::{Descriptor, RuntimeState, SettingsChange, SettingsValues};
 use commands::{CommandToken, MenuCommand, MenuTarget};
 use surfaces::{RenderedItem, Surface, SurfaceItem};
-use events::{Event, EventContext, EventMask, StoreView, CallbackPhase, ServiceContext};
+use events::{Event, EventContext, EventMask, StoreView, CallbackPhase, ServiceContext, ConnectionState};
 use hooks::HookMask;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -281,6 +282,7 @@ pub struct Rencord {
     config_extra: BTreeMap<String,serde_json::Value>,
     path: Option<PathBuf>,
     me: Option<Id>,
+    connection: ConnectionState,
     account_generation: u64,
     event_sequence: u64,
     last_selection: Option<(Option<Id>, Option<Id>)>,
@@ -494,7 +496,7 @@ impl Rencord {
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors, config_extra:file.extra,
-            path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), task_rejections: Vec::new(), timers: TimerPool::default(), theme: file.theme,
+            path, me: None, connection:ConnectionState::Offline, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), task_rejections: Vec::new(), timers: TimerPool::default(), theme: file.theme,
         };
         if migrated {
             if let Err(error) = r.try_save() {
@@ -658,6 +660,7 @@ impl Rencord {
             if self.entries[i].deactivate(old).is_ok() { restart.push(i); }
         }
         self.me = me;
+        if me.is_none() || old.is_some() {self.connection=ConnectionState::Offline;}
         for entry in &mut self.entries { entry.settings.set_account(me); }
         self.account_generation = self.account_generation.wrapping_add(1);
         self.last_selection = None;
@@ -672,10 +675,29 @@ impl Rencord {
 
     pub fn account_generation(&self) -> u64 { self.account_generation }
 
+    pub fn connection_state(&self)->ConnectionState {self.connection}
+
+    pub fn has_event_interest(&self,event:Event)->bool {
+        self.entries.iter().any(|e|e.active()&&e.event_mask.contains(event))
+    }
+
+    /// Host lifecycle change; duplicate notifications are suppressed.
+    pub fn set_connection(&mut self,state:ConnectionState) {
+        if state==ConnectionState::Ready && self.me.is_none() {return;}
+        if self.connection==state {return;}
+        self.connection=state;
+        self.dispatch(Event::ConnectionChanged {state},None);
+    }
+
     pub fn dispatch(&mut self, event: Event, store: Option<&dyn StoreView>) {
         self.drain_read_faults();
         if !self.entries.iter().any(|e| e.active() && e.event_mask.contains(event)) { return; }
-        if !matches!(event, Event::AccountChanged { .. }) {
+        match event {
+            Event::AccountChanged {signed_in} if signed_in!=self.me.is_some() => return,
+            Event::ConnectionChanged {state} if state!=self.connection => return,
+            _=>{}
+        }
+        if !matches!(event, Event::AccountChanged { .. } | Event::ConnectionChanged { .. }) {
             let Some(view) = store else { return };
             if self.me.is_none() || view.current_user().map(|user| user.id) != self.me { return; }
             let authorized = match event {
@@ -693,12 +715,19 @@ impl Rencord {
                 Event::RelationshipChanged { user } => view.relationship(user).is_some(),
                 Event::PresenceChanged { user } => view.presence(user).is_some(),
                 Event::ReactionChanged { channel, message } => view.message(channel, message).is_some(),
+                Event::MessageHistoryChanged {channel} => view.collection(crate::query::Collection::Messages {channel},crate::query::PageRequest {after:None,limit:0}).is_some(),
+                Event::ProfileChanged {user,guild} => view.profile(user,guild).is_some(),
+                Event::PermissionsChanged {guild} => view.guild(guild).is_some(),
+                Event::VoiceConnectionChanged {channel} => channel.is_none_or(|id|view.voice(id).is_some_and(|v|v.participants.contains(&self.me.unwrap()))),
+                Event::Ready {..} => self.connection==ConnectionState::Ready,
                 Event::ChannelListChanged | Event::GuildListChanged | Event::RelationshipListChanged |
-                    Event::AccountSettingsChanged => true,
-                Event::AccountChanged { .. } => unreachable!(),
+                    Event::AccountSettingsChanged | Event::StoreRefreshed | Event::ThemeChanged => true,
+                Event::AccountChanged { .. } | Event::ConnectionChanged { .. } => unreachable!(),
             };
             if !authorized { return; }
         }
+        // Lifecycle callbacks never borrow a view supplied for another account.
+        let store=if matches!(event,Event::AccountChanged {..}|Event::ConnectionChanged {..}) {None} else {store};
         self.event_sequence = self.event_sequence.wrapping_add(1);
         for i in self.active_order() {
             if !self.entries[i].active() || !self.entries[i].event_mask.contains(event) { continue; }
@@ -727,8 +756,9 @@ impl Rencord {
             self.account_data.get(self.entries[index].meta.id).and_then(|d|d.get(&me.unwrap().to_string()))
         } else { None };
         let sequence=self.event_sequence;
+        let connection=self.connection;
         let result=self.entries[index].guarded(me,None,|p,cx| {
-            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,clear_storage:&clear_storage,tasks:&tasks,timers:&timers }))
+            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,connection,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,clear_storage:&clear_storage,tasks:&tasks,timers:&timers }))
         });
         if !self.scope_valid(scope) {
             self.reconcile_dependencies();
@@ -2573,5 +2603,74 @@ mod phase_a_storage_migration_tests {
         assert_eq!(r.registration_errors.len(),1);
         assert_eq!(std::fs::read_to_string(&path).unwrap(),OLD);
         assert_eq!(r.unknown_plugins["StorageProbe"].account_data["1"]["old"],serde_json::json!(1));
+    }
+}
+
+#[cfg(test)]
+mod phase_b_event_tests {
+    use super::*;
+    use crate::events::{UserView, ChannelView, GuildView, MessageView};
+    use std::sync::{Arc,Mutex};
+    type Log=Arc<Mutex<Vec<(u64,u64,ConnectionState,Event,bool)>>>;
+    struct Probe(Log);
+    impl Plugin for Probe {
+        fn meta(&self)->PluginMeta {PluginMeta{id:"EventsProbe",name:"EventsProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:true}}
+        fn event_mask(&self)->EventMask {
+            EventMask::ACCOUNT.union(EventMask::CONNECTION).union(EventMask::REFRESH).union(EventMask::HISTORY).union(EventMask::PROFILE).union(EventMask::VOICE).union(EventMask::PERMISSIONS)
+        }
+        fn on_event(&mut self,cx:&EventContext<'_>,event:Event){
+            self.0.lock().unwrap().push((cx.account_generation,cx.sequence,cx.connection,event,cx.store.is_some()));
+        }
+    }
+    struct View(Id);
+    impl StoreView for View {
+        fn current_user(&self)->Option<UserView<'_>>{Some(UserView{id:self.0,username:"test"})}
+        fn selected_channel(&self)->Option<Id>{Some(Id(5))}
+        fn selected_guild(&self)->Option<Id>{None}
+        fn channel(&self,id:Id)->Option<ChannelView<'_>>{(id==Id(5)).then_some(ChannelView{id,guild:None,name:None,kind:1})}
+        fn guild(&self,_:Id)->Option<GuildView<'_>>{None}
+        fn message(&self,_:Id,_:Id)->Option<MessageView<'_>>{None}
+        fn collection(&self,c:crate::query::Collection,_:crate::query::PageRequest)->Option<crate::query::IdPage>{
+            (c==crate::query::Collection::Messages{channel:Id(5)}).then_some(crate::query::IdPage::default())
+        }
+    }
+    #[test]
+    fn lifecycle_and_history_events_are_scoped_and_ordered(){
+        let log=Log::default();
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe(log.clone()))]);
+        r.set_connection(ConnectionState::Ready);
+        assert!(log.lock().unwrap().is_empty());
+        r.set_connection(ConnectionState::Connecting);
+        r.set_connection(ConnectionState::Connecting);
+        r.set_me(Some(Id(1)));
+        r.set_connection(ConnectionState::Ready);
+        let view=View(Id(1));let foreign=View(Id(2));
+        r.dispatch(Event::Ready{resumed:false},Some(&view));
+        r.dispatch(Event::Ready{resumed:true},Some(&foreign));
+        r.dispatch(Event::MessageHistoryChanged{channel:Id(5)},Some(&view));
+        r.dispatch(Event::MessageHistoryChanged{channel:Id(6)},Some(&view));
+        r.dispatch(Event::ProfileChanged{user:Id(2),guild:None},Some(&view));
+        r.dispatch(Event::PermissionsChanged{guild:Id(7)},Some(&view));
+        r.dispatch(Event::VoiceConnectionChanged{channel:Some(Id(6))},Some(&view));
+        r.dispatch(Event::AccountChanged{signed_in:false},Some(&foreign));
+        r.set_connection(ConnectionState::Reconnecting);
+        r.dispatch(Event::Ready{resumed:true},Some(&view));
+        {
+            let l=log.lock().unwrap();
+            assert_eq!(l.len(),6);
+            assert_eq!(l[3].3,Event::Ready{resumed:false});
+            assert_eq!(l[4].3,Event::MessageHistoryChanged{channel:Id(5)});
+            assert!(l.windows(2).all(|w|w[0].1<w[1].1));
+            assert!(l[..3].iter().all(|x|!x.4));
+        }
+        r.set_me(Some(Id(2)));
+        assert_eq!(r.connection_state(),ConnectionState::Offline);
+        r.dispatch(Event::StoreRefreshed,Some(&view));
+        r.dispatch(Event::StoreRefreshed,Some(&foreign));
+        let n=log.lock().unwrap().len();
+        assert_eq!(log.lock().unwrap().last().unwrap().3,Event::StoreRefreshed);
+        r.set_enabled(0,false).unwrap();
+        r.set_connection(ConnectionState::Connecting);
+        assert_eq!(log.lock().unwrap().len(),n);
     }
 }

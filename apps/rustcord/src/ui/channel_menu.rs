@@ -62,7 +62,14 @@ impl RustCord {
             self.channel_menu = None;
             return;
         };
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            }));
         let commands = self.rencord.menu_commands(rencord::commands::MenuTarget::Channel(ch), &view);
         if !commands.is_empty() { rows.push(Row::Sep); }
         rows.extend(commands.into_iter().map(|token| item(None, token.label(), ChannelAct::Plugin(token))));

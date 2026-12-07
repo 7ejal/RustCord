@@ -63,3 +63,30 @@ individual catalog verification are tracked in the
   part of this operation.
 - Local Phase A foundation tests pass. Native GUI compilation and UI
   interactions are not yet verified; CI remains manual-only.
+
+## Phase B: expanded authorized store and events
+
+- StoreView adds user/guild/channel/message details, paginated attachment
+  metadata and reactions, participant flags, nonexpired typing, activities,
+  loaded profiles/badges/public connections, notification preferences, locale,
+  configured local preferences, selected draft and unread state.
+- ID collections additionally support emojis, stickers, voice participants
+  and attachments. Offset pages cap at 100 items; ID pages retain their existing
+  bound. All reads are local; no network requests, raw session data, file paths,
+  signed attachment URLs, hidden or stale message metadata.
+- Profile cache is supplied only by the host; getters validate visible user
+  and guild context. Public connection metadata is suppressed in streamer mode.
+  Draft reads are limited to the selected authorized channel. Reply references
+  require a loaded visible message. No selection or attachment-byte access.
+- ConnectionState and events ConnectionChanged, Ready, StoreRefreshed,
+  MessageHistoryChanged, ProfileChanged, PermissionsChanged, ThemeChanged
+  and VoiceConnectionChanged extend typed subscriptions. Connection state
+  is sanitized; lifecycle callbacks do not borrow an arbitrary store.
+- Real app source dispatches these events after relevant state changes;
+  also covers member chunks/lists, thread/recipient changes, voice moves
+  and departures, read/unread changes, settings, and typing expiration.
+  Expiration polling runs only while an enabled typing subscriber exists.
+- Full native app build and integration verification remain pending. Future
+  host services include preference writes, richer actual media state, draft
+  selection/shortcuts and effective theme/style APIs. Unsupported or not-yet-
+  loaded data remains unavailable rather than fabricated.

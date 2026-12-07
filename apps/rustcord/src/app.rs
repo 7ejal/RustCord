@@ -187,6 +187,7 @@ pub struct RustCord {
     pub drafts: HashMap<Id, String>,
     pub reply: Option<ReplyTarget>,
     pub last_typing_sent: Option<(Id, Instant)>,
+    plugin_typing_poll: Option<Instant>,
     pub editing: Option<EditState>,
     pub context_menu: Option<ContextMenu>,
     pub revealed: HashSet<(Id, usize)>,
@@ -653,6 +654,7 @@ impl RustCord {
             drafts: HashMap::new(),
             reply: None,
             last_typing_sent: None,
+            plugin_typing_poll:None,
             editing: None,
             context_menu: None,
             revealed: HashSet::new(),
@@ -1397,8 +1399,12 @@ impl RustCord {
     }
 
     fn reset_session(&mut self) {
+        self.rencord.set_connection(rencord::events::ConnectionState::Offline);
         self.rencord.set_me(None);
         self.store = Store::default();
+        self.profiles.clear();
+        self.profile_requested.clear();
+        self.plugin_typing_poll=None;
         self.registry.clear();
         self.registry_asked.clear();
         self.registry_wanted.borrow_mut().clear();
@@ -1434,6 +1440,7 @@ impl RustCord {
                 GatewayEvent::Connecting => {
                     if self.conn != ConnState::Online {
                         self.conn = ConnState::Connecting;
+                        self.rencord.set_connection(rencord::events::ConnectionState::Connecting);
                     }
                 }
                 GatewayEvent::Connected => {
@@ -1442,7 +1449,8 @@ impl RustCord {
                 }
                 GatewayEvent::Disconnected { reason } => {
                     log::warn!("gateway: disconnected: {reason}");
-                    self.conn = ConnState::Reconnecting(reason)
+                    self.conn = ConnState::Reconnecting(reason);
+                    self.rencord.set_connection(rencord::events::ConnectionState::Reconnecting);
                 }
                 // Discord replaced this login's token (READY brought the new
                 // one): requests use it from now on, and it is the one kept
@@ -1459,7 +1467,8 @@ impl RustCord {
                 }
                 GatewayEvent::Fatal(e) => {
                     log::error!("gateway: fatal: {e}");
-                    self.conn = ConnState::Failed(e)
+                    self.conn = ConnState::Failed(e);
+                    self.rencord.set_connection(rencord::events::ConnectionState::Failed);
                 }
                 GatewayEvent::AuthFailed => self.login_ended("gateway: Discord rejected the session"),
                 GatewayEvent::Dispatch { name, data } => self.handle_dispatch(&name, data),
@@ -1484,6 +1493,7 @@ impl RustCord {
                         }
                     }
                     self.store.add_history(channel, before, msgs);
+                    self.emit_plugin_event(PluginEvent::MessageHistoryChanged {channel});
                     if let Some((c, msg, attempt)) = self.pending_jump.filter(|(c, _, _)| *c == channel) {
                         self.jump_to_message(c, msg, attempt);
                     }
@@ -1708,6 +1718,7 @@ impl RustCord {
                     }
                 }
                 self.profiles.insert((user, guild), result);
+                self.emit_plugin_event(PluginEvent::ProfileChanged {user,guild});
             }
             Event::DmOpened(v) => {
                 self.store.upsert_channel(&v);
@@ -1803,6 +1814,8 @@ impl RustCord {
                     self.store.relationships.len()
                 );
                 self.rencord.set_me(self.store.me_id());
+                self.rencord.set_connection(rencord::events::ConnectionState::Ready);
+                self.emit_plugin_event(PluginEvent::Ready {resumed:false});
                 // Rich Presence: who games talk to, Discord's "share my activity"
                 // setting, and (after a fresh session) the games' activities again.
                 if let Some(me) = &self.store.me {
@@ -1849,6 +1862,10 @@ impl RustCord {
                 self.trim_once_settled(300);
                 self.trim_once_settled(1500);
             }
+            "RESUMED" => {
+                self.rencord.set_connection(rencord::events::ConnectionState::Ready);
+                self.emit_plugin_event(PluginEvent::Ready {resumed:true});
+            }
             "GUILD_UPDATE" => {
                 self.store.guild_update(&d);
                 if let Some(guild) = Id::from_value(&d["id"]) { self.emit_plugin_event(PluginEvent::GuildChanged { guild }); }
@@ -1892,29 +1909,59 @@ impl RustCord {
             }
             "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
                 let id = Id::from_value(&d["id"]);
-                let was_visible = id.is_some_and(|id| crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(id).is_some());
+                let was_visible = id.is_some_and(|id| crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            })).channel(id).is_some());
                 self.store.upsert_channel(&d);
                 if let Some(channel) = id {
-                    if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(channel).is_some() {
+                    if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            })).channel(channel).is_some() {
                         self.emit_plugin_event(PluginEvent::ChannelChanged { channel });
                     } else if was_visible { self.emit_plugin_event(PluginEvent::ChannelListChanged); }
                 }
             }
-            "CHANNEL_RECIPIENT_ADD" => self.store.group_recipient(&d, true),
-            "CHANNEL_RECIPIENT_REMOVE" => self.store.group_recipient(&d, false),
+            "CHANNEL_RECIPIENT_ADD" | "CHANNEL_RECIPIENT_REMOVE" => {
+                self.store.group_recipient(&d,name=="CHANNEL_RECIPIENT_ADD");
+                if let Some(channel)=Id::from_value(&d["channel_id"]).or_else(||Id::from_value(&d["id"])) {
+                    self.emit_plugin_event(PluginEvent::ChannelChanged {channel});
+                }
+            }
             "CHANNEL_DELETE" | "THREAD_DELETE" => {
                 if let Some(id) = Id::from_value(&d["id"]) {
-                    let was_visible = crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(id).is_some();
+                    let was_visible = crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            })).channel(id).is_some();
                     self.remove_channel_and_navigate(id, Id::from_value(&d["parent_id"]));
                     if was_visible { self.emit_plugin_event(PluginEvent::ChannelListChanged); }
                 }
             }
-            "THREAD_LIST_SYNC" => self.store.thread_list_sync(&d),
-            "THREAD_MEMBERS_UPDATE" => self.store.thread_members_update(&d),
+            "THREAD_LIST_SYNC" | "THREAD_MEMBERS_UPDATE" => {
+                if name=="THREAD_LIST_SYNC" {self.store.thread_list_sync(&d);} else {self.store.thread_members_update(&d);}
+                if Id::from_value(&d["guild_id"]).is_some_and(|g|crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).guild(g).is_some()) {
+                    self.emit_plugin_event(PluginEvent::ChannelListChanged);
+                }
+            }
             // Your own membership of a thread (joined, or its settings changed).
             "THREAD_MEMBER_UPDATE" => {
                 if let Some(id) = Id::from_value(&d["id"]) {
                     self.store.joined_threads.insert(id);
+                    self.emit_plugin_event(PluginEvent::ChannelChanged {channel:id});
                 }
             }
             // Something was pinned or unpinned there: the open popout reloads
@@ -1926,14 +1973,20 @@ impl RustCord {
             }
             "GUILD_ROLE_CREATE" | "GUILD_ROLE_UPDATE" | "GUILD_ROLE_DELETE" => {
                 if name == "GUILD_ROLE_DELETE" { self.store.remove_role(&d); } else { self.store.upsert_role(&d); }
-                if let Some(guild) = Id::from_value(&d["guild_id"]) { self.emit_plugin_event(PluginEvent::RolesChanged { guild }); }
+                if let Some(guild) = Id::from_value(&d["guild_id"]) {
+                    self.emit_plugin_event(PluginEvent::RolesChanged { guild });
+                    self.emit_plugin_event(PluginEvent::PermissionsChanged {guild});
+                }
             }
             "GUILD_MEMBER_UPDATE" => {
                 if let Some(g) = Id::from_value(&d["guild_id"]) {
                     self.store.remember_member(g, &d);
                 }
                 self.store.member_update(&d);
-                if let Some(guild) = Id::from_value(&d["guild_id"]) { self.emit_plugin_event(PluginEvent::MembersChanged { guild }); }
+                if let Some(guild) = Id::from_value(&d["guild_id"]) {
+                    self.emit_plugin_event(PluginEvent::MembersChanged { guild });
+                    if Id::from_value(&d["user"]["id"])==self.store.me_id() {self.emit_plugin_event(PluginEvent::PermissionsChanged {guild});}
+                }
             }
             "GUILD_MEMBERS_CHUNK" => {
                 if let Some(g) = Id::from_value(&d["guild_id"]) {
@@ -1943,6 +1996,7 @@ impl RustCord {
                             self.store.users.entry(u.id).or_insert(u);
                         }
                     }
+                    self.emit_plugin_event(PluginEvent::MembersChanged {guild:g});
                 }
             }
             "TYPING_START" => {
@@ -1993,6 +2047,8 @@ impl RustCord {
                     self.message_alert(guild, channel, author, &who, &text);
                 }
                 self.emit_plugin_event(PluginEvent::MessageCreated { channel, message });
+                self.emit_plugin_event(PluginEvent::TypingChanged {channel});
+                self.emit_plugin_event(PluginEvent::ReadStateChanged {channel});
             }
             // Your settings changed (here or in another Discord app).
             "USER_SETTINGS_PROTO_UPDATE" => {
@@ -2003,7 +2059,6 @@ impl RustCord {
                         raw.merge(&newer);
                         if let Ok(all) = discord::settings_proto::decode_wire(&raw.to_wire()) {
                             self.apply_account_settings(all, false);
-                            self.emit_plugin_event(PluginEvent::AccountSettingsChanged);
                         }
                     }
                 }
@@ -2012,11 +2067,17 @@ impl RustCord {
                 self.store.message_ack(&d);
                 if let Some(channel) = Id::from_value(&d["channel_id"]) { self.emit_plugin_event(PluginEvent::ReadStateChanged { channel }); }
             }
-            "GUILD_MEMBER_LIST_UPDATE" => self.store.member_list_update(&d),
+            "GUILD_MEMBER_LIST_UPDATE" => {
+                self.store.member_list_update(&d);
+                if let Some(guild)=Id::from_value(&d["guild_id"]) {self.emit_plugin_event(PluginEvent::MembersChanged {guild});}
+            }
             "VOICE_STATE_UPDATE" => {
                 // Discord's "stream started / ended" sounds: someone in your call (or
                 // you) went live or stopped.
                 let user = Id::from_value(&d["user_id"]);
+                let next = Id::from_value(&d["channel_id"]);
+                let scope_guild=Id::from_value(&d["guild_id"]).or_else(||next.and_then(|ch|self.store.channels.get(&ch)).and_then(|ch|ch.guild_id));
+                let old=user.and_then(|u|self.store.voice_channel_in(scope_guild,u));
                 let ours = self.voice.as_ref().filter(|v| v.connected).map(|v| v.channel);
                 let live = |app: &Self| user.is_some_and(|u| app.store.voice_flags.iter().any(|((_, who), f)| *who == u && f.streaming));
                 let here = |app: &Self| ours.is_some_and(|c| user.is_some_and(|u| app.store.voice.get(&c).is_some_and(|l| l.contains(&u))));
@@ -2026,7 +2087,12 @@ impl RustCord {
                     self.voice_cue(if was_live { crate::audio::Cue::StreamEnded } else { crate::audio::Cue::StreamStarted });
                 }
                 self.voice_dispatch(name, &d);
-                if let Some(channel) = Id::from_value(&d["channel_id"]) { self.emit_plugin_event(PluginEvent::VoiceChanged { channel }); }
+                if let Some(channel)=old.filter(|c|Some(*c)!=next) {self.emit_plugin_event(PluginEvent::VoiceChanged {channel});}
+                if let Some(channel)=next {self.emit_plugin_event(PluginEvent::VoiceChanged {channel});}
+                if user.is_some()&&user==self.store.me_id() && old!=next {
+                    let visible=next.filter(|channel|crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).voice(*channel).is_some());
+                    self.emit_plugin_event(PluginEvent::VoiceConnectionChanged {channel:visible});
+                }
             }
             // (Several voice changes at once, each as it would come alone.)
             "VOICE_STATE_UPDATE_BATCH" => {
@@ -2074,6 +2140,7 @@ impl RustCord {
                 for c in d["lazy_private_channels"].as_array().into_iter().flatten() {
                     self.store.add_private_channel(c);
                 }
+                self.emit_plugin_event(PluginEvent::StoreRefreshed);
             }
             "RELATIONSHIP_ADD" | "RELATIONSHIP_UPDATE" => {
                 self.store.relationship_add(&d);
@@ -2087,6 +2154,7 @@ impl RustCord {
             "USER_GUILD_SETTINGS_UPDATE" => {
                 self.store.apply_guild_settings(&d);
                 self.take_account_folds(std::slice::from_ref(&d), false);
+                self.emit_plugin_event(PluginEvent::AccountSettingsChanged);
             }
             // An account was linked or unlinked: the list (Settings →
             // Connections, the /spotify, /roblox… commands) is read again.
@@ -2097,7 +2165,10 @@ impl RustCord {
             // A connection's sign-in finished in the browser: Discord hands
             // the provider's code back here to complete the link.
             "USER_CONNECTIONS_CALLBACK" => self.connection_callback(&d),
-            "SESSIONS_REPLACE" => self.store.sessions_replace(&d),
+            "SESSIONS_REPLACE" => {
+                self.store.sessions_replace(&d);
+                self.emit_plugin_event(PluginEvent::AccountSettingsChanged);
+            }
             "MESSAGE_UPDATE" => {
                 let (Some(channel), Some(id)) = (Id::from_value(&d["channel_id"]), Id::from_value(&d["id"])) else { return };
                 let Some(old) = self.store.message(channel, id).cloned() else { return };
@@ -2124,13 +2195,28 @@ impl RustCord {
         }
     }
 
-    fn emit_plugin_event(&mut self, event: PluginEvent) {
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+    pub(crate) fn emit_plugin_event(&mut self, event: PluginEvent) {
+        if !self.rencord.has_event_interest(event) {return;}
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            }));
         self.rencord.dispatch(event, Some(&view));
     }
 
     fn delete_message_locally(&mut self, channel: Id, id: Id) {
-        let was_authorized = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)
+        let was_authorized = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            }))
             .message(channel, id).is_some();
         let action = match self.store.message_mut(channel, id) {
             Some(msg) => self.rencord.message_delete(msg),
@@ -2249,7 +2335,14 @@ impl RustCord {
             self.pins = None;
             self.subscribe_members(c);
         }
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            }));
         self.rencord.dispatch_selection(&view);
     }
 
@@ -3103,6 +3196,7 @@ impl RustCord {
         if let Some(msg) = self.store.mark_read(ch) {
             self.last_ack = Some(Instant::now());
             self.backend.send(Command::Ack { channel: ch, msg });
+            self.emit_plugin_event(PluginEvent::ReadStateChanged {channel:ch});
         }
     }
 
@@ -3134,6 +3228,7 @@ impl RustCord {
         if let Some(msg) = self.store.mark_read(ch) {
             self.last_ack = Some(Instant::now());
             self.backend.send(Command::Ack { channel: ch, msg });
+            self.emit_plugin_event(PluginEvent::ReadStateChanged {channel:ch});
         }
     }
 
@@ -3361,7 +3456,14 @@ impl RustCord {
     }
 
     pub fn run_plugin_action(&mut self, channel: Id, msg: Id, plugin: usize, action: &str) {
-        if crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).channel(channel).is_none() { return; }
+        if crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            })).channel(channel).is_none() { return; }
         let outcome = match self.store.message_mut(channel, msg) {
             Some(m) => self.rencord.run_message_action(plugin, action, m),
             None => return,
@@ -3378,7 +3480,14 @@ impl RustCord {
     pub fn render_plugin_surface(&mut self, ui: &mut egui::Ui, surface: rencord::surfaces::Surface) {
         use rencord::surfaces::RenderedItem;
         use rencord::services::Tone;
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            }));
         let items = self.rencord.surface_items(surface, &view);
         if items.is_empty() { return; }
         let mut picked = None;
@@ -3407,7 +3516,14 @@ impl RustCord {
     }
 
     pub fn run_plugin_menu_command(&mut self, target: rencord::commands::MenuTarget, token: rencord::commands::CommandToken) {
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            }));
         let action = self.rencord.run_menu_command(token, target, &view);
         self.apply_plugin_host_action(action);
     }
@@ -3527,6 +3643,7 @@ impl RustCord {
         // The font it names, if any (#45).
         let fonts = self.theme_report.as_ref().map(|r| r.fonts.clone()).unwrap_or_default();
         crate::style::use_theme_fonts(&self.ctx, &fonts);
+        self.emit_plugin_event(PluginEvent::ThemeChanged);
     }
 
     /// Your Discord settings arrived (at start, after a change of yours, or
@@ -3536,6 +3653,7 @@ impl RustCord {
         // The API answers in your language, like Discord's client asks it to.
         if let Some(l) = &s.locale {
             discord::http::set_account_locale(l);
+            self.store.account_locale=Some(l.clone());
         }
         self.store.folders = s.folders;
         self.store.favorites = s.favorites;
@@ -3554,6 +3672,7 @@ impl RustCord {
             self.client_theme = account;
             self.apply_theme();
         }
+        self.emit_plugin_event(PluginEvent::AccountSettingsChanged);
     }
 
     /// Account settings RustCord follows itself.
@@ -4304,6 +4423,16 @@ impl eframe::App for RustCord {
         self.close_to_tray(ctx);
         self.handle_shortcuts(ctx);
         self.pump_events();
+        if self.rencord.has_event_interest(PluginEvent::TypingChanged {channel:Id(0)}) {
+            let now=Instant::now();
+            if self.plugin_typing_poll.is_none_or(|at|now>=at) {
+                self.plugin_typing_poll=Some(now+Duration::from_secs(1));
+                for channel in self.store.expire_typing(now) {self.emit_plugin_event(PluginEvent::TypingChanged {channel});}
+            }
+            if !self.store.typing.is_empty() {
+                ctx.request_repaint_after(self.plugin_typing_poll.unwrap_or(now).saturating_duration_since(now));
+            }
+        } else {self.plugin_typing_poll=None;}
         if let Some(delay) = self.rencord.poll_services() {
             ctx.request_repaint_after(delay);
         }

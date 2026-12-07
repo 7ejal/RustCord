@@ -51,6 +51,10 @@ pub enum Collection {
     Members { guild: Id },
     Roles { guild: Id },
     Relationships,
+    Emojis { guild: Id },
+    Stickers { guild: Id },
+    VoiceParticipants { channel: Id },
+    Attachments { channel: Id, message: Id },
 }
 
 #[cfg(test)]

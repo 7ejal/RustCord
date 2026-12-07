@@ -2,16 +2,21 @@
 //! Unlike some optimistic native UI permission helpers, this adapter denies
 //! access when the data needed for a permission decision is missing.
 use crate::store::Store;
-use discord::model::{channel_kind, permissions, Channel, Id};
+use discord::model::{channel_kind, permissions, Channel, Id, Message, User, UserProfile};
 use rencord::events::{
     AccountPreferencesView, ChannelView, ExpressionView, GuildView, MemberView, MessageView,
     PresenceView, ReadStateView, RelationshipView, RoleView, StoreView, UserView, VoiceView,
 };
+use rencord::views::*;
+use std::collections::HashMap;
 
 pub struct View<'a> {
     store: &'a Store,
     channel: Option<Id>,
     guild: Option<Id>,
+    profiles: Option<&'a HashMap<(Id, Option<Id>), Result<UserProfile, String>>>,
+    client_preferences: Option<ClientPreferencesView>,
+    draft: Option<DraftView<'a>>,
 }
 impl<'a> View<'a> {
     pub fn new(store: &'a Store, channel: Option<Id>, guild: Option<Id>) -> Self {
@@ -19,7 +24,25 @@ impl<'a> View<'a> {
             store,
             channel,
             guild,
+            profiles: None,
+            client_preferences: None,
+            draft: None,
         }
+    }
+    pub fn with_profiles(
+        mut self,
+        profiles: &'a HashMap<(Id, Option<Id>), Result<UserProfile, String>>,
+    ) -> Self {
+        self.profiles = Some(profiles);
+        self
+    }
+    pub fn with_client_preferences(mut self, prefs: ClientPreferencesView) -> Self {
+        self.client_preferences = Some(prefs);
+        self
+    }
+    pub fn with_draft(mut self, draft: Option<DraftView<'a>>) -> Self {
+        self.draft = draft;
+        self
     }
     fn visible_channel(&self, id: Id) -> Option<&Channel> {
         self.store.me.as_ref()?;
@@ -49,6 +72,52 @@ impl<'a> View<'a> {
         }
         let perms = self.store.channel_perms(ch)?;
         (perms & permissions::VIEW_CHANNEL != 0).then_some(ch)
+    }
+    fn visible_message(&self, channel: Id, id: Id) -> Option<&Message> {
+        let ch = self.visible_channel(channel)?;
+        if ch.guild_id.is_some() && self.store.channel_perms(ch)? & (1 << 16) == 0 {
+            return None;
+        }
+        let cache = self.store.messages.get(&channel)?;
+        if !cache.loaded || cache.stale || cache.from_cache {
+            return None;
+        }
+        let msg = self.store.message(channel, id)?;
+        (msg.channel_id == channel && !msg.meta.deleted && !msg.meta.pending && !msg.meta.failed)
+            .then_some(msg)
+    }
+    fn visible_user(&self, id: Id) -> Option<&User> {
+        let me = self.store.me.as_ref()?;
+        if me.id == id {
+            return Some(me);
+        }
+        let relationship = self.store.relationships.get(&id);
+        let selected = self
+            .selected_channel()
+            .and_then(|ch| self.visible_channel(ch));
+        let recipient = selected.and_then(|ch| ch.recipients.iter().find(|user| user.id == id));
+        let member = selected
+            .and_then(|ch| ch.guild_id)
+            .is_some_and(|g| self.store.members.contains_key(&(g, id)));
+        if relationship.is_none() && recipient.is_none() && !member {
+            return None;
+        }
+        recipient
+            .or_else(|| relationship.and_then(|r| r.user.as_ref()))
+            .or_else(|| self.store.users.get(&id))
+            .filter(|u| u.id == id)
+    }
+    fn visible_profile(&self, user: Id, guild: Option<Id>) -> Option<&UserProfile> {
+        self.visible_user(user)?;
+        if let Some(guild) = guild {
+            if self.store.me_id() != Some(user) {
+                self.member(guild, user)?;
+            } else {
+                self.guild(guild)?;
+            }
+        }
+        let p = self.profiles?.get(&(user, guild))?.as_ref().ok()?;
+        (p.user.id == user).then_some(p)
     }
 }
 
@@ -158,6 +227,39 @@ impl StoreView for View<'_> {
                 )
             }
             Collection::Relationships => page.collect(self.store.relationships.keys().copied()),
+            Collection::Emojis { guild } => {
+                self.guild(guild)?;
+                page.collect(
+                    self.store
+                        .guilds
+                        .get(&guild)?
+                        .guild
+                        .emojis
+                        .iter()
+                        .filter_map(|e| e.id),
+                )
+            }
+            Collection::Stickers { guild } => {
+                self.guild(guild)?;
+                page.collect(
+                    self.store
+                        .guilds
+                        .get(&guild)?
+                        .guild
+                        .stickers
+                        .iter()
+                        .map(|e| e.id),
+                )
+            }
+            Collection::VoiceParticipants { channel } => {
+                page.collect(self.voice(channel)?.participants.iter().copied())
+            }
+            Collection::Attachments { channel, message } => page.collect(
+                self.visible_message(channel, message)?
+                    .attachments
+                    .iter()
+                    .map(|a| a.id),
+            ),
         })
     }
 
@@ -196,19 +298,7 @@ impl StoreView for View<'_> {
         })
     }
     fn message(&self, channel: Id, id: Id) -> Option<MessageView<'_>> {
-        const READ_MESSAGE_HISTORY: u64 = 1 << 16;
-        let ch = self.visible_channel(channel)?;
-        if ch.guild_id.is_some() && self.store.channel_perms(ch)? & READ_MESSAGE_HISTORY == 0 {
-            return None;
-        }
-        let cache = self.store.messages.get(&channel)?;
-        if !cache.loaded || cache.stale || cache.from_cache {
-            return None;
-        }
-        let msg = self.store.message(channel, id)?;
-        if msg.channel_id != channel || msg.meta.deleted || msg.meta.pending || msg.meta.failed {
-            return None;
-        }
+        let msg = self.visible_message(channel, id)?;
         Some(MessageView {
             id,
             channel,
@@ -217,26 +307,7 @@ impl StoreView for View<'_> {
         })
     }
     fn user(&self, id: Id) -> Option<UserView<'_>> {
-        let me = self.store.me.as_ref()?;
-        if me.id == id {
-            return self.current_user();
-        }
-        let from_relationship = self.store.relationships.get(&id);
-        let from_channel = self
-            .selected_channel()
-            .and_then(|ch| self.visible_channel(ch))
-            .and_then(|ch| ch.recipients.iter().find(|user| user.id == id));
-        let member_visible = self
-            .selected_channel()
-            .and_then(|ch| self.visible_channel(ch))
-            .and_then(|ch| ch.guild_id)
-            .is_some_and(|g| self.store.members.contains_key(&(g, id)));
-        if from_relationship.is_none() && from_channel.is_none() && !member_visible {
-            return None;
-        }
-        let user = from_channel
-            .or_else(|| from_relationship.and_then(|rel| rel.user.as_ref()))
-            .or_else(|| self.store.users.get(&id))?;
+        let user = self.visible_user(id)?;
         Some(UserView {
             id: user.id,
             username: &user.username,
@@ -350,6 +421,225 @@ impl StoreView for View<'_> {
             name: &e.name,
             available: e.available,
         })
+    }
+    fn user_details(&self, id: Id) -> Option<UserDetails<'_>> {
+        let user = self.visible_user(id)?;
+        Some(UserDetails {
+            id,
+            display_name: user.display_name(),
+            avatar_hash: user.avatar.as_deref(),
+            bot: user.bot,
+            public_flags: user.public_flags,
+        })
+    }
+    fn guild_details(&self, id: Id) -> Option<GuildDetails<'_>> {
+        self.guild(id)?;
+        let g = &self.store.guilds.get(&id)?.guild;
+        Some(GuildDetails {
+            id,
+            icon_hash: g.icon.as_deref(),
+            owner: g.owner_id,
+            member_count: g.member_count,
+        })
+    }
+    fn channel_details(&self, id: Id) -> Option<ChannelDetails<'_>> {
+        let ch = self.visible_channel(id)?;
+        Some(ChannelDetails {
+            parent: ch.parent_id.filter(|p| self.visible_channel(*p).is_some()),
+            topic: ch.topic.as_deref(),
+            nsfw: ch.nsfw,
+            archived: ch.archived(),
+            locked: ch.locked(),
+            slowmode_seconds: ch.rate_limit_per_user,
+            muted: self.store.channel_muted(id),
+        })
+    }
+    fn message_details(&self, channel: Id, message: Id) -> Option<MessageDetails<'_>> {
+        let m = self.visible_message(channel, message)?;
+        let reply = m
+            .message_reference
+            .as_ref()
+            .filter(|r| r.kind == 0)
+            .and_then(|r| {
+                let id = r.message_id?;
+                let ch = r.channel_id.unwrap_or(channel);
+                self.visible_message(ch, id).map(|_| (ch, id))
+            });
+        Some(MessageDetails {
+            timestamp: &m.timestamp,
+            edited_timestamp: m.edited_timestamp.as_deref(),
+            kind: m.kind,
+            pinned: m.pinned,
+            reply,
+            attachment_count: m.attachments.len(),
+            reaction_count: m.reactions.len(),
+            embed_count: m.embeds.len(),
+        })
+    }
+    fn attachments(
+        &self,
+        channel: Id,
+        message: Id,
+        page: IndexPage,
+    ) -> Option<Vec<AttachmentView<'_>>> {
+        let m = self.visible_message(channel, message)?;
+        Some(page.collect(m.attachments.iter().map(|a| AttachmentView {
+            id: a.id,
+            filename: &a.filename,
+            content_type: a.content_type.as_deref(),
+            size: a.size,
+            width: a.width,
+            height: a.height,
+            description: a.description.as_deref(),
+        })))
+    }
+    fn reactions(
+        &self,
+        channel: Id,
+        message: Id,
+        page: IndexPage,
+    ) -> Option<Vec<ReactionView<'_>>> {
+        let m = self.visible_message(channel, message)?;
+        Some(page.collect(m.reactions.iter().map(|r| ReactionView {
+            emoji: r.emoji.id,
+            name: r.emoji.name.as_deref(),
+            animated: r.emoji.animated,
+            count: r.count,
+            reacted_by_me: r.me,
+        })))
+    }
+    fn voice_participant(&self, channel: Id, user: Id) -> Option<VoiceParticipantView> {
+        if !self.voice(channel)?.participants.contains(&user) {
+            return None;
+        }
+        let f = self.store.voice_flags.get(&(channel, user))?;
+        Some(VoiceParticipantView {
+            user,
+            muted: f.muted,
+            deafened: f.deafened,
+            streaming: f.streaming,
+            video: f.video,
+        })
+    }
+    fn typing(&self, channel: Id, page: IndexPage) -> Option<Vec<TypingView<'_>>> {
+        self.visible_channel(channel)?;
+        Some(
+            page.collect(
+                self.store
+                    .typing
+                    .get(&channel)
+                    .into_iter()
+                    .flatten()
+                    .filter(|t| t.since.elapsed() < std::time::Duration::from_secs(10))
+                    .map(|t| TypingView {
+                        user: t.user,
+                        display_name: &t.name,
+                    }),
+            ),
+        )
+    }
+    fn activities(&self, user: Id, page: IndexPage) -> Option<Vec<ActivityView<'_>>> {
+        self.visible_user(user)?;
+        let activities = if self.store.me_id() == Some(user) {
+            &self.store.my_activities
+        } else {
+            &self.store.presences.get(&user)?.activities
+        };
+        Some(page.collect(activities.iter().map(|a| ActivityView {
+            kind: a.kind,
+            name: &a.name,
+            state: a.state.as_deref(),
+            details: a.details.as_deref(),
+        })))
+    }
+    fn profile(&self, user: Id, guild: Option<Id>) -> Option<ProfileView<'_>> {
+        let p = self.visible_profile(user, guild)?;
+        let meta = if guild.is_some() {
+            p.guild_member_profile.as_ref()
+        } else {
+            p.user_profile.as_ref()
+        };
+        let badges = if guild.is_some() {
+            &p.guild_badges
+        } else {
+            &p.badges
+        };
+        Some(ProfileView {
+            user,
+            guild,
+            bio: meta.and_then(|m| m.bio.as_deref()),
+            pronouns: meta.and_then(|m| m.pronouns.as_deref()),
+            banner_hash: meta.and_then(|m| m.banner.as_deref()),
+            accent_color: meta.and_then(|m| m.accent_color),
+            badge_count: badges.len(),
+        })
+    }
+    fn profile_badges(
+        &self,
+        user: Id,
+        guild: Option<Id>,
+        page: IndexPage,
+    ) -> Option<Vec<ProfileBadgeView<'_>>> {
+        let p = self.visible_profile(user, guild)?;
+        let badges = if guild.is_some() {
+            &p.guild_badges
+        } else {
+            &p.badges
+        };
+        Some(page.collect(badges.iter().map(|b| ProfileBadgeView {
+            id: &b.id,
+            description: &b.description,
+            icon_hash: &b.icon,
+        })))
+    }
+    fn notification_preferences(&self, channel: Id) -> Option<NotificationPreferencesView> {
+        let ch = self.visible_channel(channel)?;
+        Some(NotificationPreferencesView {
+            channel_muted: self.store.channel_muted(channel),
+            guild_muted: ch.guild_id.is_some_and(|g| self.store.guild_muted(g)),
+            override_level: self.store.channel_notify.get(&channel).copied(),
+            pinned_dm: ch.guild_id.is_none() && self.store.pinned_dms.contains(&channel),
+        })
+    }
+    fn account_locale(&self) -> Option<&str> {
+        self.store.me.as_ref()?;
+        self.store.account_locale.as_deref()
+    }
+    fn client_preferences(&self) -> Option<ClientPreferencesView> {
+        self.store.me.as_ref()?;
+        self.client_preferences
+    }
+    fn draft(&self) -> Option<DraftView<'_>> {
+        let mut draft = self.draft?;
+        if self.selected_channel() != Some(draft.channel) {
+            return None;
+        }
+        draft.reply = draft
+            .reply
+            .filter(|id| self.visible_message(draft.channel, *id).is_some());
+        Some(draft)
+    }
+    fn profile_connections(
+        &self,
+        user: Id,
+        page: IndexPage,
+    ) -> Option<Vec<PublicConnectionView<'_>>> {
+        if self.client_preferences.is_some_and(|p| p.streamer_mode) {
+            return None;
+        }
+        let p = self.visible_profile(user, None)?;
+        Some(
+            page.collect(p.connected_accounts.iter().map(|c| PublicConnectionView {
+                kind: &c.kind,
+                name: &c.name,
+                verified: c.verified,
+            })),
+        )
+    }
+    fn channel_unread(&self, channel: Id) -> Option<bool> {
+        self.visible_channel(channel)?;
+        self.store.read_states.get(&channel)?;
+        Some(self.store.is_unread(channel))
     }
     fn account_preferences(&self) -> Option<AccountPreferencesView<'_>> {
         let me = self.store.me.as_ref()?;
@@ -592,5 +882,232 @@ mod tests {
         assert!(View::new(&store, Some(visible), Some(guild))
             .message(visible, Id(8))
             .is_none());
+    }
+}
+
+#[cfg(test)]
+mod phase_b_tests {
+    use super::*;
+    use crate::store::ChannelMessages;
+    use discord::model::{Message, User};
+    use serde_json::json;
+    const PAGE: IndexPage = IndexPage {
+        offset: 0,
+        limit: 100,
+    };
+    fn fixture() -> (Store, Id, Id) {
+        let mut store = Store::default();
+        store.me = Some(User {
+            id: Id(1),
+            username: "owner".into(),
+            ..Default::default()
+        });
+        let guild=store.upsert_guild(&json!({
+            "id":"500","name":"Server","owner_id":"1","member_count":5,
+            "roles":[{"id":"500","name":"everyone","permissions":"66560","position":0}],
+            "channels":[{"id":"10","type":0,"name":"chat","topic":"visible"},
+                {"id":"11","type":0,"name":"hidden","permission_overwrites":[{"id":"500","type":0,"allow":"0","deny":"1024"}]},
+                {"id":"12","type":2,"name":"voice"}]
+        })).unwrap();
+        store.my_roles.insert(guild, vec![]);
+        // A normal member (not the owner) is required for deny tests.
+        store.guilds.get_mut(&guild).unwrap().guild.owner_id = Some(Id(99));
+        store.remember_member(
+            guild,
+            &json!({"user":{"id":"2","username":"peer"},"roles":[]}),
+        );
+        store.users.insert(
+            Id(2),
+            User {
+                id: Id(2),
+                username: "peer".into(),
+                global_name: Some("Peer".into()),
+                ..Default::default()
+            },
+        );
+        store.users.insert(
+            Id(3),
+            User {
+                id: Id(3),
+                username: "unrelated".into(),
+                ..Default::default()
+            },
+        );
+        let message:Message=serde_json::from_value(json!({
+            "id":"20","channel_id":"10","author":{"id":"2","username":"peer"},"content":"test","timestamp":"2026-12-07T00:00:00Z",
+            "attachments":[{"id":"30","filename":"photo.png","size":10,"url":"https://example.invalid/secret","proxy_url":"https://example.invalid/proxy","content_type":"image/png"}],
+            "reactions":[{"count":2,"me":true,"emoji":{"name":"x"}}],
+            "message_reference":{"message_id":"21","channel_id":"11"}
+        })).unwrap();
+        store.messages.insert(
+            Id(10),
+            ChannelMessages {
+                loaded: true,
+                list: vec![message.clone()],
+                ..Default::default()
+            },
+        );
+        let mut hidden = message;
+        hidden.channel_id = Id(11);
+        hidden.id = Id(21);
+        store.messages.insert(
+            Id(11),
+            ChannelMessages {
+                loaded: true,
+                list: vec![hidden],
+                ..Default::default()
+            },
+        );
+        (store, guild, Id(10))
+    }
+    #[test]
+    fn message_metadata_reuses_the_same_visibility_boundary() {
+        let (mut store, guild, channel) = fixture();
+        let view = View::new(&store, Some(channel), Some(guild));
+        assert_eq!(view.guild_details(guild).unwrap().member_count, Some(5));
+        assert_eq!(
+            view.channel_details(channel).unwrap().topic,
+            Some("visible")
+        );
+        assert_eq!(view.user_details(Id(2)).unwrap().display_name, "Peer");
+        assert!(view.user_details(Id(3)).is_none());
+        let details = view.message_details(channel, Id(20)).unwrap();
+        assert_eq!(details.reply, None);
+        assert_eq!(details.attachment_count, 1);
+        assert_eq!(
+            view.attachments(channel, Id(20), PAGE).unwrap()[0].filename,
+            "photo.png"
+        );
+        assert_eq!(view.reactions(channel, Id(20), PAGE).unwrap()[0].count, 2);
+        assert!(view.attachments(Id(11), Id(21), PAGE).is_none());
+        assert!(view.reactions(Id(11), Id(21), PAGE).is_none());
+        store.messages.get_mut(&channel).unwrap().from_cache = true;
+        let view = View::new(&store, Some(channel), Some(guild));
+        assert!(view.message_details(channel, Id(20)).is_none());
+        assert!(view.attachments(channel, Id(20), PAGE).is_none());
+        store.messages.get_mut(&channel).unwrap().from_cache = false;
+        store.guilds.get_mut(&guild).unwrap().guild.roles[0].permissions =
+            permissions::VIEW_CHANNEL.to_string();
+        let view = View::new(&store, Some(channel), Some(guild));
+        assert!(view.channel(channel).is_some());
+        assert!(view.reactions(channel, Id(20), PAGE).is_none());
+    }
+    #[test]
+    fn profiles_and_voice_require_known_visible_context() {
+        let (mut store, guild, channel) = fixture();
+        let profiles=HashMap::from([
+            ((Id(2),None),Ok(serde_json::from_value(json!({"user":{"id":"2","username":"peer"},"user_profile":{"bio":"known"},"badges":[{"id":"badge","description":"Badge","icon":"hash"}]})).unwrap())),
+            ((Id(3),None),Ok(serde_json::from_value(json!({"user":{"id":"3","username":"unrelated"},"user_profile":{"bio":"unrelated"}})).unwrap())),
+        ]);
+        store.voice_state_update(
+            &json!({"guild_id":"500","user_id":"2","channel_id":"12","self_mute":true}),
+        );
+        let view = View::new(&store, Some(channel), Some(guild)).with_profiles(&profiles);
+        assert_eq!(view.profile(Id(2), None).unwrap().bio, Some("known"));
+        assert_eq!(
+            view.profile_badges(Id(2), None, PAGE).unwrap()[0].id,
+            "badge"
+        );
+        assert!(view.profile(Id(3), None).is_none());
+        assert!(view.profile(Id(2), Some(guild)).is_none());
+        assert!(view.voice_participant(Id(12), Id(2)).unwrap().muted);
+        assert!(view.voice_participant(Id(12), Id(3)).is_none());
+        assert_eq!(store.voice_channel_in(Some(guild), Id(2)), Some(Id(12)));
+        store.voice_state_update(&json!({"guild_id":"500","user_id":"2","channel_id":null}));
+        let view = View::new(&store, Some(channel), Some(guild)).with_profiles(&profiles);
+        assert!(view.voice_participant(Id(12), Id(2)).is_none());
+        assert_eq!(store.voice_channel_in(Some(guild), Id(2)), None);
+        store.me = None;
+        let view = View::new(&store, Some(channel), Some(guild)).with_profiles(&profiles);
+        assert!(view.profile(Id(2), None).is_none());
+        assert!(view.notification_preferences(channel).is_none());
+    }
+    #[test]
+    fn typing_snapshot_excludes_expired_and_hidden_entries() {
+        let (mut store, guild, channel) = fixture();
+        store.typing_start(&json!({"channel_id":"10","user_id":"2"}));
+        store.typing_start(&json!({"channel_id":"10","user_id":"3"}));
+        store.typing.get_mut(&channel).unwrap()[1].since =
+            std::time::Instant::now() - std::time::Duration::from_secs(11);
+        let view = View::new(&store, Some(channel), Some(guild));
+        assert_eq!(
+            view.typing(channel, PAGE)
+                .unwrap()
+                .iter()
+                .map(|t| t.user)
+                .collect::<Vec<_>>(),
+            vec![Id(2)]
+        );
+        assert!(view.typing(Id(11), PAGE).is_none());
+    }
+}
+
+#[cfg(test)]
+mod phase_b_client_view_tests {
+    use super::*;
+    use discord::model::User;
+    #[test]
+    fn client_preferences_and_draft_do_not_cross_selected_channel_or_account() {
+        let mut store = Store::default();
+        store.me = Some(User {
+            id: Id(1),
+            username: "test".into(),
+            ..Default::default()
+        });
+        store.account_locale = Some("en-US".into());
+        for id in [Id(10), Id(20)] {
+            store.channels.insert(
+                id,
+                Channel {
+                    id,
+                    kind: channel_kind::DM,
+                    ..Default::default()
+                },
+            );
+        }
+        let prefs = ClientPreferencesView {
+            reduced_motion: true,
+            high_contrast: false,
+            hour24: true,
+            spellcheck: false,
+            desktop_notifications: false,
+            streamer_mode: false,
+        };
+        let draft = DraftView {
+            channel: Id(10),
+            text: "local",
+            reply: Some(Id(99)),
+            upload_count: 2,
+        };
+        let view = View::new(&store, Some(Id(10)), None)
+            .with_client_preferences(prefs)
+            .with_draft(Some(draft));
+        assert_eq!(view.account_locale(), Some("en-US"));
+        assert_eq!(view.client_preferences(), Some(prefs));
+        assert_eq!(view.draft().unwrap().reply, None);
+        assert_eq!(view.draft().unwrap().text, "local");
+        assert!(View::new(&store, Some(Id(20)), None)
+            .with_draft(Some(draft))
+            .draft()
+            .is_none());
+        store.me = None;
+        let view = View::new(&store, Some(Id(10)), None)
+            .with_client_preferences(prefs)
+            .with_draft(Some(draft));
+        assert!(view.account_locale().is_none());
+        assert!(view.client_preferences().is_none());
+        assert!(view.draft().is_none());
+    }
+    #[test]
+    fn expiration_removes_old_typing_state_and_returns_changed_channels() {
+        let mut store = Store::default();
+        store.typing_start(&serde_json::json!({"channel_id":"10","user_id":"2"}));
+        store.typing_start(&serde_json::json!({"channel_id":"20","user_id":"2"}));
+        let now = std::time::Instant::now();
+        store.typing.get_mut(&Id(10)).unwrap()[0].since = now - std::time::Duration::from_secs(11);
+        assert_eq!(store.expire_typing(now), vec![Id(10)]);
+        assert!(!store.typing.contains_key(&Id(10)));
+        assert_eq!(store.typing[&Id(20)].len(), 1);
+        assert!(store.expire_typing(now).is_empty());
     }
 }

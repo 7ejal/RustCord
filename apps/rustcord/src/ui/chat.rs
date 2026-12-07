@@ -4521,11 +4521,25 @@ impl RustCord {
             Some(p) => p & MANAGE_MESSAGES != 0,
             None => self.store.has_perm(g, MANAGE_MESSAGES),
         });
-        let plugin_actions = if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(cm.channel).is_some() {
+        let plugin_actions = if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            })).channel(cm.channel).is_some() {
             self.rencord.message_actions(&m)
         } else { Vec::new() };
         let menu_target = rencord::commands::MenuTarget::Message { channel: cm.channel, message: cm.msg };
-        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
+            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
+                channel,
+                text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
+                reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
+                upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
+            }));
         let native_commands = self.rencord.menu_commands(menu_target, &view);
         let quick: Vec<String> = self.quick_reactions(4);
 

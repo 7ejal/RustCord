@@ -5100,6 +5100,14 @@ impl RustCord {
                 if let Some(error) = e.last_service_error {
                     ui.colored_label(t.danger, error);
                 }
+                let hook_metrics=e.hook_metrics();
+                if !hook_metrics.is_empty(){
+                    ui.collapsing("Per-hook execution",|ui|{
+                        for (kind,stats) in hook_metrics {
+                            ui.label(format!("{kind:?}: {} calls · {} panics · mean {:.2} µs · max {:.2} µs",stats.calls,stats.panics,stats.total_nanos as f64/stats.calls as f64/1000.0,stats.max_nanos as f64/1000.0));
+                        }
+                    });
+                }
                 if e.stats.calls > 0 {
                     CollapsingHeader::new("Diagnostics").id_salt(("rencord_diag", i)).show(ui, |ui| {
                         ui.label(format!("Hooks: {} · Panics: {} · Pending jobs: {} · Timers: {}", e.stats.calls, e.stats.panics, self.rencord.pending_tasks(i), self.rencord.pending_timers(i)));
@@ -5197,8 +5205,9 @@ impl RustCord {
         let mut toggle_errors = Vec::new();
         let had_toggles = !toggles.is_empty();
         let (enable, disable): (Vec<_>, Vec<_>) = toggles.into_iter().partition(|(_, on)| *on);
-        for (i, _) in disable {
-            if let Err(error) = self.rencord.set_enabled(i, false) {
+        if !disable.is_empty() {
+            let indices = disable.iter().map(|(i, _)| *i).collect::<Vec<_>>();
+            if let Err(error) = self.rencord.disable_batch(&indices) {
                 toggle_errors.push(error);
             }
         }

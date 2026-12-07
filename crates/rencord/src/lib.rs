@@ -17,6 +17,8 @@ pub mod events;
 pub mod fixtures;
 pub mod hooks;
 pub mod local_commands;
+pub mod metrics;
+use metrics::HookKind;
 pub mod message_hooks;
 pub mod notices;
 pub mod plugins;
@@ -401,6 +403,7 @@ pub struct Entry {
     grants: BTreeSet<Capability>,
     generation: u64,
     pub stats: HookStats,
+    metrics: metrics::Metrics,
     pub last_service_error: Option<&'static str>,
     read_fault: AtomicBool,
     /// Set if the plugin panicked; it is disabled until restart.
@@ -481,7 +484,7 @@ impl Entry {
         self.state = RuntimeState::Starting;
         self.runtime_settings = self.settings.clone();
         self.crashed = None;
-        let started = self.guarded(me, None, |p, cx| Some(p.try_start(cx)));
+        let started = self.guarded(HookKind::Start, me, None, |p, cx| Some(p.try_start(cx)));
         match started {
             Some(Ok(())) if self.enabled => {
                 self.state = RuntimeState::Running;
@@ -503,16 +506,34 @@ impl Entry {
         }
     }
 
+    /// Fixed-size timing snapshots, including read-only native paint hooks.
+    pub fn hook_metrics(&self) -> Vec<(HookKind, HookStats)> {
+        self.metrics.snapshot()
+    }
+
     fn active(&self) -> bool {
         self.enabled && !self.read_fault.load(Ordering::Relaxed)
     }
 
-    fn read<R>(&self, me: Option<Id>, fallback: R, f: impl FnOnce(&dyn Plugin, &Cx) -> R) -> R {
+    fn read<R>(
+        &self,
+        kind: HookKind,
+        me: Option<Id>,
+        fallback: R,
+        f: impl FnOnce(&dyn Plugin, &Cx) -> R,
+    ) -> R {
         let cx = Cx {
             me,
             settings: &self.runtime_settings,
         };
-        match catch_unwind(AssertUnwindSafe(|| f(self.plugin.as_ref(), &cx))) {
+        let started = Instant::now();
+        let result = catch_unwind(AssertUnwindSafe(|| f(self.plugin.as_ref(), &cx)));
+        self.metrics.record(
+            kind,
+            started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            result.is_err(),
+        );
+        match result {
             Ok(value) => value,
             Err(_) => {
                 self.read_fault.store(true, Ordering::Relaxed);
@@ -529,7 +550,14 @@ impl Entry {
             me,
             settings: &self.runtime_settings,
         };
-        match catch_unwind(AssertUnwindSafe(|| self.plugin.try_stop(&cx))) {
+        let started = Instant::now();
+        let result = catch_unwind(AssertUnwindSafe(|| self.plugin.try_stop(&cx)));
+        self.metrics.record(
+            HookKind::Stop,
+            started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+            result.is_err(),
+        );
+        match result {
             Ok(Ok(())) => {
                 self.state = RuntimeState::Disabled;
                 Ok(())
@@ -552,6 +580,7 @@ impl Entry {
     /// Compiled-in Rust plugins are trusted code; panics are not a sandbox.
     fn guarded<R>(
         &mut self,
+        kind: HookKind,
         me: Option<Id>,
         fallback: R,
         f: impl FnOnce(&mut dyn Plugin, &Cx) -> R,
@@ -563,6 +592,7 @@ impl Entry {
         let started = Instant::now();
         let result = catch_unwind(AssertUnwindSafe(|| f(self.plugin.as_mut(), &cx)));
         let elapsed = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
+        self.metrics.record(kind, elapsed, result.is_err());
         self.stats.calls = self.stats.calls.saturating_add(1);
         self.stats.total_nanos = self.stats.total_nanos.saturating_add(elapsed);
         self.stats.max_nanos = self.stats.max_nanos.max(elapsed);
@@ -819,6 +849,7 @@ impl Rencord {
                 grants,
                 generation: 0,
                 stats: HookStats::default(),
+                metrics: Default::default(),
                 last_service_error: None,
                 read_fault: AtomicBool::new(false),
                 crashed: None,
@@ -1336,7 +1367,7 @@ impl Rencord {
         };
         let sequence = self.event_sequence;
         let connection = self.connection;
-        let result = self.entries[index].guarded(me, None, |p, cx| {
+        let result = self.entries[index].guarded(phase.into(), me, None, |p, cx| {
             Some(callback(
                 p,
                 &EventContext {
@@ -1783,6 +1814,58 @@ impl Rencord {
         Ok(())
     }
 
+    pub fn disable_batch(&mut self, indices: &[usize]) -> Result<(), String> {
+        self.drain_read_faults();
+        let selected: BTreeSet<_> = indices.iter().copied().collect();
+        if selected.iter().any(|&i| i >= self.entries.len()) {
+            return Err("Unknown plugin".into());
+        }
+        for (i, e) in self.entries.iter().enumerate() {
+            if e.active()
+                && !selected.contains(&i)
+                && e.requirements
+                    .required
+                    .iter()
+                    .any(|id| self.by_id.get(id).is_some_and(|dep| selected.contains(dep)))
+            {
+                return Err(DependencyError::RequiredBy(e.meta.id.into()).to_string());
+            }
+        }
+        let previous: Vec<_> = selected
+            .iter()
+            .map(|&i| (i, self.entries[i].desired_enabled))
+            .collect();
+        for &(i, _) in &previous {
+            self.entries[i].desired_enabled = false;
+        }
+        if let Err(error) = self.try_save() {
+            for (i, wanted) in previous {
+                self.entries[i].desired_enabled = wanted;
+            }
+            return Err(error.to_string());
+        }
+        let mut errors = Vec::new();
+        for i in self
+            .active_order()
+            .into_iter()
+            .rev()
+            .filter(|i| selected.contains(i))
+        {
+            if let Err(error) = self.entries[i].deactivate(self.me) {
+                errors.push(error);
+            }
+        }
+        self.cancel_stale_tasks();
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "All selected plugins disabled; cleanup errors: {}",
+                errors.join("; ")
+            ))
+        }
+    }
+
     pub fn restart(&mut self, index: usize) -> Result<(), String> {
         let e = self.entries.get(index).ok_or("Unknown plugin")?;
         if !e.enabled {
@@ -2031,7 +2114,9 @@ impl Rencord {
             if !entry.active() {
                 continue;
             }
-            let commands = entry.read(self.me, Vec::new(), |p, cx| p.menu_commands(cx, target));
+            let commands = entry.read(HookKind::Menu, self.me, Vec::new(), |p, cx| {
+                p.menu_commands(cx, target)
+            });
             let mut seen = BTreeSet::new();
             for command in commands.into_iter().take(16) {
                 if !command.valid()
@@ -2040,9 +2125,12 @@ impl Rencord {
                 {
                     continue;
                 }
-                let group = entry.read(self.me, commands::MenuGroup::General, |p, cx| {
-                    p.menu_group(cx, target, command.id)
-                });
+                let group = entry.read(
+                    HookKind::MenuGroup,
+                    self.me,
+                    commands::MenuGroup::General,
+                    |p, cx| p.menu_group(cx, target, command.id),
+                );
                 if !entry.active() {
                     break;
                 }
@@ -2087,7 +2175,9 @@ impl Rencord {
         {
             return None;
         }
-        let offered = self.invoke(token.index, |p, cx| p.menu_commands(cx, target))?;
+        let offered = self.invoke(token.index, HookKind::Menu, |p, cx| {
+            p.menu_commands(cx, target)
+        })?;
         if !offered.into_iter().take(16).any(|c| c == token.command) {
             return None;
         }
@@ -2297,6 +2387,11 @@ impl Rencord {
 
     pub fn surface_items(&self, surface: Surface, store: &dyn StoreView) -> Vec<RenderedItem> {
         let target = surface.target();
+        if let Surface::GroupMemberRow { channel, user } = surface {
+            if store.group_member(channel, user).is_none() {
+                return Vec::new();
+            }
+        }
         if self.me.is_none()
             || !self
                 .entries
@@ -2312,7 +2407,7 @@ impl Rencord {
             if !entry.active() || !entry.hook_mask.contains(HookMask::SURFACE) {
                 continue;
             }
-            let items = entry.read(self.me, Vec::new(), |p, cx| {
+            let items = entry.read(HookKind::Surface, self.me, Vec::new(), |p, cx| {
                 p.surface_items(cx, surface, store)
             });
             let mut seen = BTreeSet::new();
@@ -2322,8 +2417,9 @@ impl Rencord {
                 }
                 let plugin = entry.meta.id;
                 let token_for = |command: &str| {
-                    let commands =
-                        entry.read(self.me, Vec::new(), |p, cx| p.menu_commands(cx, target));
+                    let commands = entry.read(HookKind::Menu, self.me, Vec::new(), |p, cx| {
+                        p.menu_commands(cx, target)
+                    });
                     commands
                         .into_iter()
                         .take(16)
@@ -2516,8 +2612,10 @@ impl Rencord {
             .iter()
             .filter(|e| e.active() && e.hook_mask.contains(HookMask::UI_POLICY))
             .find_map(|e| {
-                e.read(self.me, None, |p, cx| p.ui_policy(cx, request))
-                    .filter(|value| request.accepts(value))
+                e.read(HookKind::UiPolicy, self.me, None, |p, cx| {
+                    p.ui_policy(cx, request)
+                })
+                .filter(|value| request.accepts(value))
             })
     }
 
@@ -2540,7 +2638,11 @@ impl Rencord {
         self.entries
             .iter()
             .filter(|e| e.active() && e.hook_mask.contains(HookMask::IMAGE_TOOLTIP))
-            .filter_map(|e| e.read(self.me, None, |p, cx| p.image_tooltip(cx, url)))
+            .filter_map(|e| {
+                e.read(HookKind::ImageTooltip, self.me, None, |p, cx| {
+                    p.image_tooltip(cx, url)
+                })
+            })
             .find(|text| !text.is_empty() && text.len() <= 4096)
     }
 
@@ -2548,7 +2650,11 @@ impl Rencord {
         self.entries
             .iter()
             .filter(|e| e.active() && e.hook_mask.contains(HookMask::COMPOSER))
-            .filter_map(|e| e.read(self.me, None, |p, cx| p.composer_label(cx, view)))
+            .filter_map(|e| {
+                e.read(HookKind::ComposerLabel, self.me, None, |p, cx| {
+                    p.composer_label(cx, view)
+                })
+            })
             .filter(|label| label.text.len() <= 256)
             .take(8)
             .collect()
@@ -2882,11 +2988,16 @@ impl Rencord {
             .collect()
     }
 
-    fn invoke<R>(&mut self, i: usize, f: impl FnOnce(&mut dyn Plugin, &Cx) -> R) -> Option<R> {
+    fn invoke<R>(
+        &mut self,
+        i: usize,
+        kind: HookKind,
+        f: impl FnOnce(&mut dyn Plugin, &Cx) -> R,
+    ) -> Option<R> {
         if !self.entries[i].active() {
             return None;
         }
-        let result = self.entries[i].guarded(self.me, None, |p, cx| Some(f(p, cx)));
+        let result = self.entries[i].guarded(kind, self.me, None, |p, cx| Some(f(p, cx)));
         if !self.entries[i].active() {
             self.reconcile_dependencies();
             self.cancel_stale_tasks();
@@ -2904,7 +3015,9 @@ impl Rencord {
         let mut working = msg.clone();
         for i in hooks {
             let mut attempt = working.clone();
-            match self.invoke(i, |p, cx| p.before_send(cx, &mut attempt)) {
+            match self.invoke(i, HookKind::BeforeSend, |p, cx| {
+                p.before_send(cx, &mut attempt)
+            }) {
                 Some(true) => working = attempt,
                 Some(false) => return false,
                 None => {}
@@ -2940,7 +3053,9 @@ impl Rencord {
         let mut draft = message_hooks::SendDraft::from_message(&working);
         for i in self.interested(HookMask::DRAFT) {
             let mut stage = draft.clone();
-            match self.invoke(i, |p, cx| p.before_send_draft(cx, context, &mut stage)) {
+            match self.invoke(i, HookKind::SendDraft, |p, cx| {
+                p.before_send_draft(cx, context, &mut stage)
+            }) {
                 Some(true) if stage.valid(msg.uploads.len()) => draft = stage,
                 Some(true) | Some(false) => return false,
                 None => {}
@@ -2962,7 +3077,9 @@ impl Rencord {
         }
         for i in self.interested(HookMask::DRAFT) {
             let mut stage = working.clone();
-            match self.invoke(i, |p, cx| p.before_edit_draft(cx, context, &mut stage)) {
+            match self.invoke(i, HookKind::EditDraft, |p, cx| {
+                p.before_edit_draft(cx, context, &mut stage)
+            }) {
                 Some(true) if stage.len() <= 64 * 1024 => working = stage,
                 Some(true) | Some(false) => return false,
                 None => {}
@@ -2983,7 +3100,9 @@ impl Rencord {
         let mut working = content.clone();
         for i in hooks {
             let mut attempt = working.clone();
-            match self.invoke(i, |p, cx| p.before_edit(cx, channel, &mut attempt)) {
+            match self.invoke(i, HookKind::BeforeEdit, |p, cx| {
+                p.before_edit(cx, channel, &mut attempt)
+            }) {
                 Some(true) => working = attempt,
                 Some(false) => return false,
                 None => {}
@@ -2997,7 +3116,9 @@ impl Rencord {
         for i in self.interested(HookMask::CREATE) {
             let mut attempt = msg.clone();
             if self
-                .invoke(i, |p, cx| p.message_create(cx, &mut attempt))
+                .invoke(i, HookKind::MessageCreate, |p, cx| {
+                    p.message_create(cx, &mut attempt)
+                })
                 .is_some()
             {
                 *msg = attempt;
@@ -3009,7 +3130,9 @@ impl Rencord {
         for i in self.interested(HookMask::UPDATE) {
             let mut attempt = new.clone();
             if self
-                .invoke(i, |p, cx| p.message_update(cx, old, &mut attempt))
+                .invoke(i, HookKind::MessageUpdate, |p, cx| {
+                    p.message_update(cx, old, &mut attempt)
+                })
                 .is_some()
             {
                 *new = attempt;
@@ -3021,7 +3144,9 @@ impl Rencord {
         let mut action = DeleteAction::Remove;
         for i in self.interested(HookMask::DELETE) {
             let mut attempt = msg.clone();
-            if let Some(result) = self.invoke(i, |p, cx| p.message_delete(cx, &mut attempt)) {
+            if let Some(result) = self.invoke(i, HookKind::MessageDelete, |p, cx| {
+                p.message_delete(cx, &mut attempt)
+            }) {
                 *msg = attempt;
                 if result == DeleteAction::Keep {
                     action = DeleteAction::Keep;
@@ -3033,7 +3158,7 @@ impl Rencord {
 
     pub fn typing(&mut self, channel: Id) -> bool {
         for i in self.interested(HookMask::TYPING) {
-            if self.invoke(i, |p, cx| p.typing(cx, channel)) == Some(false) {
+            if self.invoke(i, HookKind::Typing, |p, cx| p.typing(cx, channel)) == Some(false) {
                 return false;
             }
         }
@@ -3042,7 +3167,10 @@ impl Rencord {
 
     pub fn reply_mention(&mut self, channel: Id, author: Id) -> bool {
         for i in self.interested(HookMask::REPLY) {
-            if self.invoke(i, |p, cx| p.reply_mention(cx, channel, author)) == Some(false) {
+            if self.invoke(i, HookKind::Reply, |p, cx| {
+                p.reply_mention(cx, channel, author)
+            }) == Some(false)
+            {
                 return false;
             }
         }
@@ -3056,7 +3184,7 @@ impl Rencord {
             .iter()
             .filter(|e| e.active() && e.hook_mask.contains(HookMask::HEADER))
         {
-            if let Some(value) = e.read(self.me, None, |p, cx| {
+            if let Some(value) = e.read(HookKind::Header, self.me, None, |p, cx| {
                 p.message_header_names(cx, nick, username)
             }) {
                 return value;
@@ -3068,7 +3196,9 @@ impl Rencord {
     pub fn message_actions(&mut self, msg: &Message) -> Vec<(usize, MessageAction)> {
         let mut actions = Vec::new();
         for i in self.interested(HookMask::MESSAGE_MENU) {
-            if let Some(list) = self.invoke(i, |p, cx| p.message_actions(cx, msg)) {
+            if let Some(list) = self.invoke(i, HookKind::MessageActions, |p, cx| {
+                p.message_actions(cx, msg)
+            }) {
                 let mut ids = BTreeSet::new();
                 for action in list
                     .into_iter()
@@ -3101,13 +3231,15 @@ impl Rencord {
             return ActionOutcome::Nothing;
         }
         if !self
-            .invoke(index, |p, cx| p.message_actions(cx, msg))
+            .invoke(index, HookKind::MessageActions, |p, cx| {
+                p.message_actions(cx, msg)
+            })
             .is_some_and(|actions| actions.iter().any(|a| a.id == action))
         {
             return ActionOutcome::Nothing;
         }
         let mut attempt = msg.clone();
-        let Some(outcome) = self.invoke(index, |p, cx| {
+        let Some(outcome) = self.invoke(index, HookKind::MessageAction, |p, cx| {
             p.run_message_action(cx, action, &mut attempt)
         }) else {
             return ActionOutcome::Nothing;
@@ -3316,6 +3448,7 @@ mod lifecycle_tests {
             grants: BTreeSet::new(),
             generation: 0,
             stats: HookStats::default(),
+            metrics: Default::default(),
             last_service_error: None,
             read_fault: AtomicBool::new(false),
             crashed: None,
@@ -6069,5 +6202,17 @@ mod bulk_start_tests {
         r.enable_batch(&[1, 0]).unwrap();
         assert!(r.entries().iter().all(|e| e.enabled && e.desired_enabled));
         assert!(r.bulk_tasks.is_none());
+        assert!(r.entries()[0]
+            .hook_metrics()
+            .iter()
+            .any(|(kind, s)| *kind == HookKind::Start && s.calls == 1));
+        assert!(r.disable_batch(&[0]).is_err());
+        assert!(r.entries().iter().all(|e| e.enabled && e.desired_enabled));
+        r.disable_batch(&[0, 1]).unwrap();
+        assert!(r.entries().iter().all(|e| !e.enabled && !e.desired_enabled));
+        assert!(r.entries()[0]
+            .hook_metrics()
+            .iter()
+            .any(|(kind, s)| *kind == HookKind::Stop && s.calls == 1));
     }
 }

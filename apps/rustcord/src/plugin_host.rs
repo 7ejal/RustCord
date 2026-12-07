@@ -329,6 +329,25 @@ impl StoreView for View<'_> {
             content: &msg.content,
         })
     }
+    fn group_member(&self, channel: Id, user: Id) -> Option<UserView<'_>> {
+        if self.selected_channel() != Some(channel) {
+            return None;
+        }
+        let ch = self.visible_channel(channel)?;
+        if ch.kind != channel_kind::GROUP_DM {
+            return None;
+        }
+        let me = self.store.me.as_ref()?;
+        let member = if me.id == user {
+            me
+        } else {
+            ch.recipients.iter().find(|u| u.id == user)?
+        };
+        Some(UserView {
+            id: member.id,
+            username: &member.username,
+        })
+    }
     fn user(&self, id: Id) -> Option<UserView<'_>> {
         let user = self.visible_user(id)?;
         Some(UserView {

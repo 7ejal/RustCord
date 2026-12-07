@@ -300,6 +300,9 @@ pub trait StoreView {
     fn user(&self, _id: Id) -> Option<UserView<'_>> {
         None
     }
+    fn group_member(&self, _channel: Id, _user: Id) -> Option<UserView<'_>> {
+        None
+    }
     fn member(&self, _guild: Id, _user: Id) -> Option<MemberView<'_>> {
         None
     }

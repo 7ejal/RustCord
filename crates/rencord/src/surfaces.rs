@@ -37,6 +37,10 @@ pub enum Surface {
     FriendRow {
         user: Id,
     },
+    GroupMemberRow {
+        channel: Id,
+        user: Id,
+    },
     DmRow {
         channel: Id,
     },
@@ -76,7 +80,7 @@ impl Surface {
             }
             Self::ProfileBadges { user, guild } => MenuTarget::Profile { user, guild },
             Self::MemberRow { guild, user } => MenuTarget::Member { guild, user },
-            Self::FriendRow { user } => MenuTarget::User(user),
+            Self::FriendRow { user } | Self::GroupMemberRow { user, .. } => MenuTarget::User(user),
             Self::DmRow { channel }
             | Self::ChannelSidebar { channel }
             | Self::VoicePanel { channel }

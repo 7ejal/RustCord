@@ -170,6 +170,7 @@ impl Plugin for NativeSdkFixture {
                 }]
             }
             Surface::MemberRow { .. }
+            | Surface::GroupMemberRow { .. }
             | Surface::FriendRow { .. }
             | Surface::ProfileBadges { .. } => vec![SurfaceItem::Badge {
                 id: "badge",

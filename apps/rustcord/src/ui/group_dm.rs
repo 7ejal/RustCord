@@ -208,6 +208,23 @@ impl RustCord {
                         if ui.rect_contains_pointer(crown) {
                             resp.clone().on_hover_text("Group Owner");
                         }
+                        x = crown.right();
+                    }
+                    if let Some(text) =
+                        self.plugin_row_label(rencord::surfaces::Surface::GroupMemberRow {
+                            channel: ch,
+                            user: user.id,
+                        })
+                    {
+                        let galley =
+                            painter.layout_no_wrap(text, FontId::proportional(11.0), t.text_muted);
+                        if x + 5.0 + galley.size().x <= inner.right() - 4.0 {
+                            painter.galley(
+                                pos2(x + 5.0, y - galley.size().y / 2.0),
+                                galley,
+                                t.text_muted,
+                            );
+                        }
                     }
                     if let Some(sub) = &sub {
                         sub.paint(

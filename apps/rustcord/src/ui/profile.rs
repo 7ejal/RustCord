@@ -2690,6 +2690,9 @@ impl RustCord {
                 let frame = Frame::none().rounding(8.0).show(ui, |ui| {
                     ScrollArea::vertical().id_salt("account_menu_scroll").max_height(room).min_scrolled_height(room).auto_shrink([true, true]).show(ui, |ui| {
                         out = self.profile_card(ui, POPOUT_W, &me, None, bg, None, CardKind::Account, inset, &mut actions);
+                        let surface=rencord::surfaces::Surface::StatusPanel;
+                        if let Some(action)=self.plugin_surface_ui(ui,surface){actions.push(UiAction::PluginInteraction{surface,action});}
+
                         Frame::none().inner_margin(Margin { left: 16.0, right: 16.0, top: 9.0, bottom: 22.0 }).show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 12.0;
                             group(ui, &mut |ui| {

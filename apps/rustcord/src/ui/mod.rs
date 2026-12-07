@@ -303,6 +303,26 @@ impl RustCord {
         // Notices sit above the channel list and chat, right of the server list.
         let notice = self.voice_notice_shown();
         self.voice_notice_ui(ctx);
+        if self.captcha.is_none() && !self.prefs.streamer_mode {
+            let notices=self.rencord.visible_notices();
+            if !notices.is_empty(){
+                egui::TopBottomPanel::top("rencord_local_notices")
+                    .frame(Frame::none().fill(t.bg_secondary).inner_margin(8.0))
+                    .show(ctx,|ui|{
+                        for n in notices{
+                            ui.horizontal(|ui|{
+                                let color=match n.tone{
+                                    rencord::services::Tone::Danger=>t.danger,
+                                    rencord::services::Tone::Warning|rencord::services::Tone::Caution=>Color32::from_rgb(224,172,53),
+                                    _=>t.text_normal,
+                                };
+                                if ui.small_button("Dismiss").clicked(){self.rencord.dismiss_notice(n.token);}
+                                ui.label(RichText::new(format!("Local · {}: {}",n.plugin,n.text)).color(color));
+                            });
+                        }
+                    });
+            }
+        }
         let start = std::time::Instant::now();
         // Like Discord's, the channel list's right edge drags (the whole
         // sidebar 264–432 wide); the width is remembered.

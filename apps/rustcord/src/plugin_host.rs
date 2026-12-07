@@ -16,6 +16,7 @@ pub struct View<'a> {
     guild: Option<Id>,
     profiles: Option<&'a HashMap<(Id, Option<Id>), Result<UserProfile, String>>>,
     client_preferences: Option<ClientPreferencesView>,
+    theme: Option<ThemeView>,
     draft: Option<DraftView<'a>>,
     own_voice: Option<OwnVoiceView>,
 }
@@ -27,6 +28,7 @@ impl<'a> View<'a> {
             guild,
             profiles: None,
             client_preferences: None,
+            theme: None,
             draft: None,
             own_voice: None,
         }
@@ -42,6 +44,7 @@ impl<'a> View<'a> {
         self.client_preferences = Some(prefs);
         self
     }
+    pub fn with_theme(mut self, theme:ThemeView)->Self{self.theme=Some(theme);self}
     pub fn with_draft(mut self, draft: Option<DraftView<'a>>) -> Self {
         self.draft = draft;
         self
@@ -699,6 +702,7 @@ impl StoreView for View<'_> {
         self.store.me.as_ref()?;
         self.store.account_locale.as_deref()
     }
+    fn theme(&self)->Option<ThemeView>{self.store.me.as_ref()?;self.theme}
     fn client_preferences(&self) -> Option<ClientPreferencesView> {
         self.store.me.as_ref()?;
         self.client_preferences

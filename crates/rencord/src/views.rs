@@ -121,6 +121,29 @@ pub struct ClientPreferencesView {
     pub desktop_notifications: bool,
     pub streamer_mode: bool,
 }
+/// Effective native theme values, after user theme and accessibility resolution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ThemeView {
+    pub light: bool,
+    pub background: [u8; 4],
+    pub panel: [u8; 4],
+    pub text: [u8; 4],
+    pub muted: [u8; 4],
+    pub accent: [u8; 4],
+    pub danger: [u8; 4],
+    pub reduced_motion: bool,
+    pub high_contrast: bool,
+    pub chat_font_px: u8,
+    pub density: u8,
+}
+impl ThemeView {
+    pub fn revision(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.hash(&mut h);
+        h.finish()
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DraftView<'a> {
     pub channel: Id,

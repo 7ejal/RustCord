@@ -719,6 +719,14 @@ impl Store {
         Some(guild)
     }
 
+    /// Participant add/remove dispatches may repeat after resume. Invalidate
+    /// the optional count rather than inventing a delta or retaining user IDs.
+    pub fn scheduled_event_count_changed(&mut self,v:&Value)->Option<Id>{
+        let guild=Id::from_value(&v["guild_id"])?;
+        let event=Id::from_value(&v["guild_scheduled_event_id"])?;
+        self.scheduled_events.get_mut(&guild)?.get_mut(&event)?.user_count=None;
+        Some(guild)
+    }
     pub fn mark_guild_unavailable(&mut self,id:Id){
         if let Some(g)=self.guilds.get_mut(&id){g.guild.unavailable=true;}
         self.scheduled_events.remove(&id);

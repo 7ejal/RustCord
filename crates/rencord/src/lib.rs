@@ -13,6 +13,7 @@ pub mod commands;
 pub mod local_commands;
 pub mod message_hooks;
 pub mod presentation;
+pub mod notices;
 pub mod dependencies;
 pub mod descriptor;
 pub mod events;
@@ -303,6 +304,7 @@ pub struct Rencord {
     task_rejections: Vec<(Scope,TaskResult)>,
     timers: TimerPool,
     presentation:presentation::Presentation,
+    notices:notices::Notices,
     pub theme: ThemeConfig,
 }
 
@@ -514,7 +516,7 @@ impl Rencord {
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors, config_extra:file.extra,
-            path, me: None, connection:ConnectionState::Offline, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), task_rejections: Vec::new(), timers: TimerPool::default(), presentation:Default::default(), theme: file.theme,
+            path, me: None, connection:ConnectionState::Offline, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), task_rejections: Vec::new(), timers: TimerPool::default(), presentation:Default::default(), notices:Default::default(), theme: file.theme,
         };
         if migrated {
             if let Err(error) = r.try_save() {
@@ -784,6 +786,8 @@ impl Rencord {
         let tasks=RefCell::new(Vec::new());
         let timers=RefCell::new(Vec::new());
         let annotations=RefCell::new(Vec::new());
+        let notice_requests=RefCell::new(Vec::new());
+        let notice_allowed=self.me.is_some()&&self.granted(index,Capability::LocalNotification);
         let me=self.me;
         let storage_allowed=me.is_some() && self.granted(index,Capability::AccountStorage);
         let data=if storage_allowed {
@@ -792,7 +796,7 @@ impl Rencord {
         let sequence=self.event_sequence;
         let connection=self.connection;
         let result=self.entries[index].guarded(me,None,|p,cx| {
-            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,connection,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,clear_storage:&clear_storage,tasks:&tasks,timers:&timers,annotations:&annotations }))
+            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,connection,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,clear_storage:&clear_storage,tasks:&tasks,timers:&timers,annotations:&annotations,notice_requests:&notice_requests,notice_allowed }))
         });
         if !self.scope_valid(scope) {
             self.reconcile_dependencies();
@@ -805,6 +809,9 @@ impl Rencord {
             self.entries[index].last_service_error=Some("Account storage write rejected");
             // A failed persisted write must not launch related staged work.
             return Some(result);
+        }
+        for request in notice_requests.into_inner(){
+            if let Err(error)=self.notices.apply(scope,request,Instant::now()){self.entries[index].last_service_error=Some(error);}
         }
         for request in annotations.into_inner(){
             if let Err(error)=self.presentation.apply(scope,request){self.entries[index].last_service_error=Some(error);}
@@ -855,6 +862,7 @@ impl Rencord {
         self.tasks.cancel_invalid(valid);
         self.timers.cancel_invalid(valid);
         self.presentation.retain(valid);
+        self.notices.retain(valid);
         self.task_rejections.retain(|(scope,_)| valid(*scope));
     }
 
@@ -878,6 +886,14 @@ impl Rencord {
     pub fn pending_timers(&self, index: usize) -> usize { self.timers.pending_for(index) }
 
     /// Native update loop: only schedule repaint when there is pending work.
+    pub fn visible_notices(&self)->Vec<notices::RenderedNotice>{
+        self.notices.visible(Instant::now()).filter(|(token,_)|self.scope_valid(token.scope)&&self.granted(token.scope.plugin,Capability::LocalNotification))
+            .map(|(token,spec)|notices::RenderedNotice{token,plugin:self.entries[token.scope.plugin].meta.id,text:spec.text.clone(),tone:spec.tone}).take(4).collect()
+    }
+    pub fn dismiss_notice(&mut self,token:notices::NoticeToken){
+        self.notices.dismiss(token);
+    }
+
     pub fn poll_services(&mut self) -> Option<Duration> {
         self.poll_services_at(Instant::now())
     }
@@ -890,7 +906,8 @@ impl Rencord {
                 .is_some_and(|e| e.active() && e.generation == scope.activation) { continue; }
             self.scoped(scope.plugin,CallbackPhase::Timer,None,|p,cx|p.on_timer_scoped(cx,tag));
         }
-        let delay = self.timers.next_delay(now);
+        self.notices.expire(now);
+        let delay = self.timers.next_delay(now).into_iter().chain(self.notices.next_delay(now)).min();
         if tasks_pending || self.tasks.has_pending() || !self.task_rejections.is_empty() { Some(delay.unwrap_or(Duration::from_millis(50)).min(Duration::from_millis(50))) }
         else { delay }
     }

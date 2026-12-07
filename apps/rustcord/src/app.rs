@@ -1890,6 +1890,11 @@ impl RustCord {
                     self.emit_plugin_event(PluginEvent::ScheduledEventsChanged{guild});
                 }
             }
+            "GUILD_SCHEDULED_EVENT_USER_ADD"|"GUILD_SCHEDULED_EVENT_USER_REMOVE"=>{
+                if let Some(guild)=self.store.scheduled_event_count_changed(&d){
+                    self.emit_plugin_event(PluginEvent::ScheduledEventsChanged{guild});
+                }
+            }
             "GUILD_EMOJIS_UPDATE" | "GUILD_STICKERS_UPDATE" => {
                 if name == "GUILD_EMOJIS_UPDATE" { self.store.guild_emojis_update(&d); }
                 else { self.store.guild_stickers_update(&d); }
@@ -1935,7 +1940,7 @@ impl RustCord {
             "CHANNEL_CREATE" | "CHANNEL_UPDATE" | "THREAD_CREATE" | "THREAD_UPDATE" => {
                 let id = Id::from_value(&d["id"]);
                 let was_visible = id.is_some_and(|id| crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -1948,7 +1953,7 @@ impl RustCord {
                 self.store.upsert_channel(&d);
                 if let Some(channel) = id {
                     if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -1971,7 +1976,7 @@ impl RustCord {
             "CHANNEL_DELETE" | "THREAD_DELETE" => {
                 if let Some(id) = Id::from_value(&d["id"]) {
                     let was_visible = crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -2233,7 +2238,7 @@ impl RustCord {
     pub(crate) fn emit_plugin_event(&mut self, event: PluginEvent) {
         if !self.rencord.has_event_interest(event) && !self.rencord.needs_presentation_recheck(event) {return;}
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -2249,7 +2254,7 @@ impl RustCord {
     fn delete_message_locally(&mut self, channel: Id, id: Id) {
         self.rencord.invalidate_message_presentation(channel,id);
         let was_authorized = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -2378,7 +2383,7 @@ impl RustCord {
             self.subscribe_members(c);
         }
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -3364,7 +3369,7 @@ impl RustCord {
     pub fn run_local_plugin_command(&mut self,channel:Id,input:&str)->bool{
         use rencord::local_commands::LocalResult;
         let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
-            .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences());
+            .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme());
         match self.rencord.run_local_command(input,channel,&view){
             Ok(LocalResult::Noop)=>true,
             Ok(LocalResult::Text(text))=>{self.toast(text,false);true}
@@ -3531,7 +3536,7 @@ impl RustCord {
 
     pub fn run_plugin_action(&mut self, channel: Id, msg: Id, plugin: usize, action: &str) {
         if crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -3553,6 +3558,19 @@ impl RustCord {
         }
     }
 
+    pub fn plugin_theme(&self)->rencord::views::ThemeView{
+        rencord::views::ThemeView{
+            light:self.theme.light,background:self.theme.bg_primary.to_array(),
+            panel:self.theme.bg_secondary.to_array(),text:self.theme.text_normal.to_array(),
+            muted:self.theme.text_muted.to_array(),accent:self.theme.accent.to_array(),
+            danger:self.theme.danger.to_array(),
+            reduced_motion:crate::ui::REDUCED_MOTION.load(std::sync::atomic::Ordering::Relaxed),
+            high_contrast:if self.prefs.contrast_sync{crate::tray::system_high_contrast()}else{self.prefs.high_contrast},
+            chat_font_px:self.prefs.chat_font_size.round().clamp(12.0,24.0) as u8,
+            density:self.prefs.ui_density.min(2),
+        }
+    }
+
     /// Render bounded data-only contributions. Read-only rendering can queue
     /// an action for the normal native dispatcher; no host mutation in layout.
     pub fn plugin_surface_ui(&self,ui:&mut egui::Ui,surface:rencord::surfaces::Surface)
@@ -3560,7 +3578,7 @@ impl RustCord {
         use rencord::surfaces::{RenderedItem,Interaction,WidgetValue};
         use rencord::services::Tone;
         let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
-            .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences())
+            .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -3652,7 +3670,7 @@ impl RustCord {
 
     /// A single short local label, drawn only inside the unused portion of a native row.
     pub fn plugin_row_label(&self,surface:rencord::surfaces::Surface)->Option<String>{
-        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_theme(self.plugin_theme());
         self.rencord.surface_items(surface,&view).into_iter().find_map(|item|match item{
             rencord::surfaces::RenderedItem::Label{plugin,text,..}|rencord::surfaces::RenderedItem::Badge{plugin,text,..}=>{
                 Some(format!("Local · {}: {}",plugin,text.chars().take(32).collect::<String>()))
@@ -3672,7 +3690,7 @@ impl RustCord {
             Interaction::Command(token)=>self.run_plugin_menu_command(surface.target(),token),
             Interaction::Input{token,value}=>{
                 let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
-                    .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences())
+                    .with_profiles(&self.profiles).with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
                     .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView{channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf}))
                     .with_draft(self.current_channel.map(|channel|rencord::views::DraftView{channel,text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),upload_count:self.uploads.get(&channel).map_or(0,Vec::len)}));
                 match self.rencord.run_widget_input(token,value,&view){
@@ -3687,7 +3705,7 @@ impl RustCord {
 
     pub fn run_plugin_menu_command(&mut self, target: rencord::commands::MenuTarget, token: rencord::commands::CommandToken) {
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
-            .with_client_preferences(self.prefs.plugin_preferences())
+            .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }))
@@ -3795,7 +3813,7 @@ impl RustCord {
             let Some(ticket)=self.plugin_preference_approval.take() else{return;};
             if !approved{return;}
             let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
-                .with_client_preferences(self.prefs.plugin_preferences())
+                .with_client_preferences(self.prefs.plugin_preferences()).with_theme(self.plugin_theme())
             .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
                 channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
             }));

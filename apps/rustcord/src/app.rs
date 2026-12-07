@@ -3616,7 +3616,7 @@ impl RustCord {
             }
             return picked;
         }
-        ui.horizontal_wrapped(|ui|{
+        let draw=|ui:&mut egui::Ui|{
             for item in items {
                 match item {
                     RenderedItem::Label{plugin,id,text,tone}=>{
@@ -3625,13 +3625,13 @@ impl RustCord {
                             Tone::Caution=>egui::Color32::from_rgb(224,172,53),
                             Tone::Warning=>egui::Color32::from_rgb(240,128,48),Tone::Danger=>self.theme.danger,
                         };
-                        ui.push_id((plugin,id),|ui|{ui.label(egui::RichText::new(text).size(12.0).color(color));});
+                        ui.push_id((plugin,id),|ui|{ui.add(egui::Label::new(egui::RichText::new(text).size(12.0).color(color)).truncate());});
                     }
                     RenderedItem::Button{plugin,id,token}=>{
-                        if ui.push_id((plugin,id),|ui|ui.small_button(token.label()).clicked()).inner{picked=Some(Interaction::Command(token));}
+                        if ui.push_id((plugin,id),|ui|ui.add(egui::Button::new(token.label()).small().truncate()).on_hover_text(token.label()).clicked()).inner{picked=Some(Interaction::Command(token));}
                     }
                     RenderedItem::Group{plugin,id,label}=>{
-                        ui.push_id((plugin,id),|ui|{ui.strong(label);});
+                        ui.push_id((plugin,id),|ui|{ui.add(egui::Label::new(egui::RichText::new(label).strong()).truncate());});
                     }
                     RenderedItem::Separator{plugin,id}=>{
                         ui.push_id((plugin,id),|ui|{ui.separator();});
@@ -3640,12 +3640,12 @@ impl RustCord {
                         ui.push_id((plugin,id),|ui|{
                             if let Some(token)=token {
                                 // A visible accessible label accompanies the host-owned icon.
-                                if ui.small_button(format!("{} {}",icon.glyph(),token.label())).on_hover_text(tooltip).clicked(){picked=Some(Interaction::Command(token));}
+                                if ui.add(egui::Button::new(format!("{} {}",icon.glyph(),token.label())).small().truncate()).on_hover_text(tooltip).clicked(){picked=Some(Interaction::Command(token));}
                             }else{ui.label(icon.glyph()).on_hover_text(tooltip);}
                         });
                     }
                     RenderedItem::Link{plugin,id,token}=>{
-                        if ui.push_id((plugin,id),|ui|ui.link(token.label()).clicked()).inner{picked=Some(Interaction::Command(token));}
+                        if ui.push_id((plugin,id),|ui|ui.add(egui::Label::new(egui::RichText::new(token.label()).color(self.theme.text_link).underline()).truncate().sense(egui::Sense::click())).on_hover_text(token.label()).clicked()).inner{picked=Some(Interaction::Command(token));}
                     }
                     RenderedItem::Toggle{plugin,id,label,checked,token}=>{
                         let mut value=checked;
@@ -3660,8 +3660,8 @@ impl RustCord {
                         if edits.0!=revision{edits.0=revision;edits.1.clear();}
                         let mut text=edits.1.remove(&key).unwrap_or(value);
                         ui.push_id(key,|ui|{
-                            ui.label(label);
-                            ui.add(egui::TextEdit::singleline(&mut text).desired_width(120.0).char_limit(max_bytes));
+                            ui.add(egui::Label::new(label).truncate());
+                            ui.add(egui::TextEdit::singleline(&mut text).desired_width(ui.available_width().min(160.0)).char_limit(max_bytes));
                             while text.len()>max_bytes{text.pop();}
                             if ui.button("Apply").clicked(){
                                 picked=Some(Interaction::Input{token,value:WidgetValue::Text(text.clone())});
@@ -3672,12 +3672,22 @@ impl RustCord {
                     }
                     RenderedItem::Badge{plugin,id,text,tooltip}=>{
                         ui.push_id((plugin,id),|ui|{
-                            ui.label(egui::RichText::new(format!("Local: {text}")).size(11.0).color(self.theme.text_muted))
+                            ui.add(egui::Label::new(egui::RichText::new(format!("Local: {text}")).size(11.0).color(self.theme.text_muted)).truncate())
                                 .on_hover_text(format!("{plugin}: {tooltip}"));
                         });
                     }
                 }
             }
+        };
+        ui.push_id(surface,|ui|{
+            if matches!(surface,rencord::surfaces::Surface::ComposerFooter{..}){
+                ui.menu_button("Plugin controls", |ui| {
+                    ui.set_min_width(180.0);
+                    ui.set_max_width(260.0);
+                    egui::ScrollArea::vertical().id_salt("plugin_composer_controls").max_height(240.0).auto_shrink([false,true])
+                        .show(ui,|ui|{draw(ui);});
+                });
+            }else{draw(ui);}
         });
         picked
     }

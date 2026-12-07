@@ -59,6 +59,7 @@ impl Plugin for NativeSdkFixture {
         path: &str,
         _: &Arguments,
     ) -> LocalResult {
+        log::info!("SDK fixture local command: {path}");
         if path != "probe" {
             return LocalResult::Noop;
         }
@@ -105,6 +106,7 @@ impl Plugin for NativeSdkFixture {
         _: MenuTarget,
         id: &str,
     ) -> Option<HostAction> {
+        log::info!("SDK fixture menu command: {id}");
         match id {
             "notice" => {
                 let _ = cx.show_notice(NoticeSpec {
@@ -188,6 +190,7 @@ impl Plugin for NativeSdkFixture {
         _: &str,
         value: &WidgetValue,
     ) -> LocalResult {
+        log::info!("SDK fixture widget interaction: {}",match value{WidgetValue::Toggle(_)=>"toggle",WidgetValue::Text(_)=>"text"});
         match value {
             WidgetValue::Toggle(v) => {
                 self.checked = *v;

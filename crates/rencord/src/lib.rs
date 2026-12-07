@@ -720,6 +720,9 @@ impl Rencord {
                 Event::PermissionsChanged {guild} => view.guild(guild).is_some(),
                 Event::VoiceConnectionChanged {channel} => channel.is_none_or(|id|view.voice(id).is_some_and(|v|v.participants.contains(&self.me.unwrap()))),
                 Event::Ready {..} => self.connection==ConnectionState::Ready,
+                Event::ClientPreferencesChanged=>view.client_preferences().is_some(),
+                Event::OwnMediaStateChanged=>true,
+                Event::DraftChanged{channel}=>view.selected_channel()==Some(channel)&&view.draft().is_some_and(|d|d.channel==channel),
                 Event::ChannelListChanged | Event::GuildListChanged | Event::RelationshipListChanged |
                     Event::AccountSettingsChanged | Event::StoreRefreshed | Event::ThemeChanged => true,
                 Event::AccountChanged { .. } | Event::ConnectionChanged { .. } => unreachable!(),
@@ -972,7 +975,7 @@ impl Rencord {
     pub fn user_commands(&self, target: UserTarget) -> Vec<(usize, u64, u64, UserCommand)> {
         if self.me.is_none() || target.user.0 == 0 { return Vec::new(); }
         self.entries.iter().enumerate().filter(|(_, e)| e.active())
-            .flat_map(|(i, e)| e.user_commands.iter().filter(move |c| self.granted(i, c.capability))
+            .flat_map(|(i, e)| e.user_commands.iter().filter(move |c| c.capability!=Capability::LocalPreferenceWrite && self.granted(i, c.capability))
                 .take(16).cloned().map(move |c| (i, self.account_generation, e.generation, c)))
             .take(32).collect()
     }
@@ -984,7 +987,7 @@ impl Rencord {
         let entry = self.entries.get(index)?;
         if !entry.enabled || entry.generation != activation { return None; }
         let cap = entry.user_commands.iter().find(|c| c.id == command)?.capability;
-        if !self.granted(index, cap) { return None; }
+        if cap==Capability::LocalPreferenceWrite || !self.granted(index, cap) { return None; }
         let result = self.scoped(index,CallbackPhase::Command,None,|p,cx| p.run_user_command_scoped(cx,command,target)).flatten();
         self.reconcile_dependencies();
         self.cancel_stale_tasks();
@@ -1026,6 +1029,38 @@ impl Rencord {
         let action = self.scoped(token.index,CallbackPhase::Command,Some(store),|p,cx| p.run_menu_command_scoped(cx,target,token.command.id))??;
         (action.capability() == token.command.capability && action.validate() &&
             self.granted(token.index, token.command.capability)).then_some(action)
+    }
+
+    /// Execute a preference command through a separate, host-owned confirmation
+    /// path. Other command types continue using run_menu_command.
+    pub fn request_preference(&mut self,token:CommandToken,target:MenuTarget,store:&dyn StoreView)
+        ->Option<services::PreferenceApproval> {
+        if token.command.capability!=Capability::LocalPreferenceWrite{return None;}
+        let HostAction::RequestPreference(change)=self.run_menu_command(token,target,store)? else{return None;};
+        let previous=change.key.read(store.client_preferences()?);
+        if previous==change.value{return None;}
+        Some(services::PreferenceApproval {
+            index:token.index,account:token.account,activation:token.generation,target,
+            change,previous,expires:Instant::now()+Duration::from_secs(60),
+        })
+    }
+
+    pub fn preference_requester(&self,ticket:&services::PreferenceApproval)->Option<&str>{
+        let e=self.entries.get(ticket.index)?;
+        (self.account_generation==ticket.account&&e.active()&&e.generation==ticket.activation&&
+            self.granted(ticket.index,Capability::LocalPreferenceWrite)&&Instant::now()<ticket.expires)
+            .then_some(e.meta.name)
+    }
+
+    /// Consumes the ticket after a real host confirmation. Rechecks the
+    /// capability, target, account and current value, preventing stale writes.
+    pub fn confirm_preference(&mut self,ticket:services::PreferenceApproval,store:&dyn StoreView)
+        ->Option<services::PreferenceChange>{
+        self.drain_read_faults();
+        self.preference_requester(&ticket)?;
+        if self.me.is_none()||store.current_user().map(|u|u.id)!=self.me||!ticket.target.visible(store)||
+            ticket.change.key.read(store.client_preferences()?)!=ticket.previous{return None;}
+        Some(ticket.change)
     }
 
     pub fn surface_items(&self, surface: Surface, store: &dyn StoreView) -> Vec<RenderedItem> {
@@ -2672,5 +2707,62 @@ mod phase_b_event_tests {
         r.set_enabled(0,false).unwrap();
         r.set_connection(ConnectionState::Connecting);
         assert_eq!(log.lock().unwrap().len(),n);
+    }
+}
+
+#[cfg(test)]
+mod phase_b_preference_tests {
+    use super::*;
+    use crate::events::{UserView,ChannelView,GuildView,MessageView};
+    use crate::services::{LocalPreference,PreferenceChange};
+    use crate::views::ClientPreferencesView;
+    struct Probe;
+    impl Plugin for Probe {
+        fn meta(&self)->PluginMeta{PluginMeta{id:"PreferenceProbe",name:"PreferenceProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:true}}
+        fn capabilities(&self)->&'static [Capability]{&[Capability::LocalPreferenceWrite]}
+        fn menu_commands(&self,_:&Cx,_:MenuTarget)->Vec<MenuCommand>{
+            vec![MenuCommand{id:"clock",label:"Clock",capability:Capability::LocalPreferenceWrite}]
+        }
+        fn run_menu_command(&mut self,_:&Cx,_:MenuTarget,_:&str)->Option<HostAction>{
+            Some(HostAction::RequestPreference(PreferenceChange{key:LocalPreference::Hour24,value:true}))
+        }
+    }
+    struct View {account:Id,visible:bool,hour24:bool}
+    impl StoreView for View {
+        fn current_user(&self)->Option<UserView<'_>>{Some(UserView{id:self.account,username:"test"})}
+        fn selected_channel(&self)->Option<Id>{self.visible.then_some(Id(5))}
+        fn selected_guild(&self)->Option<Id>{None}
+        fn channel(&self,id:Id)->Option<ChannelView<'_>>{(self.visible&&id==Id(5)).then_some(ChannelView{id,guild:None,name:None,kind:1})}
+        fn guild(&self,_:Id)->Option<GuildView<'_>>{None}
+        fn message(&self,_:Id,_:Id)->Option<MessageView<'_>>{None}
+        fn client_preferences(&self)->Option<ClientPreferencesView>{
+            Some(ClientPreferencesView{reduced_motion:false,high_contrast:false,hour24:self.hour24,spellcheck:false,desktop_notifications:false,streamer_mode:false})
+        }
+    }
+    #[test]
+    fn preference_approval_is_scoped_and_rechecks_stale_requests(){
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe)]);
+        r.set_me(Some(Id(1)));
+        let view=View{account:Id(1),visible:true,hour24:false};
+        let target=MenuTarget::Channel(Id(5));
+        assert!(r.menu_commands(target,&view).is_empty());
+        r.set_grant(0,Capability::LocalPreferenceWrite,true).unwrap();
+        let token=r.menu_commands(target,&view)[0];
+        let ticket=r.request_preference(token,target,&view).unwrap();
+        assert!(!ticket.previous());
+        assert_eq!(r.preference_requester(&ticket),Some("PreferenceProbe"));
+        assert_eq!(r.confirm_preference(ticket,&view),Some(PreferenceChange{key:LocalPreference::Hour24,value:true}));
+        let ticket=r.request_preference(token,target,&view).unwrap();
+        assert!(r.confirm_preference(ticket,&View{hour24:true,..view}).is_none());
+        let ticket=r.request_preference(token,target,&view).unwrap();
+        assert!(r.confirm_preference(ticket,&View{visible:false,..view}).is_none());
+        let ticket=r.request_preference(token,target,&view).unwrap();
+        r.set_grant(0,Capability::LocalPreferenceWrite,false).unwrap();
+        assert!(r.confirm_preference(ticket,&view).is_none());
+        r.set_grant(0,Capability::LocalPreferenceWrite,true).unwrap();
+        let token=r.menu_commands(target,&view)[0];
+        let ticket=r.request_preference(token,target,&view).unwrap();
+        r.set_me(Some(Id(2)));
+        assert!(r.confirm_preference(ticket,&View{account:Id(2),..view}).is_none());
     }
 }

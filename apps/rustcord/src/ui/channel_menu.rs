@@ -64,6 +64,9 @@ impl RustCord {
         };
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),

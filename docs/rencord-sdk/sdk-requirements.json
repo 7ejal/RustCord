@@ -200,17 +200,17 @@
       "reference": "UserSettings \u2014 UserSettings.ts",
       "baseline": "Partial: account preference subset",
       "target": "Typed user and application preferences, read-only by default; explicit confirmation and normal authorization for supported mutations",
-      "status": "partial",
+      "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
       "verification_evidence": [
         {
           "environment": "main-server isolated native-sdk worktree",
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store/adapter plugin_host:: tests",
-          "result": "113 Rencord, 57 Discord, 7 adapter tests passed",
+          "result": "114 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "Full native application not compiled; host wiring source parsed only."
         }
       ],
-      "note": "Expanded read-only domain views and typed lifecycle/events implemented in Phase B. Preference writes, remaining applicable host domain sources and full native verification are open."
+      "note": "Read-only supported preferences plus confirmed local display writes; full native UI validation pending."
     },
     {
       "id": "SDK-19",
@@ -233,11 +233,11 @@
         {
           "environment": "main-server isolated native-sdk worktree",
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store/adapter plugin_host:: tests",
-          "result": "113 Rencord, 57 Discord, 7 adapter tests passed",
+          "result": "114 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "Full native application not compiled; host wiring source parsed only."
         }
       ],
-      "note": "Expanded read-only domain views and typed lifecycle/events implemented in Phase B. Preference writes, remaining applicable host domain sources and full native verification are open."
+      "note": "Expanded supported domain views and typed events; scheduled-event host data not retained, richer host integration and native verification pending."
     },
     {
       "id": "SDK-21",

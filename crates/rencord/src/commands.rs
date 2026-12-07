@@ -49,6 +49,9 @@ pub struct CommandToken {
     pub(crate) command: MenuCommand,
 }
 impl CommandToken {
+    pub fn capability(self) -> Capability {
+        self.command.capability
+    }
     pub fn label(self) -> &'static str {
         self.command.label
     }

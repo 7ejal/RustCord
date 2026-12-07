@@ -17,6 +17,7 @@ pub struct View<'a> {
     profiles: Option<&'a HashMap<(Id, Option<Id>), Result<UserProfile, String>>>,
     client_preferences: Option<ClientPreferencesView>,
     draft: Option<DraftView<'a>>,
+    own_voice: Option<OwnVoiceView>,
 }
 impl<'a> View<'a> {
     pub fn new(store: &'a Store, channel: Option<Id>, guild: Option<Id>) -> Self {
@@ -27,6 +28,7 @@ impl<'a> View<'a> {
             profiles: None,
             client_preferences: None,
             draft: None,
+            own_voice: None,
         }
     }
     pub fn with_profiles(
@@ -42,6 +44,10 @@ impl<'a> View<'a> {
     }
     pub fn with_draft(mut self, draft: Option<DraftView<'a>>) -> Self {
         self.draft = draft;
+        self
+    }
+    pub fn with_own_voice(mut self, voice: Option<OwnVoiceView>) -> Self {
+        self.own_voice = voice;
         self
     }
     fn visible_channel(&self, id: Id) -> Option<&Channel> {
@@ -601,6 +607,46 @@ impl StoreView for View<'_> {
             pinned_dm: ch.guild_id.is_none() && self.store.pinned_dms.contains(&channel),
         })
     }
+    fn thread(&self, channel: Id) -> Option<ThreadView<'_>> {
+        let ch = self.visible_channel(channel)?;
+        if !channel_kind::is_thread(ch.kind) {
+            return None;
+        }
+        let parent = ch.parent_id?;
+        self.visible_channel(parent)?;
+        let meta = ch.thread_metadata.as_ref()?;
+        Some(ThreadView {
+            channel,
+            parent,
+            archived: meta.archived,
+            locked: meta.locked,
+            joined: self.store.joined_threads.contains(&channel),
+            message_count: ch.message_count,
+            created_at: meta.create_timestamp.as_deref(),
+        })
+    }
+    fn embeds(&self, channel: Id, message: Id, page: IndexPage) -> Option<Vec<EmbedView<'_>>> {
+        let m = self.visible_message(channel, message)?;
+        Some(page.collect(m.embeds.iter().map(|e| EmbedView {
+            kind: e.kind.as_deref(),
+            title: e.title.as_deref(),
+            description: e.description.as_deref(),
+            image_size: e.image.as_ref().and_then(|m| Some((m.width?, m.height?))),
+            video_size: e.video.as_ref().and_then(|m| Some((m.width?, m.height?))),
+            field_count: e.fields.len(),
+        })))
+    }
+    fn own_voice(&self) -> Option<OwnVoiceView> {
+        self.store.me.as_ref()?;
+        let v = self.own_voice?;
+        let ch = self.visible_channel(v.channel)?;
+        if !channel_kind::is_voice(ch.kind)
+            && !matches!(ch.kind, channel_kind::DM | channel_kind::GROUP_DM)
+        {
+            return None;
+        }
+        Some(v)
+    }
     fn account_locale(&self) -> Option<&str> {
         self.store.me.as_ref()?;
         self.store.account_locale.as_deref()
@@ -1109,5 +1155,72 @@ mod phase_b_client_view_tests {
         assert!(!store.typing.contains_key(&Id(10)));
         assert_eq!(store.typing[&Id(20)].len(), 1);
         assert!(store.expire_typing(now).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod phase_b_thread_media_tests {
+    use super::*;
+    use crate::store::ChannelMessages;
+    use serde_json::json;
+    #[test]
+    fn thread_and_embed_metadata_respect_access_and_loaded_state() {
+        let mut store = Store::default();
+        store.me = Some(User {
+            id: Id(1),
+            username: "demo".into(),
+            ..Default::default()
+        });
+        let guild=store.upsert_guild(&json!({
+            "id":"500","name":"Guild",
+            "roles":[{"id":"500","name":"everyone","permissions":"66560","position":0}],
+            "channels":[{"id":"10","type":0,"name":"parent"},{"id":"12","type":2,"name":"voice"}]
+        })).unwrap();
+        store.my_roles.insert(guild, vec![]);
+        store.upsert_channel(&json!({"id":"11","type":12,"guild_id":"500","parent_id":"10","thread_metadata":{"archived":false,"locked":true},"message_count":7}));
+        store.messages.insert(Id(11),ChannelMessages{loaded:true,list:vec![serde_json::from_value(json!({"id":"20","channel_id":"11","embeds":[{"type":"image","title":"Visible","image":{"url":"https://example.invalid/signed","width":400,"height":300}}]})).unwrap()],..Default::default()});
+        let page = IndexPage {
+            offset: 0,
+            limit: 100,
+        };
+        let view = View::new(&store, Some(Id(10)), Some(guild));
+        assert!(view.thread(Id(11)).is_none());
+        assert!(view.embeds(Id(11), Id(20), page).is_none());
+        store.joined_threads.insert(Id(11));
+        let view = View::new(&store, Some(Id(10)), Some(guild));
+        let thread = view.thread(Id(11)).unwrap();
+        assert!(thread.joined && thread.locked);
+        assert_eq!(thread.message_count, Some(7));
+        assert_eq!(
+            view.embeds(Id(11), Id(20), page).unwrap()[0].image_size,
+            Some((400, 300))
+        );
+        let voice = OwnVoiceView {
+            channel: Id(12),
+            connected: true,
+            muted: false,
+            deafened: false,
+        };
+        assert_eq!(
+            View::new(&store, Some(Id(10)), Some(guild))
+                .with_own_voice(Some(voice))
+                .own_voice(),
+            Some(voice)
+        );
+        assert!(View::new(&store, Some(Id(10)), Some(guild))
+            .with_own_voice(Some(OwnVoiceView {
+                channel: Id(11),
+                ..voice
+            }))
+            .own_voice()
+            .is_none());
+        store.messages.get_mut(&Id(11)).unwrap().stale = true;
+        assert!(View::new(&store, Some(Id(10)), Some(guild))
+            .embeds(Id(11), Id(20), page)
+            .is_none());
+        store.joined_threads.clear();
+        assert!(View::new(&store, Some(Id(10)), Some(guild))
+            .thread(Id(11))
+            .is_none());
     }
 }

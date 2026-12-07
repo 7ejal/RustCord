@@ -639,20 +639,25 @@ pub fn windows_title_bar(dir: Option<&Path>) -> bool {
 }
 
 pub fn save_prefs(dir: Option<&Path>, prefs: &LocalPrefs) {
-    let Some(d) = dir else { return };
-    let Ok(now) = serde_json::to_value(prefs) else { return };
-    let f = d.join("prefs.json");
-    let Ok(mut seen) = PREFS_SEEN.lock() else { return };
-    let on_disk = std::fs::read_to_string(&f).ok().and_then(|s| serde_json::from_str(&s).ok());
-    let merged = merge_changed(on_disk, seen.as_ref(), &now);
-    let _ = std::fs::create_dir_all(d);
-    if let Ok(s) = serde_json::to_string_pretty(&merged) {
-        // Written whole then renamed, so a crash never leaves half a file.
-        let tmp = f.with_extension("json.tmp");
-        if std::fs::write(&tmp, s).is_ok() && std::fs::rename(&tmp, &f).is_ok() {
-            *seen = Some(now);
-        }
-    }
+    let _=try_save_prefs(dir,prefs);
+}
+
+/// Same existing merge semantics, but lets a host-mediated mutation report
+/// an actual failure and roll back its in-memory preference.
+pub fn try_save_prefs(dir:Option<&Path>,prefs:&LocalPrefs)->Result<(),String>{
+    let d=dir.ok_or("Local preference storage unavailable")?;
+    let now=serde_json::to_value(prefs).map_err(|e|e.to_string())?;
+    let f=d.join("prefs.json");
+    let mut seen=PREFS_SEEN.lock().map_err(|_|"Preference storage unavailable")?;
+    let on_disk=std::fs::read_to_string(&f).ok().and_then(|s|serde_json::from_str(&s).ok());
+    let merged=merge_changed(on_disk,seen.as_ref(),&now);
+    std::fs::create_dir_all(d).map_err(|e|e.to_string())?;
+    let bytes=serde_json::to_string_pretty(&merged).map_err(|e|e.to_string())?;
+    let tmp=f.with_extension("json.tmp");
+    std::fs::write(&tmp,bytes).map_err(|e|e.to_string())?;
+    std::fs::rename(&tmp,&f).map_err(|e|e.to_string())?;
+    *seen=Some(now);
+    Ok(())
 }
 
 /// `on_disk` with the fields of `now` that differ from `seen` (all of `now`

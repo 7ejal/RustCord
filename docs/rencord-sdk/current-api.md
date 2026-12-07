@@ -90,3 +90,24 @@ individual catalog verification are tracked in the
   host services include preference writes, richer actual media state, draft
   selection/shortcuts and effective theme/style APIs. Unsupported or not-yet-
   loaded data remains unavailable rather than fabricated.
+
+### Phase B follow-up
+- LocalPreferenceWrite is denied by default. A contextual command may request
+  Hour24 or ReducedMotion; the native host displays requester, old and new
+  values and requires confirmation. A consumed 60-second approval ticket is
+  bound to account, activation, capability, target and previous value. A host
+  persistence error reverts the in-memory change. Reduced motion cannot be
+  changed while following OS settings. Legacy user commands do not support
+  this path. No security/privacy/account-server writes or raw settings RPC.
+- StoreView adds thread(), embeds(), own_voice(); all use current visibility
+  checks. No signed media URLs, raw media, voice session secrets or tokens.
+- ClientPreferencesChanged, OwnMediaStateChanged and DraftChanged are
+  subscription-driven frame-coalesced invalidations. Draft fingerprint checks
+  only the selected channel and do not persist content. Initial snapshots
+  establish baselines; no event on unrelated account switch.
+- Scheduled-event data is not currently retained by the native client (the
+  compact gateway explicitly drops guild_scheduled_events). It is unsupported
+  until the host implements an authoritative scheduled-event store; no
+  speculative data or requests added. Fine-grained draft selection, effective
+  theme/appearance and richer media services remain their corresponding later
+  phase integration tasks.

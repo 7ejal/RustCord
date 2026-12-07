@@ -248,3 +248,12 @@ preference notifications; SDK-20 remaining domain views when legitimate
 host sources exist (e.g. media state, thread/event metadata, precise
 draft selection), full native event verification. No claim that every
 private upstream store has an equivalent or that Phase B is certified.
+
+## Phase B follow-up: preference writes and remaining supported store domains
+Implemented confirmed local display preference changes, thread and embed
+metadata, actual own voice state and subscriber-only coalesced draft,
+preference and media invalidations. Tests: 114 Rencord + 57 Discord + 8
+actual Store/adapter = 179 local passes. Native application source parsed,
+not built; native dialog and event-loop verification remains unverified.
+Scheduled events are not supported by the current host; compact gateway
+drops their data. No new catalog ports and no CI dispatch.

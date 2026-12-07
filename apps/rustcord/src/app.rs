@@ -188,6 +188,10 @@ pub struct RustCord {
     pub reply: Option<ReplyTarget>,
     pub last_typing_sent: Option<(Id, Instant)>,
     plugin_typing_poll: Option<Instant>,
+    plugin_preference_approval: Option<rencord::services::PreferenceApproval>,
+    plugin_prefs_snapshot:Option<(u64,rencord::views::ClientPreferencesView)>,
+    plugin_voice_snapshot:Option<(u64,Option<rencord::views::OwnVoiceView>)>,
+    plugin_draft_snapshot:Option<(u64,Id,u64)>,
     pub editing: Option<EditState>,
     pub context_menu: Option<ContextMenu>,
     pub revealed: HashSet<(Id, usize)>,
@@ -655,6 +659,10 @@ impl RustCord {
             reply: None,
             last_typing_sent: None,
             plugin_typing_poll:None,
+            plugin_preference_approval:None,
+            plugin_prefs_snapshot:None,
+            plugin_voice_snapshot:None,
+            plugin_draft_snapshot:None,
             editing: None,
             context_menu: None,
             revealed: HashSet::new(),
@@ -1405,6 +1413,10 @@ impl RustCord {
         self.profiles.clear();
         self.profile_requested.clear();
         self.plugin_typing_poll=None;
+        self.plugin_preference_approval=None;
+        self.plugin_prefs_snapshot=None;
+        self.plugin_voice_snapshot=None;
+        self.plugin_draft_snapshot=None;
         self.registry.clear();
         self.registry_asked.clear();
         self.registry_wanted.borrow_mut().clear();
@@ -1911,6 +1923,9 @@ impl RustCord {
                 let id = Id::from_value(&d["id"]);
                 let was_visible = id.is_some_and(|id| crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
@@ -1921,6 +1936,9 @@ impl RustCord {
                 if let Some(channel) = id {
                     if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
@@ -1941,6 +1959,9 @@ impl RustCord {
                 if let Some(id) = Id::from_value(&d["id"]) {
                     let was_visible = crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
@@ -2199,6 +2220,9 @@ impl RustCord {
         if !self.rencord.has_event_interest(event) {return;}
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
@@ -2211,6 +2235,9 @@ impl RustCord {
     fn delete_message_locally(&mut self, channel: Id, id: Id) {
         let was_authorized = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
@@ -2337,6 +2364,9 @@ impl RustCord {
         }
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
@@ -3458,6 +3488,9 @@ impl RustCord {
     pub fn run_plugin_action(&mut self, channel: Id, msg: Id, plugin: usize, action: &str) {
         if crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
@@ -3482,6 +3515,9 @@ impl RustCord {
         use rencord::services::Tone;
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
@@ -3518,12 +3554,21 @@ impl RustCord {
     pub fn run_plugin_menu_command(&mut self, target: rencord::commands::MenuTarget, token: rencord::commands::CommandToken) {
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild).with_profiles(&self.profiles)
             .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }))
             .with_draft(self.current_channel.map(|channel|rencord::views::DraftView {
                 channel,
                 text:self.drafts.get(&channel).map(String::as_str).unwrap_or(""),
                 reply:self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg),
                 upload_count:self.uploads.get(&channel).map_or(0,Vec::len),
             }));
+        if token.capability()==rencord::services::Capability::LocalPreferenceWrite {
+            if self.plugin_preference_approval.is_none() {
+                self.plugin_preference_approval=self.rencord.request_preference(token,target,&view);
+            }
+            return;
+        }
         let action = self.rencord.run_menu_command(token, target, &view);
         self.apply_plugin_host_action(action);
     }
@@ -3533,6 +3578,7 @@ impl RustCord {
             Some(rencord::services::HostAction::CopyText(text)) => self.ctx.copy_text(text),
             Some(rencord::services::HostAction::OpenUrl(url)) => self.ctx.open_url(egui::OpenUrl::new_tab(url)),
             Some(rencord::services::HostAction::Notify(text)) => self.toast(text, false),
+            Some(rencord::services::HostAction::RequestPreference(_))=>self.toast("Preference changes require a confirmed native request.",true),
             None => self.toast("Plugin action is no longer available.", true),
         }
     }
@@ -3541,6 +3587,102 @@ impl RustCord {
         let Some(target) = crate::plugin_host::user_target(&self.store, user, guild) else { return };
         let action = self.rencord.run_user_command(index, account, activation, command, target);
         self.apply_plugin_host_action(action);
+    }
+
+    /// Snapshot only subscribed local state, once per frame after native UI.
+    /// Initial snapshots are baselines, not synthetic change notifications.
+    fn plugin_local_changes(&mut self){
+        use std::hash::{Hash,Hasher};
+        use rencord::views::OwnVoiceView;
+        let generation=self.rencord.account_generation();
+        if self.store.me_id().is_none(){
+            self.plugin_prefs_snapshot=None;
+            self.plugin_voice_snapshot=None;
+            self.plugin_draft_snapshot=None;
+            return;
+        }
+        if self.rencord.has_event_interest(PluginEvent::ClientPreferencesChanged){
+            let value=self.prefs.plugin_preferences();
+            let old=self.plugin_prefs_snapshot.replace((generation,value));
+            if old.is_some_and(|(account,old)|account==generation&&old!=value){
+                self.emit_plugin_event(PluginEvent::ClientPreferencesChanged);
+            }
+        }else{self.plugin_prefs_snapshot=None;}
+        if self.rencord.has_event_interest(PluginEvent::OwnMediaStateChanged){
+            let value=self.voice.as_ref().and_then(|v|{
+                let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
+                    .with_own_voice(Some(OwnVoiceView{channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf}));
+                view.own_voice()
+            });
+            let old=self.plugin_voice_snapshot.replace((generation,value));
+            if old.is_some_and(|(account,old)|account==generation&&old!=value){
+                self.emit_plugin_event(PluginEvent::OwnMediaStateChanged);
+            }
+        }else{self.plugin_voice_snapshot=None;}
+        if self.rencord.has_event_interest(PluginEvent::DraftChanged{channel:Id(0)}){
+            let value=self.current_channel.and_then(|channel|{
+                let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+                view.channel(channel)?;
+                let mut hash=std::collections::hash_map::DefaultHasher::new();
+                self.drafts.get(&channel).hash(&mut hash);
+                self.reply.as_ref().filter(|r|r.channel==channel).map(|r|r.msg).hash(&mut hash);
+                self.uploads.get(&channel).map_or(0,Vec::len).hash(&mut hash);
+                Some((generation,channel,hash.finish()))
+            });
+            let old=std::mem::replace(&mut self.plugin_draft_snapshot,value);
+            if let (Some((a,c,h)),Some((b,d,i)))=(old,value){
+                if a==b&&c==d&&h!=i{self.emit_plugin_event(PluginEvent::DraftChanged{channel:d});}
+            }
+        }else{self.plugin_draft_snapshot=None;}
+    }
+
+    fn plugin_preference_dialog(&mut self,ctx:&egui::Context){
+        use rencord::services::LocalPreference;
+        let Some(ticket)=self.plugin_preference_approval.as_ref() else{return;};
+        let Some(name)=self.rencord.preference_requester(ticket).map(str::to_owned) else{
+            self.plugin_preference_approval=None;return;
+        };
+        let change=ticket.change();
+        let previous=ticket.previous();
+        let mut decision=None;
+        egui::Window::new("Plugin preference request")
+            .id(egui::Id::new("plugin_preference_approval"))
+            .collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO)
+            .show(ctx,|ui|{
+                ui.label(format!("{name} requests a local display preference change."));
+                ui.label(format!("{}: {} → {}",change.key.label(),if previous{"On"}else{"Off"},if change.value{"On"}else{"Off"}));
+                ui.horizontal(|ui|{
+                    if ui.button("Cancel").clicked(){decision=Some(false);}
+                    if ui.button("Apply change").clicked(){decision=Some(true);}
+                });
+            });
+        if let Some(approved)=decision {
+            let Some(ticket)=self.plugin_preference_approval.take() else{return;};
+            if !approved{return;}
+            let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild)
+                .with_client_preferences(self.prefs.plugin_preferences())
+            .with_own_voice(self.voice.as_ref().map(|v|rencord::views::OwnVoiceView {
+                channel:v.channel,connected:v.connected,muted:self.self_mute||self.self_deaf,deafened:self.self_deaf,
+            }));
+            let Some(change)=self.rencord.confirm_preference(ticket,&view) else{
+                self.toast("Preference request expired or is no longer authorized.",true);return;
+            };
+            if change.key==LocalPreference::ReducedMotion && self.prefs.reduced_motion_sync {
+                self.toast("Reduced motion follows the computer setting.",true);return;
+            }
+            match change.key {
+                LocalPreference::Hour24=>self.prefs.hour24=change.value,
+                LocalPreference::ReducedMotion=>self.prefs.reduced_motion=change.value,
+            }
+            if let Err(_)=crate::features::try_save_prefs(self.config_dir.as_deref(),&self.prefs) {
+                match change.key {
+                    LocalPreference::Hour24=>self.prefs.hour24=previous,
+                    LocalPreference::ReducedMotion=>self.prefs.reduced_motion=previous,
+                }
+                self.toast("Could not save preference; change reverted.",true);return;
+            }
+            self.toast("Local display preference updated.",false);
+        }
     }
 
     // ---- themes -------------------------------------------------------------
@@ -4509,6 +4651,8 @@ impl eframe::App for RustCord {
         self.manage_captcha(ctx, frame);
         self.manage_players(ctx, frame);
         self.settings_window(ctx);
+        self.plugin_preference_dialog(ctx);
+        self.plugin_local_changes();
         self.keyboard_combos_ui(ctx);
         self.request_log_ui(ctx);
         self.spam_warnings_ui(ctx);

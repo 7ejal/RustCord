@@ -10,6 +10,7 @@ pub enum Capability {
     LocalNotification,
     ExternalBrowser,
     AccountStorage,
+    LocalPreferenceWrite,
 }
 impl Capability {
     pub const fn label(self) -> &'static str {
@@ -18,6 +19,7 @@ impl Capability {
             Self::ClipboardWrite => "Copy text to clipboard",
             Self::ExternalBrowser => "Open external links (may share selected content)",
             Self::AccountStorage => "Save account-scoped plugin data",
+            Self::LocalPreferenceWrite => "Request confirmed local display preference changes",
         }
     }
 }
@@ -36,22 +38,72 @@ pub struct UserTarget {
     pub user: Id,
     pub guild: Option<Id>,
 }
+/// Deliberately restricted to ordinary local display preferences. No account,
+/// security, notification, privacy or entitlement overrides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalPreference {
+    Hour24,
+    ReducedMotion,
+}
+impl LocalPreference {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Hour24 => "24-hour timestamps",
+            Self::ReducedMotion => "Reduced motion",
+        }
+    }
+    pub fn read(self, prefs: crate::views::ClientPreferencesView) -> bool {
+        match self {
+            Self::Hour24 => prefs.hour24,
+            Self::ReducedMotion => prefs.reduced_motion,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PreferenceChange {
+    pub key: LocalPreference,
+    pub value: bool,
+}
+
+/// Host-only, one-use approval ticket: not a direct settings mutation.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PreferenceApproval {
+    pub(crate) index: usize,
+    pub(crate) account: u64,
+    pub(crate) activation: u64,
+    pub(crate) target: crate::commands::MenuTarget,
+    pub(crate) change: PreferenceChange,
+    pub(crate) previous: bool,
+    pub(crate) expires: std::time::Instant,
+}
+impl PreferenceApproval {
+    pub fn change(&self) -> PreferenceChange {
+        self.change
+    }
+    pub fn previous(&self) -> bool {
+        self.previous
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostAction {
     CopyText(String),
     Notify(String),
+    RequestPreference(PreferenceChange),
     OpenUrl(String),
 }
 impl HostAction {
     pub fn capability(&self) -> Capability {
         match self {
             Self::Notify(_) => Capability::LocalNotification,
+            Self::RequestPreference(_) => Capability::LocalPreferenceWrite,
             Self::CopyText(_) => Capability::ClipboardWrite,
             Self::OpenUrl(_) => Capability::ExternalBrowser,
         }
     }
     pub(crate) fn validate(&self) -> bool {
         match self {
+            Self::RequestPreference(_) => true,
             Self::Notify(text) => {
                 !text.trim().is_empty() && text.len() <= 256 && !text.chars().any(char::is_control)
             }

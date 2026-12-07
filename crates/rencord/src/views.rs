@@ -134,6 +134,32 @@ pub struct PublicConnectionView<'a> {
     pub name: &'a str,
     pub verified: bool,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ThreadView<'a> {
+    pub channel: Id,
+    pub parent: Id,
+    pub archived: bool,
+    pub locked: bool,
+    pub joined: bool,
+    pub message_count: Option<u32>,
+    pub created_at: Option<&'a str>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmbedView<'a> {
+    pub kind: Option<&'a str>,
+    pub title: Option<&'a str>,
+    pub description: Option<&'a str>,
+    pub image_size: Option<(u32, u32)>,
+    pub video_size: Option<(u32, u32)>,
+    pub field_count: usize,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnVoiceView {
+    pub channel: Id,
+    pub connected: bool,
+    pub muted: bool,
+    pub deafened: bool,
+}
 /// Offset pagination for small ordered collections (reactions, badges, etc).
 /// Offsets are not stable across mutations. The host rechecks authorization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

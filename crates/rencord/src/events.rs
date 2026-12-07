@@ -51,6 +51,11 @@ pub enum Event {
         guild: Id,
     },
     ThemeChanged,
+    ClientPreferencesChanged,
+    OwnMediaStateChanged,
+    DraftChanged {
+        channel: Id,
+    },
     VoiceConnectionChanged {
         channel: Option<Id>,
     },
@@ -141,6 +146,8 @@ impl EventMask {
     pub const PROFILE: Self = Self(1 << 20);
     pub const PERMISSIONS: Self = Self(1 << 21);
     pub const THEME: Self = Self(1 << 22);
+    pub const CLIENT_PREFERENCES: Self = Self(1 << 23);
+    pub const DRAFT: Self = Self(1 << 24);
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
@@ -158,6 +165,9 @@ impl Event {
             Self::ProfileChanged { .. } => EventMask::PROFILE,
             Self::PermissionsChanged { .. } => EventMask::PERMISSIONS,
             Self::ThemeChanged => EventMask::THEME,
+            Self::ClientPreferencesChanged => EventMask::CLIENT_PREFERENCES,
+            Self::DraftChanged { .. } => EventMask::DRAFT,
+            Self::OwnMediaStateChanged => EventMask::VOICE,
             Self::VoiceConnectionChanged { .. } => EventMask::VOICE,
             Self::SelectionChanged { .. } => EventMask::SELECTION,
             Self::MessageCreated { .. } => EventMask::MESSAGE_CREATED,
@@ -373,6 +383,20 @@ pub trait StoreView {
         &self,
         _channel: Id,
     ) -> Option<crate::views::NotificationPreferencesView> {
+        None
+    }
+    fn thread(&self, _channel: Id) -> Option<crate::views::ThreadView<'_>> {
+        None
+    }
+    fn embeds(
+        &self,
+        _channel: Id,
+        _message: Id,
+        _page: crate::views::IndexPage,
+    ) -> Option<Vec<crate::views::EmbedView<'_>>> {
+        None
+    }
+    fn own_voice(&self) -> Option<crate::views::OwnVoiceView> {
         None
     }
     fn account_locale(&self) -> Option<&str> {

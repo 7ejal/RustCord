@@ -6,7 +6,7 @@
   "requirements": [
     {
       "id": "SDK-01",
-      "reference": "PluginManager \u2014 PluginManager.ts",
+      "reference": "PluginManager — PluginManager.ts",
       "baseline": "Partial: Plugin, Requirements, Rencord; deterministic lifecycle and required conflicts",
       "target": "Versioned descriptors, explicit lifecycle states, optional dependencies, scoped resource ownership, registry validation and recovery; no JS patch engine",
       "status": "implemented_unverified",
@@ -17,13 +17,27 @@
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
           "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
           "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "note": "Lifecycle foundation, scoped resources and registry validation implemented; fault, dependency and persistence tests pass. Full lifecycle stress, unload/isolation and cross-platform acceptance remain."
     },
     {
       "id": "SDK-02",
-      "reference": "Settings \u2014 Settings.ts",
+      "reference": "Settings — Settings.ts",
       "baseline": "Partial: typed bool/number/text/select, atomic config, reset",
       "target": "Reactive setting-change callbacks; validation of schemas, migrations, account/global scope, UI conditions, custom safe fields and restart policy",
       "status": "implemented_unverified",
@@ -34,13 +48,27 @@
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
           "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
           "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "note": "Validated typed settings, migrations, reactive callbacks, restart policy and safe fields; full native settings interaction and persistence rollback matrix remain."
     },
     {
       "id": "SDK-03",
-      "reference": "Commands \u2014 Commands/index.ts, types.ts, commandHelpers.ts",
+      "reference": "Commands — Commands/index.ts, types.ts, commandHelpers.ts",
       "baseline": "Partial: user/context commands; token binding",
       "target": "Native local slash commands with typed options, choices, subcommands, autocomplete, results and cancellable execution; keyboard shortcut dispatcher",
       "status": "implemented_unverified",
@@ -55,13 +83,27 @@
           "environment": "main-server SDK and actual Store harness",
           "result": "121 SDK, 57 Discord, 10 adapter tests passed",
           "note": "Native desktop compile in separate local build environment pending"
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Typed commands, local suggestions, subcommands, nonconflicting reserved shortcuts and current target menu groups; all 11 target families exercised on real Store adapter, actual app source integrations added. Full native UI verification open."
+      "note": "Typed local commands, suggestions, subcommands, reserved shortcuts and real host dispatch. Native shortcut and slash-command end-to-end coverage remains."
     },
     {
       "id": "SDK-04",
-      "reference": "ContextMenu \u2014 ContextMenu.ts",
+      "reference": "ContextMenu — ContextMenu.ts",
       "baseline": "Partial: guild/channel/message, separate member/friend path",
       "target": "Unified contextual targets and grouped native contributions across message, channel/category/DM, guild, role, user/profile/member, voice and attachment",
       "status": "implemented_unverified",
@@ -76,13 +118,27 @@
           "environment": "main-server SDK and actual Store harness",
           "result": "121 SDK, 57 Discord, 10 adapter tests passed",
           "note": "Native desktop compile in separate local build environment pending"
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Typed commands, local suggestions, subcommands, nonconflicting reserved shortcuts and current target menu groups; all 11 target families exercised on real Store adapter, actual app source integrations added. Full native UI verification open."
+      "note": "Eleven contextual target families wired, grouped, authorization checked; comprehensive native menu interaction matrix remains."
     },
     {
       "id": "SDK-05",
-      "reference": "MessageEvents \u2014 MessageEvents.ts",
+      "reference": "MessageEvents — MessageEvents.ts",
       "baseline": "Partial: staged send/edit hooks and gateway events",
       "target": "Message click and authorized send/edit context incl. message ID, reply, attachments, options; safe bounded async preparation if needed; deterministic cancellation",
       "status": "partial",
@@ -92,23 +148,52 @@
           "environment": "main-server isolated SDK worktree",
           "result": "117 Rencord, 57 Discord, 8 actual Store adapter tests passed",
           "note": "Full desktop compile and UI tests remain outstanding."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Local typed commands, expanded context targets, transactional draft hooks and native source integration. Shortcut routing, remaining callsites and native UI verification still open."
+      "note": "Transactional send/edit hooks, authorized target context and click events integrated. Generic draft selection and complete composer/send/edit end-to-end acceptance remain."
     },
     {
       "id": "SDK-06",
-      "reference": "ChatButtons \u2014 ChatButtons.tsx",
+      "reference": "ChatButtons — ChatButtons.tsx",
       "baseline": "Partial: composer footer labels/buttons",
       "target": "Actual composer toolbar placement, tooltip, accessible icon, visibility, draft selection, correct main/thread/reply scope",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Native compact composer controls menu and typed widgets render; toggle and text-field callbacks observed on Linux. Dedicated toolbar placement, full selection/thread/reply and narrow-window matrix remain."
     },
     {
       "id": "SDK-07",
-      "reference": "MessagePopover \u2014 MessagePopover.tsx",
+      "reference": "MessagePopover — MessagePopover.tsx",
       "baseline": "Missing: hover toolbar contract",
       "target": "Native per-message hover action buttons, authorized target tokens and fixed layout bounds",
       "status": "partial",
@@ -118,13 +203,27 @@
           "environment": "main-server isolated SDK worktree",
           "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "UI wiring parsed only; no full desktop build."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
+      "note": "Native message hover contribution and scoped actions render; complete live-message interaction and layout matrix remain."
     },
     {
       "id": "SDK-08",
-      "reference": "MessageAccessories \u2014 MessageAccessories.tsx",
+      "reference": "MessageAccessories — MessageAccessories.tsx",
       "baseline": "Missing: generic message body/footer slot",
       "target": "Native bounded message accessories, links/buttons, layout measurement and virtualization",
       "status": "partial",
@@ -134,13 +233,27 @@
           "environment": "main-server isolated SDK worktree",
           "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "UI wiring parsed only; no full desktop build."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
+      "note": "Native message accessory and reaction/attachment footer slots wired. Virtualization, layout and interactive acceptance remain."
     },
     {
       "id": "SDK-09",
-      "reference": "MessageDecorations \u2014 MessageDecorations.tsx",
+      "reference": "MessageDecorations — MessageDecorations.tsx",
       "baseline": "Partial: header names/platform policy",
       "target": "Generic inline header decorations, badges and tooltips, same measurement/render ordering",
       "status": "partial",
@@ -150,23 +263,52 @@
           "environment": "main-server isolated SDK worktree",
           "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "UI wiring parsed only; no full desktop build."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
+      "note": "Native message header decoration slots wired; ordering and measurement/render regression coverage remains."
     },
     {
       "id": "SDK-10",
-      "reference": "MemberListDecorators \u2014 MemberListDecorators.tsx",
+      "reference": "MemberListDecorators — MemberListDecorators.tsx",
       "baseline": "Partial: member header slot and platform policy",
       "target": "Per-user row decorator slots in guild member and DM/group/friend lists",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Member, friend and private DM/group-channel row decorations wired with bounds and authorization; group-member list and full native interaction matrix remain."
     },
     {
       "id": "SDK-11",
-      "reference": "Badges \u2014 Badges.ts",
+      "reference": "Badges — Badges.ts",
       "baseline": "Missing: generic plugin profile badge API",
       "target": "Ordered, local-only badges with host-approved icons, tooltip and optional action; distinguish custom badges from official Discord status",
       "status": "partial",
@@ -176,13 +318,27 @@
           "environment": "main-server isolated SDK worktree",
           "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "UI wiring parsed only; no full desktop build."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
+      "note": "Local-only profile badges and native icons/labels wired; actionable badge and full profile acceptance remain."
     },
     {
       "id": "SDK-12",
-      "reference": "ServerList \u2014 ServerList.tsx",
+      "reference": "ServerList — ServerList.tsx",
       "baseline": "Partial: rail read-all policy",
       "target": "General native rail top/bottom/footer contributions with stable ordering, accessible action tokens",
       "status": "partial",
@@ -192,33 +348,77 @@
           "environment": "main-server isolated SDK worktree",
           "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "UI wiring parsed only; no full desktop build."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
+      "note": "Rail top/bottom scoped action contributions render in Linux demo; ordering, keyboard/accessibility and interaction acceptance remain."
     },
     {
       "id": "SDK-13",
-      "reference": "Notices \u2014 Notices.tsx",
+      "reference": "Notices — Notices.tsx",
       "baseline": "Missing: scoped banner queue",
       "target": "Host-rendered notices with optional action, dismiss, deduplication, priority, bounded queue and lifecycle cleanup",
-      "status": "missing",
+      "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Bounded scoped notice queue, dedup, expiry, dismiss, rate limit, severity ordering and revalidated optional command action. Native panel wired; end-to-end action/cleanup matrix remains."
     },
     {
       "id": "SDK-14",
-      "reference": "Notifications \u2014 Notifications/*",
+      "reference": "Notifications — Notifications/*",
       "baseline": "Partial: validated local toast",
       "target": "Desktop/in-app routing, user grant plus OS permission, history and dismissal, bounded rate and privacy controls",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Local toasts and scoped in-app notices available; full desktop/OS grant and notification history/routing/privacy controls remain."
     },
     {
       "id": "SDK-15",
-      "reference": "DataStore \u2014 DataStore/index.ts",
+      "reference": "DataStore — DataStore/index.ts",
       "baseline": "Implemented-unverified: scoped JSON, atomic event write batch, quotas, user cleanup",
       "target": "General scoped get/set/delete/getMany/setMany/update/list/clear, error results and versioned data migrations; no global unnamespaced access",
       "status": "implemented_unverified",
@@ -229,33 +429,77 @@
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
           "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
           "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "note": "Scoped storage, quotas, transactions, migrations and cleanup implemented; full persistent UI and recovery verification remain."
     },
     {
       "id": "SDK-16",
-      "reference": "Styles \u2014 Styles.ts",
+      "reference": "Styles — Styles.ts",
       "baseline": "Partial: existing theme translation and native UI tones",
       "target": "Declarative semantic style tokens/overrides for plugin-owned UI, lifecycle cleanup, accessibility and theme reaction; no injected CSS/DOM requirement",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Host semantic tones and typed native widget rendering; general plugin-owned style override contract and accessibility/theme-change acceptance remain."
     },
     {
       "id": "SDK-17",
-      "reference": "Themes \u2014 Themes.ts",
+      "reference": "Themes — Themes.ts",
       "baseline": "Partial: existing native theme handling",
       "target": "Read-only effective theme, change events, scoped plugin-owned contributions, host validation of theme imports",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Effective theme view and existing theme-change event exposed; full theme revision propagation/import validation acceptance remains."
     },
     {
       "id": "SDK-18",
-      "reference": "UserSettings \u2014 UserSettings.ts",
+      "reference": "UserSettings — UserSettings.ts",
       "baseline": "Partial: account preference subset",
       "target": "Typed user and application preferences, read-only by default; explicit confirmation and normal authorization for supported mutations",
       "status": "implemented_unverified",
@@ -266,25 +510,53 @@
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store/adapter plugin_host:: tests",
           "result": "114 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "Full native application not compiled; host wiring source parsed only."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Read-only supported preferences plus confirmed local display writes; full native UI validation pending."
+      "note": "Confirmed local preference mutations, live apply and malformed-file protection; comprehensive native dialog/rollback tests remain."
     },
     {
       "id": "SDK-19",
-      "reference": "MessageUpdater \u2014 MessageUpdater.ts",
+      "reference": "MessageUpdater — MessageUpdater.ts",
       "baseline": "Partial: native message hooks",
       "target": "Typed local presentation invalidation/update for loaded visible message; never forge server truth, authorship, privileges, payment status or gateway events",
-      "status": "partial",
+      "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
       "verification_evidence": [
         {
           "environment": "main-server isolated SDK worktree",
           "result": "120 Rencord, 57 Discord, 9 adapter tests passed",
           "note": "Full desktop build pending"
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Scoped bounded annotations rendered in native message rows; source message unchanged, live target validated, edits/deletion/disable/account changes clear overlays. Native UI verification pending."
+      "note": "Scoped local message annotations, authorized target and cache invalidation; deletion/edit/permission/account cleanup implemented. Native presentation mutation/cleanup acceptance remains."
     },
     {
       "id": "SDK-20",
@@ -304,9 +576,23 @@
           "environment": "main-server isolated SDK worktree",
           "result": "118 SDK, 57 Discord, 9 actual Store adapter tests pass",
           "note": "Native app event wiring parsed only"
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Scheduled events retained from compact READY and full gateway events; bounded typed views and unavailable-guild cleanup implemented. Native app verification, additional host domains and lifecycle audit remain open."
+      "note": "Scheduled events retained and authorized; unavailable guild cleanup and count invalidation wired. Complete host domain and event coverage audit remains."
     },
     {
       "id": "SDK-21",
@@ -315,18 +601,48 @@
       "target": "Reviewed host service requests, chooser-based file import/export, OS notification/window services, scoped cancellation and explicit consent",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Confirmed native UTF-8 file import/export (16 KiB, create-new), channel navigation, clipboard and HTTPS links; OS notification/window services, chooser interaction and cross-platform verification remain."
     },
     {
       "id": "SDK-22",
       "reference": "Web networking, common REST utilities, main/utils/http.ts",
       "baseline": "Missing generic managed HTTP/authorized action service",
       "target": "Bounded opt-in HTTPS service for approved external providers; typed Discord host actions only, never arbitrary authenticated REST or raw tokens",
-      "status": "missing",
+      "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Reviewed public GitHub metadata provider, explicit approval, shared cancellable worker, fixed HTTPS host, bounded response and no ambient credentials/proxies/redirects. Mock provider/timeout tests and full typed action coverage remain."
     },
     {
       "id": "SDK-23",
@@ -340,9 +656,23 @@
           "environment": "main-server isolated SDK worktree",
           "result": "118 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "UI wiring parsed only; no full desktop build."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Native source integration through bounded surfaces; full UI compilation, layout tests and remaining widget/slot requirements pending."
+      "note": "Bounded native groups, separators, labels, icons, links, buttons, toggles and fields; command and input revalidation. Generic dialog vocabulary and comprehensive UI/focus/accessibility tests remain."
     },
     {
       "id": "SDK-24",
@@ -357,9 +687,23 @@
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
           "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
           "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "note": "Offline settings backup and validated preview/import implemented. Full native backup/restore interaction matrix remains."
     },
     {
       "id": "SDK-25",
@@ -374,9 +718,23 @@
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
           "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
           "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        },
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
         }
       ],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "note": "Shared worker, timers, staged effects, scope cancellation and quotas implemented. Full long-running resource/concurrency acceptance remains."
     },
     {
       "id": "SDK-26",
@@ -385,8 +743,23 @@
       "target": "Developer reference, manager bulk/dependency controls, per-hook diagnostics, meaningful error/status results",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Phase A foundation: validated registration diagnostics, state, schema, existing aggregate timings/queues, local service errors. Full per-hook diagnostics and manager UX are Phase F work."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Demo-only compiled fixture, category filter, versions, dependency preview and error retention. Per-hook diagnostics, atomic bulk UX and final docs/examples remain."
     },
     {
       "id": "SDK-27",
@@ -395,8 +768,23 @@
       "target": "SDK test matrix, complete desktop app compile/test on all supported OSes, native fixture UI and benchmark evidence",
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "verification_evidence": [
+        {
+          "commit": "8319be60863969230bd96dbb4e4154db25a03d06",
+          "environment": "Isolated Debian trixie Linux build and offline Xvfb demo",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 519 passed, 0 failed, 7 ignored; Clippy completed with warnings. Native demo READY, composer menu, toggle and text callback observed.",
+          "note": "Workspace evidence, not proof of every requirement. See completion-checklist.md for requirement-specific open work."
+        },
+        {
+          "commit": "86560a3f8c9a2c0b0b25e08ccf2191ae812fde24",
+          "environment": "Isolated Debian trixie Linux, offline locked workspace",
+          "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
+          "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
+          "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        }
+      ],
+      "note": "Linux desktop build, full workspace tests, Clippy and offline GUI fixture executed. Formatting/security, remaining native UI, full benchmarks, Windows/macOS and CI acceptance remain."
     }
   ],
   "direct_patch_families": [

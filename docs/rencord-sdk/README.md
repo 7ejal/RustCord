@@ -30,6 +30,7 @@ No new catalog ports until shared APIs and final verification are complete.
 | [Store and event reference](store-event-reference.md) | Upstream store families, native authorization, field and event coverage |
 | [SDK-only completion plan](sdk-completion-plan.md) | Dependency order, 27 acceptance gates, CI, native and benchmark verification |
 | [Machine-readable requirements](sdk-requirements.json) | Traceable requirement IDs and current status |
+| [Completion checklist and verification evidence](completion-checklist.md) | Phase gates, actual local results, benchmark and unresolved work |
 | [Implemented API additions](implemented-api.md) | Actual contextual commands, collection queries and generic surfaces |
 
 ## Original design and supporting reference

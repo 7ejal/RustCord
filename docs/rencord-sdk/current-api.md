@@ -173,3 +173,24 @@ MenuGroup defines Copy, Display, General and Tools ordering. All 11
 MenuTarget variants have authorized adapter fixtures; actual source menu
 callsites include the composer, profile, role list, attachments, global
 plugin actions, friend/member/voice and existing guild/channel/message menus.
+
+
+## Native integration checkpoint (2026-12-07)
+
+Additional implemented SDK contracts include:
+
+- Effective theme and authorized scheduled-event views.
+- Local message annotations with lifecycle and authorization invalidation.
+- Typed extension widgets (labels, buttons, groups, separators, icons, links,
+  toggles, text fields and local badges), with scope- and revision-bound tokens.
+- Native composer menu, row decorations and extension surfaces.
+- Scoped notices including optional revalidated contextual command actions,
+  priority ordering, expiry, dismissal, quotas and rate limiting.
+- Host-confirmed file import/export and channel navigation, plus a reviewed
+  public GitHub metadata provider. File service returns bounded UTF-8 data,
+  never an arbitrary filesystem path. HTTP service is not a generic REST client.
+- Demo-only NativeSdkFixture and manager dependency preview.
+
+These additions compile in the real Linux desktop application. See the
+[completion checklist](completion-checklist.md) for the precise test evidence
+and unclosed acceptance work; the full SDK is not release-certified.

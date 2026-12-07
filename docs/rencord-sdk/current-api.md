@@ -145,3 +145,13 @@ individual catalog verification are tracked in the
   changes and invalidates cached row measurements; store-driven dynamic
   content is remeasured when visible. Full virtualization/layout regression
   and additional per-row decoration/toolbar variants remain unverified.
+
+### Scheduled events
+Compact READY preserves guild_scheduled_events and thread arrays. The Store
+retains validated guild-only scheduled event metadata (up to 1024 per guild)
+and applies full create/update/delete dispatches. Collection::ScheduledEvents
+and StoreView::scheduled_event expose loaded metadata only, requiring visible
+guild and any linked channel. Unknown lists are unavailable; attendee identity
+and external location are excluded. ScheduledEventsChanged is a guild-level
+invalidation; guild loss/unavailability or fresh READY clears stale state.
+Subscriber-count delta events are not yet integrated.

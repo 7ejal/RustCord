@@ -3,7 +3,7 @@
 
 use discord::model::{
     channel_kind, permissions, Activity, Channel, DisplayNameStyle, Guild, Id, Message, Presence, Reaction, ReactionEmoji,
-    Relationship, Role, User,
+    Relationship, Role, User, ScheduledEvent,
 };
 use discord::settings_proto::{CustomStatus, Folder};
 use serde::Deserialize;
@@ -212,6 +212,7 @@ pub struct Store {
     pub session_id: Option<String>,
     pub guild_order: Vec<Id>,
     pub guilds: HashMap<Id, GuildState>,
+    pub scheduled_events: HashMap<Id, HashMap<Id,ScheduledEvent>>,
     pub channels: HashMap<Id, Channel>,
     pub messages: HashMap<Id, ChannelMessages>,
     /// Your own role ids per guild, for permission checks.
@@ -403,6 +404,7 @@ impl Store {
 
         self.guild_order.clear();
         self.guilds.clear();
+        self.scheduled_events.clear();
         self.channels.clear();
         self.my_roles.clear();
         // Before the servers: their threads carry your membership (`member`).
@@ -667,6 +669,19 @@ impl Store {
             }
         }
         self.guilds.insert(id, GuildState { guild, channels: channel_ids });
+        self.scheduled_events.remove(&id);
+        if let Some(raw)=g.get("guild_scheduled_events") {
+            let decoded=raw.as_str().and_then(|text|serde_json::from_str::<Value>(text).ok());
+            if let Some(events)=decoded.as_ref().unwrap_or(raw).as_array(){
+                let mut entries=HashMap::new();
+                for value in events.iter().take(1024) {
+                    if let Ok(event)=serde_json::from_value::<ScheduledEvent>(value.clone()){
+                        if event.valid(id){entries.insert(event.id,event);}
+                    }
+                }
+                self.scheduled_events.insert(id,entries);
+            }
+        }
         // A server not seen before goes in front of the others, as in
         // Discord's client (so of those in no folder, the last listed is first).
         if !self.guild_order.contains(&id) {
@@ -676,6 +691,7 @@ impl Store {
     }
 
     pub fn remove_guild(&mut self, id: Id) {
+        self.scheduled_events.remove(&id);
         if let Some(g) = self.guilds.remove(&id) {
             for c in g.channels {
                 self.channels.remove(&c);
@@ -683,6 +699,29 @@ impl Store {
         }
         self.guild_order.retain(|g| *g != id);
         self.my_roles.remove(&id);
+    }
+
+    /// Apply full create/update and delete events only for an existing guild.
+    /// A guild-level invalidation avoids disclosing inaccessible event IDs.
+    pub fn scheduled_event_change(&mut self,v:&Value,deleted:bool)->Option<Id>{
+        let guild=Id::from_value(&v["guild_id"])?;
+        let id=Id::from_value(&v["id"])?;
+        if self.guilds.get(&guild)?.guild.unavailable{return None;}
+        if deleted{
+            self.scheduled_events.get_mut(&guild)?.remove(&id)?;
+        }else{
+            let event:ScheduledEvent=serde_json::from_value(v.clone()).ok()?;
+            if !event.valid(guild){return None;}
+            let events=self.scheduled_events.entry(guild).or_default();
+            if events.len()>=1024&&!events.contains_key(&id){return None;}
+            events.insert(id,event);
+        }
+        Some(guild)
+    }
+
+    pub fn mark_guild_unavailable(&mut self,id:Id){
+        if let Some(g)=self.guilds.get_mut(&id){g.guild.unavailable=true;}
+        self.scheduled_events.remove(&id);
     }
 
     pub fn upsert_channel(&mut self, v: &Value) {

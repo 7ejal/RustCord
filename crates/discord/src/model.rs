@@ -967,6 +967,31 @@ pub struct Guild {
     pub member_count: Option<u64>,
 }
 
+/// Typed guild event metadata received through the normal gateway.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct ScheduledEvent {
+    pub id:Id,
+    pub guild_id:Id,
+    pub channel_id:Option<Id>,
+    pub name:String,
+    pub description:Option<String>,
+    pub scheduled_start_time:String,
+    pub scheduled_end_time:Option<String>,
+    pub status:u8,
+    pub entity_type:u8,
+    pub privacy_level:u8,
+    pub user_count:Option<u32>,
+}
+impl ScheduledEvent {
+    pub fn valid(&self,guild:Id)->bool {
+        self.id.0!=0&&guild.0!=0&&self.guild_id==guild&&self.privacy_level==2&&
+        !self.name.is_empty()&&self.name.len()<=400&&self.description.as_ref().is_none_or(|s|s.len()<=4096)&&
+        self.scheduled_start_time.len()<=64&&!self.scheduled_start_time.is_empty()&&
+        self.scheduled_end_time.as_ref().is_none_or(|s|s.len()<=64)&&
+        matches!(self.status,1..=4)&&matches!(self.entity_type,1..=3)&&
+        (if self.entity_type==3 {self.channel_id.is_none()} else {self.channel_id.is_some_and(|id|id.0!=0)})
+    }
+}
 /// A server's own tag: the letters and the badge image hash.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]

@@ -207,3 +207,18 @@ mod tests {
         .is_empty());
     }
 }
+
+/// Read-only metadata; location and attendee identities are not exposed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScheduledEventView<'a> {
+    pub id: Id,
+    pub guild: Id,
+    pub channel: Option<Id>,
+    pub name: &'a str,
+    pub description: Option<&'a str>,
+    pub starts_at: &'a str,
+    pub ends_at: Option<&'a str>,
+    pub status: u8,
+    pub kind: u8,
+    pub user_count: Option<u32>,
+}

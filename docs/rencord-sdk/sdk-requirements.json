@@ -283,9 +283,14 @@
           "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store/adapter plugin_host:: tests",
           "result": "114 Rencord, 57 Discord, 8 adapter tests passed",
           "note": "Full native application not compiled; host wiring source parsed only."
+        },
+        {
+          "environment": "main-server isolated SDK worktree",
+          "result": "118 SDK, 57 Discord, 9 actual Store adapter tests pass",
+          "note": "Native app event wiring parsed only"
         }
       ],
-      "note": "Expanded supported domain views and typed events; scheduled-event host data not retained, richer host integration and native verification pending."
+      "note": "Scheduled events retained from compact READY and full gateway events; bounded typed views and unavailable-guild cleanup implemented. Native app verification, additional host domains and lifecycle audit remain open."
     },
     {
       "id": "SDK-21",

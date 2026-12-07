@@ -382,13 +382,13 @@ mod ready_lite {
             // The server's tag (server dropdown → Server Tag).
             "profile",
             // How many people are in it (Rencord's MemberCount).
-            "member_count",
+            "member_count", "threads",
         ],
         nested: &[],
         // Nine tenths of READY: thousands of small objects, each a map of
         // keys as a `Value` (~4 KB a channel), only ever read into
         // `model::Guild`, which takes the text as it is (`list_or_text`).
-        as_text: &["channels", "roles", "emojis", "stickers"],
+        as_text: &["channels", "roles", "emojis", "stickers", "guild_scheduled_events"],
     };
 
     pub static READY: Keep = Keep {
@@ -848,7 +848,7 @@ mod tests {
         assert_eq!(guild.roles.len(), 1);
         assert_eq!(guild.roles[0].id.0, 10);
         assert!(g.get("data_mode").is_none());
-        assert!(g.get("guild_scheduled_events").is_none());
+        assert_eq!(g["guild_scheduled_events"], r#"[{"id":"9"}]"#);
     }
 
     #[test]

@@ -1882,6 +1882,11 @@ impl RustCord {
                 self.store.guild_update(&d);
                 if let Some(guild) = Id::from_value(&d["id"]) { self.emit_plugin_event(PluginEvent::GuildChanged { guild }); }
             }
+            "GUILD_SCHEDULED_EVENT_CREATE"|"GUILD_SCHEDULED_EVENT_UPDATE"|"GUILD_SCHEDULED_EVENT_DELETE"=>{
+                if let Some(guild)=self.store.scheduled_event_change(&d,name=="GUILD_SCHEDULED_EVENT_DELETE"){
+                    self.emit_plugin_event(PluginEvent::ScheduledEventsChanged{guild});
+                }
+            }
             "GUILD_EMOJIS_UPDATE" | "GUILD_STICKERS_UPDATE" => {
                 if name == "GUILD_EMOJIS_UPDATE" { self.store.guild_emojis_update(&d); }
                 else { self.store.guild_stickers_update(&d); }
@@ -1908,7 +1913,12 @@ impl RustCord {
                 if let Some(guild) = Id::from_value(&d["id"]) { self.emit_plugin_event(PluginEvent::GuildChanged { guild }); }
             }
             "GUILD_DELETE" => {
-                if !d["unavailable"].as_bool().unwrap_or(false) {
+                if d["unavailable"].as_bool().unwrap_or(false) {
+                    if let Some(id)=Id::from_value(&d["id"]){
+                        self.store.mark_guild_unavailable(id);
+                        self.emit_plugin_event(PluginEvent::GuildListChanged);
+                    }
+                } else {
                     if let Some(id) = Id::from_value(&d["id"]) {
                         let known = self.store.guilds.contains_key(&id);
                         self.store.remove_guild(id);

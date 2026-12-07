@@ -731,6 +731,7 @@ impl Rencord {
                 Event::MessageHistoryChanged {channel} => view.collection(crate::query::Collection::Messages {channel},crate::query::PageRequest {after:None,limit:0}).is_some(),
                 Event::ProfileChanged {user,guild} => view.profile(user,guild).is_some(),
                 Event::PermissionsChanged {guild} => view.guild(guild).is_some(),
+                Event::ScheduledEventsChanged{guild}=>view.guild(guild).is_some(),
                 Event::VoiceConnectionChanged {channel} => channel.is_none_or(|id|view.voice(id).is_some_and(|v|v.participants.contains(&self.me.unwrap()))),
                 Event::Ready {..} => self.connection==ConnectionState::Ready,
                 Event::ClientPreferencesChanged=>view.client_preferences().is_some(),

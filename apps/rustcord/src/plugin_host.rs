@@ -160,6 +160,17 @@ impl StoreView for View<'_> {
         use rencord::query::Collection;
         self.store.me.as_ref()?;
         Some(match collection {
+            Collection::ScheduledEvents { guild } => {
+                self.guild(guild)?;
+                page.collect(
+                    self.store
+                        .scheduled_events
+                        .get(&guild)?
+                        .keys()
+                        .copied()
+                        .filter(|id| self.scheduled_event(guild, *id).is_some()),
+                )
+            }
             Collection::Guilds => page.collect(
                 self.store
                     .guilds
@@ -426,6 +437,27 @@ impl StoreView for View<'_> {
             id,
             name: &e.name,
             available: e.available,
+        })
+    }
+    fn scheduled_event(&self, guild: Id, id: Id) -> Option<ScheduledEventView<'_>> {
+        self.guild(guild)?;
+        let e = self.store.scheduled_events.get(&guild)?.get(&id)?;
+        if let Some(channel) = e.channel_id {
+            if self.visible_channel(channel)?.guild_id != Some(guild) {
+                return None;
+            }
+        }
+        Some(ScheduledEventView {
+            id,
+            guild,
+            channel: e.channel_id,
+            name: &e.name,
+            description: e.description.as_deref(),
+            starts_at: &e.scheduled_start_time,
+            ends_at: e.scheduled_end_time.as_deref(),
+            status: e.status,
+            kind: e.entity_type,
+            user_count: e.user_count,
         })
     }
     fn user_details(&self, id: Id) -> Option<UserDetails<'_>> {
@@ -1238,5 +1270,70 @@ mod phase_b_thread_media_tests {
         assert!(View::new(&store, Some(Id(10)), Some(guild))
             .thread(Id(11))
             .is_none());
+    }
+}
+
+#[cfg(test)]
+mod scheduled_event_tests {
+    use super::*;
+    use serde_json::json;
+    fn event(id: u64, channel: Option<u64>) -> serde_json::Value {
+        json!({"id":id.to_string(),"guild_id":"500","channel_id":channel.map(|c|c.to_string()),"name":"Meeting","description":"Planning","scheduled_start_time":"2026-12-08T00:00:00Z","scheduled_end_time":null,"status":1,"entity_type":if channel.is_some(){2}else{3},"privacy_level":2,"user_count":5})
+    }
+    #[test]
+    fn scheduled_events_ready_updates_and_cleanup_are_authorized() {
+        let mut store = Store::default();
+        store.me = Some(User {
+            id: Id(1),
+            username: "fixture".into(),
+            ..Default::default()
+        });
+        let guild=store.upsert_guild(&json!({
+            "id":"500","name":"Guild","owner_id":"99",
+            "roles":[{"id":"500","name":"everyone","permissions":"1024","position":0}],
+            "channels":[{"id":"10","name":"voice","type":2},{"id":"11","name":"hidden","type":2,"permission_overwrites":[{"id":"500","type":0,"allow":"0","deny":"1024"}]}],
+            "guild_scheduled_events":serde_json::to_string(&vec![event(20,Some(10)),event(21,Some(11)),event(22,None)]).unwrap()
+        })).unwrap();
+        store.my_roles.insert(guild, vec![]);
+        let page = rencord::query::PageRequest {
+            after: None,
+            limit: 100,
+        };
+        let list = rencord::query::Collection::ScheduledEvents { guild };
+        let view = View::new(&store, Some(Id(10)), Some(guild));
+        assert_eq!(
+            view.collection(list, page).unwrap().ids,
+            vec![Id(20), Id(22)]
+        );
+        assert!(view.scheduled_event(guild, Id(21)).is_none());
+        assert_eq!(view.scheduled_event(guild, Id(20)).unwrap().name, "Meeting");
+        let mut updated = event(20, Some(10));
+        updated["name"] = json!("Updated");
+        assert_eq!(store.scheduled_event_change(&updated, false), Some(guild));
+        assert_eq!(
+            View::new(&store, Some(Id(10)), Some(guild))
+                .scheduled_event(guild, Id(20))
+                .unwrap()
+                .name,
+            "Updated"
+        );
+        assert_eq!(
+            store.scheduled_event_change(&event(22, None), true),
+            Some(guild)
+        );
+        assert_eq!(
+            View::new(&store, None, None)
+                .collection(list, page)
+                .unwrap()
+                .ids,
+            vec![Id(20)]
+        );
+        store.mark_guild_unavailable(guild);
+        assert!(View::new(&store, None, None)
+            .collection(list, page)
+            .is_none());
+        assert!(store.scheduled_event_change(&updated, false).is_none());
+        store.remove_guild(guild);
+        assert!(store.scheduled_events.is_empty());
     }
 }

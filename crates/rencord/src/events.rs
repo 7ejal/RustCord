@@ -33,6 +33,9 @@ pub enum ConnectionState {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
+    ScheduledEventsChanged {
+        guild: Id,
+    },
     MessageClicked {
         channel: Id,
         message: Id,
@@ -154,6 +157,7 @@ impl EventMask {
     pub const CLIENT_PREFERENCES: Self = Self(1 << 23);
     pub const DRAFT: Self = Self(1 << 24);
     pub const MESSAGE_CLICK: Self = Self(1 << 25);
+    pub const SCHEDULED_EVENTS: Self = Self(1 << 26);
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
@@ -164,6 +168,7 @@ impl EventMask {
 impl Event {
     const fn mask(self) -> EventMask {
         match self {
+            Self::ScheduledEventsChanged { .. } => EventMask::SCHEDULED_EVENTS,
             Self::AccountChanged { .. } => EventMask::ACCOUNT,
             Self::ConnectionChanged { .. } | Self::Ready { .. } => EventMask::CONNECTION,
             Self::StoreRefreshed => EventMask::REFRESH,
@@ -320,6 +325,9 @@ pub trait StoreView {
         None
     }
     fn sticker(&self, _guild: Id, _id: Id) -> Option<ExpressionView<'_>> {
+        None
+    }
+    fn scheduled_event(&self, _guild: Id, _id: Id) -> Option<crate::views::ScheduledEventView<'_>> {
         None
     }
     fn user_details(&self, _id: Id) -> Option<crate::views::UserDetails<'_>> {

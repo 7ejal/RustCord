@@ -46,6 +46,7 @@ impl PageRequest {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Collection {
     Guilds,
+    ScheduledEvents { guild: Id },
     Channels { guild: Option<Id> },
     Messages { channel: Id },
     Members { guild: Id },

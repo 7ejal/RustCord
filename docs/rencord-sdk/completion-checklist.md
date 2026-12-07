@@ -109,3 +109,75 @@ stress, long soak, hardware GPU or cross-platform measurements.
 - Public HTTPS provider supports only reviewed GitHub public metadata, not
   arbitrary authenticated REST, and no external request was sent in tests.
 - No CI or release artifacts published. CI must remain last.
+
+## Follow-up checkpoint after b1c05c2
+
+All changes were committed to implementation/native-sdk without touching or
+dispatching CI. No additional catalog ports. The 27 requirements and 18
+direct-hook family gates remain intact.
+
+| Commit | Change |
+|---|---|
+| 40f4934 | Dedicated workspace rustfmt commit (170 changed files) |
+| f27d5ed | Transactional confirmed dependency-enable batch and rollback tests |
+| 4db8382 | Per-hook metrics, batch disable and authorized group member row |
+| 87ee6f6 | Reviewed Clippy fixes (33 files); preserve platform-specific and restricted activity behavior |
+| 2d546ed | Patch vulnerable serde_json, url and cookie dependencies |
+| 6743159 | Draft selection, generic native dialogs and window attention |
+| d42c162 | Dedicated native composer toolbar and bounded local style tokens |
+| dad17b6 | Consent-gated OS notifications and validated public provider responses |
+| 953437e | Accessibility XML adapter uses quick-xml 0.41.0, preserved upstream MIT license |
+
+Current code checkpoint 953437ef2098cd185f477cc8783f0f10e20e5b71.
+Isolated Linux debug executable SHA-256:
+627226725d017e9c3453918f2f7d7ba02636cd2095be9427698dfd8ee47e0bd4.
+
+- Full Linux build and locked workspace suite: 57 Discord + 130 Rencord +
+  206 application + 134 voice + 1 doctest = **528 passed, 0 failed,
+  7 ignored** in the default suite. Separate standalone vendored zbus_xml
+  tests: 2 passed. No tests disabled or counted as passing when ignored.
+- Workspace rustfmt check and git diff whitespace check pass.
+- Strict Clippy run at dad17b6 failed: 29 voice errors and 4 Discord errors
+  before all targets could be checked. Remaining application diagnostics
+  have not been certified. No global lint suppression.
+- cargo-audit installed in isolated build cache. Initial 8 vulnerabilities,
+  4 after registry patch updates, 2 after the real XML parser upgrade.
+  Current lockfile still contains RUSTSEC-2026-0387 (crypto-bigint 0.5.5)
+  and RUSTSEC-2026-0620 (curve25519-dalek 4.1.3), plus 11 unmaintained and
+  one unsound advisory warning (glib 0.18.5). Security gate fails.
+  The crypto findings require compatible upstream cryptography/MLS upgrades
+  and regression testing, not a lockfile override or advisory suppression.
+- At dad17b6 the real offline Xvfb demo reached READY (390 ms in one
+  smoke run), rendered the dedicated toolbar and channel menu, dispatched
+  fixture notice and dialog commands via pointer input, and displayed
+  the dialog-submitted notice after typing and submitting synthetic text.
+  Evidence filenames: demo-dad17b6-dialog.log, toolbar-dad17b6.png,
+  channel-menu-dad17b6.png, dialog-dad17b6.png, dialog-submit-dad17b6.png.
+  These are local verification files; they are not release artifacts.
+  No real account, credentials or external HTTP service was used.
+- New provider mock tests passed for malformed/private/mismatched and
+  oversized response, non-200/redirect, cancellation and slow body deadline.
+  Tests exercise the same response parser/reader as production.
+- Original 9a13166 benchmark remains outstanding. The earlier limited
+  comparison against 9e194c0 cannot substitute for the requested baseline.
+
+### Unclosed gates
+
+A: full lifecycle/failure-injection matrix, mixed atomic manager operations
+and long-running resource ownership. B/C: all store/event domains and
+native shortcut, command, send/edit, selection, preference and context
+target interaction tests. D: complete UI variants, focus/accessibility,
+virtualization/measure/paint, styles/theme revisions, actionable badge and
+remaining direct-hook coverage. E: native chooser and notification delivery,
+typed own-media actions, platform tests and service revocation/failure
+matrix. F: final API reference/examples and manager stress. G: strict lint,
+crypto and unsound dependency remediation, debug/release full matrix,
+remaining ignored tests, original-baseline active/idle/frame and memory
+soak performance evidence. H: final CI only after these local gates close.
+
+No requirement is marked verified merely because the broad suite passes.
+The next reproducible security task is to inspect the actual locked crypto
+dependency paths (cargo tree --locked -i crypto-bigint@0.5.5 and
+cargo tree --locked -i curve25519-dalek@4.1.3), upgrade the compatible
+HPKE/MLS/ECDH/signature stack in an isolated snapshot, run the complete
+voice and workspace tests, and rerun cargo-audit without ignores.

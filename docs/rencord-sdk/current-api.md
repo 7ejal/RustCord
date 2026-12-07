@@ -24,7 +24,7 @@ account changes and grant revocation invalidate work owned by the old scope.
 A worker must check its cancellation flag when it performs longer work.
 Compiled-in Rust code runs with the application's privileges.
 
-The current desktop action set includes local notification toasts, but does not include OS notifications, filesystem dialogs, audio control or managed network requests. Native interaction tests,
+The initial desktop action set included local notification toasts. Subsequent checkpoints below add consented filesystem dialogs, a reviewed network provider, generic dialogs, window attention and OS notifications. Audio control and full native interaction tests,
 broader UI slots, migration of remaining plugin-specific host paths, and
 individual catalog verification are tracked in the
 [implementation plan](implementation-plan.md) and [status](implementation-status.md).
@@ -105,12 +105,8 @@ individual catalog verification are tracked in the
   subscription-driven frame-coalesced invalidations. Draft fingerprint checks
   only the selected channel and do not persist content. Initial snapshots
   establish baselines; no event on unrelated account switch.
-- Scheduled-event data is not currently retained by the native client (the
-  compact gateway explicitly drops guild_scheduled_events). It is unsupported
-  until the host implements an authoritative scheduled-event store; no
-  speculative data or requests added. Fine-grained draft selection, effective
-  theme/appearance and richer media services remain their corresponding later
-  phase integration tasks.
+- At this earlier checkpoint scheduled-event data was not retained. The
+  scheduled-events section below records subsequent implementation.
 
 ### Phase C: typed local commands and draft hooks
 
@@ -154,7 +150,7 @@ and StoreView::scheduled_event expose loaded metadata only, requiring visible
 guild and any linked channel. Unknown lists are unavailable; attendee identity
 and external location are excluded. ScheduledEventsChanged is a guild-level
 invalidation; guild loss/unavailability or fresh READY clears stale state.
-Subscriber-count delta events are not yet integrated.
+Subscriber-count delta events invalidate the cached count rather than guessing a value.
 
 ### Local message presentation
 ServiceContext::annotate_message stages an owned local annotation for a live
@@ -194,3 +190,42 @@ Additional implemented SDK contracts include:
 These additions compile in the real Linux desktop application. See the
 [completion checklist](completion-checklist.md) for the precise test evidence
 and unclosed acceptance work; the full SDK is not release-certified.
+
+## Native SDK follow-up (953437e)
+
+- Batch enable validates dependency closure and versions, stages persistence
+  and worker admission, starts in topological order and rolls back newly
+  enabled plugins if startup or commit fails. Batch disable commits desired
+  states once, then stops in reverse dependency order and reports cleanup
+  errors. Trusted plugin callbacks are not a distributed transaction; mixed
+  enable/disable and long-running failure injection remain acceptance work.
+- Entry::hook_metrics exposes fixed-size per-hook call/panic/total/max timing
+  counters including read-only render and lifecycle callbacks. Manager
+  displays them. No unbounded sample collection.
+- DraftSelectionView exposes UTF-8 byte ranges only for the authorized
+  selected channel and unchanged draft. Account and channel changes clear
+  the selection. StoreView::group_member restricts reads to the selected
+  authorized group DM.
+- ComposerToolbar is a bounded native command menu in the composer frame.
+  StyledLabel uses host semantic colors, limited size and strong/monospace
+  styles; no unrestricted global style mutation.
+- LocalDialog and WindowAttention are separately granted, explicitly
+  approved desktop requests. Dialog text is bounded (message 512 bytes,
+  text 1024 bytes maximum), rejects control characters and cannot return
+  an incompatible result type. Window attention is informational, not a
+  claim of OS display. Approval expires in 60 seconds.
+- DesktopNotification requires a separately granted, confirmed ordinary
+  text request (256 bytes maximum), obeys notification/streamer/DND
+  settings and a five-second host rate limit. The shared worker dispatches
+  to native platform backends. A backend acceptance is not delivery proof;
+  unsupported or failed backends return failure.
+- Reviewed GitHub metadata requests accept only the fixed public provider,
+  enforce JSON/status/size/deadline rules, reject private or mismatched
+  repositories and return the limited typed metadata fields. No ambient
+  credentials, redirects or unrestricted REST surface. Offline mock tests
+  cover success, failure, response bounds, cancellation and deadline.
+
+Linux build and unit tests pass. Real GUI fixture rendered toolbar and
+dialog and dispatched toolbar and text-dialog callbacks. Native OS delivery,
+all UI variants, resource stress, release/performance/security quality
+gates remain open; see completion-checklist.md.

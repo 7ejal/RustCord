@@ -31,9 +31,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "f27d5ed",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Atomic dependency-enable operation; startup failure and order tests; staged worker admission. Disable batch in 4db8382. Mixed enable/disable and complete lifecycle stress still open."
         }
       ],
-      "note": "Lifecycle foundation, scoped resources and registry validation implemented; fault, dependency and persistence tests pass. Full lifecycle stress, unload/isolation and cross-platform acceptance remain."
+      "note": "Atomic dependency-enable operation; startup failure and order tests; staged worker admission. Disable batch in 4db8382. Mixed enable/disable and complete lifecycle stress still open."
     },
     {
       "id": "SDK-02",
@@ -62,9 +69,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "f27d5ed",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Dependency batch stages persistence; mixed manager transaction and full failure-injection matrix open."
         }
       ],
-      "note": "Validated typed settings, migrations, reactive callbacks, restart policy and safe fields; full native settings interaction and persistence rollback matrix remain."
+      "note": "Dependency batch stages persistence; mixed manager transaction and full failure-injection matrix open."
     },
     {
       "id": "SDK-03",
@@ -162,9 +176,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "6743159",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Draft selection exposes validated UTF-8 ranges scoped to current channel and draft hash. Full send/edit/paste/reply/selection UI interaction coverage open."
         }
       ],
-      "note": "Transactional send/edit hooks, authorized target context and click events integrated. Generic draft selection and complete composer/send/edit end-to-end acceptance remain."
+      "note": "Draft selection exposes validated UTF-8 ranges scoped to current channel and draft hash. Full send/edit/paste/reply/selection UI interaction coverage open."
     },
     {
       "id": "SDK-06",
@@ -187,9 +208,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "d42c162",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Dedicated native toolbar uses scoped composer command tokens and bounded layout. Offline demo at dad17b6 dispatched fixture notice via real toolbar click. Thread/reply/selection/focus matrix open."
         }
       ],
-      "note": "Native compact composer controls menu and typed widgets render; toggle and text-field callbacks observed on Linux. Dedicated toolbar placement, full selection/thread/reply and narrow-window matrix remain."
+      "note": "Dedicated native toolbar uses scoped composer command tokens and bounded layout. Offline demo at dad17b6 dispatched fixture notice via real toolbar click. Thread/reply/selection/focus matrix open."
     },
     {
       "id": "SDK-07",
@@ -302,9 +330,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "4db8382",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "GroupMemberRow and StoreView::group_member use selected authorized group DM; bounded local labels. All member variants not yet verified interactively."
         }
       ],
-      "note": "Member, friend and private DM/group-channel row decorations wired with bounds and authorization; group-member list and full native interaction matrix remain."
+      "note": "GroupMemberRow and StoreView::group_member use selected authorized group DM; bounded local labels. All member variants not yet verified interactively."
     },
     {
       "id": "SDK-11",
@@ -412,9 +447,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "dad17b6",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Consent-gated OS notifications, preferences/DND/streamer gating and per-account invalidation; Linux compiles. Delivery, history/dismiss, platform and queued cancellation tests open."
         }
       ],
-      "note": "Local toasts and scoped in-app notices available; full desktop/OS grant and notification history/routing/privacy controls remain."
+      "note": "Consent-gated OS notifications, preferences/DND/streamer gating and per-account invalidation; Linux compiles. Delivery, history/dismiss, platform and queued cancellation tests open."
     },
     {
       "id": "SDK-15",
@@ -468,9 +510,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "d42c162",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Plugin-owned StyledLabel with bounded semantic size, strong/monospace style and contrast handling; broader style matrix open."
         }
       ],
-      "note": "Host semantic tones and typed native widget rendering; general plugin-owned style override contract and accessibility/theme-change acceptance remain."
+      "note": "Plugin-owned StyledLabel with bounded semantic size, strong/monospace style and contrast handling; broader style matrix open."
     },
     {
       "id": "SDK-17",
@@ -590,9 +639,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "6743159",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Current draft selection view and fingerprint integration; complete store/event family verification open."
         }
       ],
-      "note": "Scheduled events retained and authorized; unavailable guild cleanup and count invalidation wired. Complete host domain and event coverage audit remains."
+      "note": "Current draft selection view and fingerprint integration; complete store/event family verification open."
     },
     {
       "id": "SDK-21",
@@ -615,9 +671,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "dad17b6",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Native confirmation/text dialogs, window attention, OS notifications; local consent and capability checks. Xvfb at dad17b6 displayed dialog and submitted fixture text. Native chooser and OS delivery tests open."
         }
       ],
-      "note": "Confirmed native UTF-8 file import/export (16 KiB, create-new), channel navigation, clipboard and HTTPS links; OS notification/window services, chooser interaction and cross-platform verification remain."
+      "note": "Native confirmation/text dialogs, window attention, OS notifications; local consent and capability checks. Xvfb at dad17b6 displayed dialog and submitted fixture text. Native chooser and OS delivery tests open."
     },
     {
       "id": "SDK-22",
@@ -640,9 +703,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "dad17b6",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Strict typed public GitHub repository response; mock loopback tests pass for malformed/mismatched/private/oversized/redirect/cancelled/slow responses. Live external transfer not performed. Full typed action/consent acceptance still open."
         }
       ],
-      "note": "Reviewed public GitHub metadata provider, explicit approval, shared cancellable worker, fixed HTTPS host, bounded response and no ambient credentials/proxies/redirects. Mock provider/timeout tests and full typed action coverage remain."
+      "note": "Strict typed public GitHub repository response; mock loopback tests pass for malformed/mismatched/private/oversized/redirect/cancelled/slow responses. Live external transfer not performed. Full typed action/consent acceptance still open."
     },
     {
       "id": "SDK-23",
@@ -670,9 +740,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "6743159",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Bounded dialog contract and typed result, consent/expiry/scope; Xvfb at dad17b6 opened and submitted dialog using pointer/text. Comprehensive widget focus/layout/cancellation tests open."
         }
       ],
-      "note": "Bounded native groups, separators, labels, icons, links, buttons, toggles and fields; command and input revalidation. Generic dialog vocabulary and comprehensive UI/focus/accessibility tests remain."
+      "note": "Bounded dialog contract and typed result, consent/expiry/scope; Xvfb at dad17b6 opened and submitted dialog using pointer/text. Comprehensive widget focus/layout/cancellation tests open."
     },
     {
       "id": "SDK-24",
@@ -757,9 +834,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "4db8382",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Fixed per-hook counters in manager; dependency-enable and disable batches, no arbitrary callback rollback guarantee. Full mixed-operation and soak verification open."
         }
       ],
-      "note": "Demo-only compiled fixture, category filter, versions, dependency preview and error retention. Per-hook diagnostics, atomic bulk UX and final docs/examples remain."
+      "note": "Fixed per-hook counters in manager; dependency-enable and disable batches, no arbitrary callback rollback guarantee. Full mixed-operation and soak verification open."
     },
     {
       "id": "SDK-27",
@@ -782,9 +866,16 @@
           "command": "cargo build --offline --locked -p rustcord; cargo test --offline --locked --workspace; cargo clippy --offline --locked --workspace --all-targets",
           "result": "Build succeeded; 520 passed, 0 failed, 7 ignored; Clippy completed with warnings",
           "note": "Latest code checkpoint; full per-requirement acceptance remains open. Native UI and limited performance evidence are from 8319be6."
+        },
+        {
+          "commit": "953437ef2098cd185f477cc8783f0f10e20e5b71",
+          "environment": "Isolated Debian trixie build and network-disabled Xvfb synthetic demo",
+          "command": "cargo test --offline --locked --workspace; cargo build --offline --locked -p rustcord; see completion-checklist.md for exact per-feature evidence",
+          "result": "Implementation and passing Linux workspace evidence, not full acceptance certification",
+          "note": "Linux debug build and 528 workspace tests pass, zero failed, seven ignored in normal suite; separate vendored XML tests 2 pass. Formatting passes; strict Clippy fails; dependency audit has 2 advisories, 11 unmaintained and 1 unsound warnings. Original-baseline benchmark, release build and final integration matrix not done. CI not started."
         }
       ],
-      "note": "Linux desktop build, full workspace tests, Clippy and offline GUI fixture executed. Formatting/security, remaining native UI, full benchmarks, Windows/macOS and CI acceptance remain."
+      "note": "Linux debug build and 528 workspace tests pass, zero failed, seven ignored in normal suite; separate vendored XML tests 2 pass. Formatting passes; strict Clippy fails; dependency audit has 2 advisories, 11 unmaintained and 1 unsound warnings. Original-baseline benchmark, release build and final integration matrix not done. CI not started."
     }
   ],
   "direct_patch_families": [
@@ -801,7 +892,14 @@
       ],
       "status": "unverified",
       "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
-      "verification_evidence": []
+      "verification_evidence": [
+        {
+          "commit": "953437ef2098cd185f477cc8783f0f10e20e5b71",
+          "environment": "Isolated Linux build and synthetic demo",
+          "command": "cargo test --offline --locked --workspace; completion-checklist.md",
+          "result": "Draft selection and dedicated composer toolbar implemented; full composer/paste/send/edit acceptance open."
+        }
+      ]
     },
     {
       "id": "PATCH-02",
@@ -881,7 +979,14 @@
       ],
       "status": "unverified",
       "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
-      "verification_evidence": []
+      "verification_evidence": [
+        {
+          "commit": "953437ef2098cd185f477cc8783f0f10e20e5b71",
+          "environment": "Isolated Linux build and synthetic demo",
+          "command": "cargo test --offline --locked --workspace; completion-checklist.md",
+          "result": "Authorized group DM member view and local row label implemented; profile and all member variants need verification."
+        }
+      ]
     },
     {
       "id": "PATCH-07",
@@ -974,7 +1079,14 @@
       ],
       "status": "unverified",
       "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
-      "verification_evidence": []
+      "verification_evidence": [
+        {
+          "commit": "953437ef2098cd185f477cc8783f0f10e20e5b71",
+          "environment": "Isolated Linux build and synthetic demo",
+          "command": "cargo test --offline --locked --workspace; completion-checklist.md",
+          "result": "Scoped styled labels and bounded generic dialogs; complete theme/accessibility/focus matrix open."
+        }
+      ]
     },
     {
       "id": "PATCH-13",
@@ -988,7 +1100,14 @@
       ],
       "status": "unverified",
       "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
-      "verification_evidence": []
+      "verification_evidence": [
+        {
+          "commit": "953437ef2098cd185f477cc8783f0f10e20e5b71",
+          "environment": "Isolated Linux build and synthetic demo",
+          "command": "cargo test --offline --locked --workspace; completion-checklist.md",
+          "result": "Consent-gated dialog and informational window attention; full chooser and navigation matrix open."
+        }
+      ]
     },
     {
       "id": "PATCH-14",
@@ -1003,7 +1122,14 @@
       ],
       "status": "unverified",
       "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
-      "verification_evidence": []
+      "verification_evidence": [
+        {
+          "commit": "953437ef2098cd185f477cc8783f0f10e20e5b71",
+          "environment": "Isolated Linux build and synthetic demo",
+          "command": "cargo test --offline --locked --workspace; completion-checklist.md",
+          "result": "Atomic dependency-enable persistence and reverse-order disable, fixed per-hook metrics; stress and mixed batch verification open."
+        }
+      ]
     },
     {
       "id": "PATCH-15",
@@ -1018,7 +1144,14 @@
       ],
       "status": "unverified",
       "acceptance_ref": "direct-patch-reference.md#4-coverage-and-acceptance-of-direct-hook-families",
-      "verification_evidence": []
+      "verification_evidence": [
+        {
+          "commit": "953437ef2098cd185f477cc8783f0f10e20e5b71",
+          "environment": "Isolated Linux build and synthetic demo",
+          "command": "cargo test --offline --locked --workspace; completion-checklist.md",
+          "result": "Approved public metadata provider response tests and OS notification host implementation; external service acceptance open."
+        }
+      ]
     },
     {
       "id": "PATCH-16",

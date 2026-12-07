@@ -28,3 +28,38 @@ The current desktop action set includes local notification toasts, but does not 
 broader UI slots, migration of remaining plugin-specific host paths, and
 individual catalog verification are tracked in the
 [implementation plan](implementation-plan.md) and [status](implementation-status.md).
+
+## Phase A foundation API
+
+- Descriptor, Version, VersionRange, DependencyVersion, Platform and
+  RuntimeState define validated static registration metadata. Optional
+  dependencies order selected plugins but never auto-enable them.
+- Entry::desired_enabled persists independently from active runtime state.
+  Plugin::try_start/try_stop report structured errors; legacy start/stop
+  are adapters. Retry is explicit and normal shutdown preserves preferences.
+- Plugin::migrate_settings and migrate_storage run on staged data.
+  Unknown plugin/setting/root fields are retained; unsupported or invalid
+  saved schema stays unregistered and its original data is preserved.
+- Settings support global/account scope, bool, text, float, integer,
+  select, RGB color and key-chord syntax, visibility/enabled conditions,
+  atomic multi-setting writes, revisions and change callbacks. Restart-
+  required fields remain pending in the saved snapshot until activation.
+  Keybinding dispatch belongs to Phase C, not this validation API.
+- ServiceContext (alias of EventContext) supplies activation/account scope,
+  settings, phase, optional authorized store and bounded storage/task/timer
+  services in on_started, event, scoped settings, user/menu command,
+  task-result and timer callbacks. Stop is cleanup-only: no new work can
+  be scheduled from stop. Service effects are discarded on callback panic.
+- Storage supports staged read/update, get-many, keys, entries, set-many,
+  namespace clear and atomic per-account commits with quota and migration
+  checks. Cross-service effects are not a distributed transaction; rejected
+  persistence prevents related staged timer/task admission and is reported
+  in diagnostics.
+- export_settings_backup, preview_settings_backup and apply_settings_backup
+  support local global-settings-only JSON (256 KiB max), with strict schema,
+  plugin and revision validation and explicit confirmation. No enablement,
+  grants or per-account data are exported. Native manager source includes
+  copy/paste preview and confirmation; file chooser and cloud sync are not
+  part of this operation.
+- Local Phase A foundation tests pass. Native GUI compilation and UI
+  interactions are not yet verified; CI remains manual-only.

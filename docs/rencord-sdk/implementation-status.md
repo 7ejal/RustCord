@@ -211,3 +211,20 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
 ## Phase A — unified scoped callbacks
 - ServiceContext is available in committed startup, event, settings, command, task-result and timer callbacks; legacy callback signatures are adapted. Storage changes, timer requests and tasks are staged and discarded on callback panic. Rejected tasks are deferred to the next poll, not delivered recursively. Stop remains cleanup-only and cannot submit work.
 - Scoped storage supports staged reads, key listing, update and bounded atomic multi-key writes. Account changes, revocation and disable invalidate queued effects. Local tests: 105 Rencord, 57 Discord, two actual Store adapter tests. Full app and CI remain deferred.
+
+## Phase A — account settings, storage migrations and safe local backup
+- Added separate saved and effective runtime settings, global/current-account
+  scoped values, reactive visibility/edit conditions, typed integer/color/
+  key-chord fields, and actual restart deferral. Native manager source shows
+  runtime/schema/errors and provides scoped controls and backup preview.
+- Added validated platform/command descriptor metadata, cached hook interests,
+  explicit startup/cleanup errors, unknown config-field preservation,
+  independent storage schema migrations and account-local clear/list/read-many.
+- Settings-only backup uses a strict bounded JSON envelope and a stale-proof
+  preview; enablement, capabilities and other accounts are excluded.
+- Phase A foundation implementation is locally tested: 111 Rencord, 57 Discord,
+  two isolated actual Store adapter tests (170 total). Native settings UI
+  source was parsed, not compiled. GTK, WebKitGTK and ALSA development
+  prerequisites are missing on main-server; do not install them on production.
+  No CI dispatch or additional catalog ports. Final host/OS integration
+  verification and later manager/diagnostics enhancements remain open.

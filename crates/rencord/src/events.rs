@@ -2,16 +2,22 @@
 //! The application owns the store and decides which fields may be exposed.
 use crate::tasks::{TaskError, TaskRequest};
 use crate::timers::TimerRequest;
-use std::time::Duration;
 use discord::model::Id;
-use std::{cell::RefCell, collections::BTreeMap};
+use std::time::Duration;
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeMap,
+};
 
 pub(crate) type StorageWrites = Vec<(String, Option<serde_json::Value>)>;
+pub type StorageValues = BTreeMap<String, serde_json::Value>;
 
 pub(crate) fn valid_storage_key(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= 64
-        && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        && key
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -209,7 +215,13 @@ pub struct AccountPreferencesView<'a> {
 pub trait StoreView {
     /// None means the collection is unavailable or unauthorized. An empty
     /// page means it is accessible but currently has no matching loaded IDs.
-    fn collection(&self, _collection: crate::query::Collection, _page: crate::query::PageRequest) -> Option<crate::query::IdPage> { None }
+    fn collection(
+        &self,
+        _collection: crate::query::Collection,
+        _page: crate::query::PageRequest,
+    ) -> Option<crate::query::IdPage> {
+        None
+    }
 
     fn current_user(&self) -> Option<UserView<'_>>;
     fn selected_channel(&self) -> Option<Id>;
@@ -252,7 +264,14 @@ pub trait StoreView {
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CallbackPhase { Started, Event, Command, Settings, TaskResult, Timer }
+pub enum CallbackPhase {
+    Started,
+    Event,
+    Command,
+    Settings,
+    TaskResult,
+    Timer,
+}
 
 /// A single bounded service context for all mutable SDK callbacks.
 pub type ServiceContext<'a> = EventContext<'a>;
@@ -269,37 +288,89 @@ pub struct EventContext<'a> {
     pub(crate) data: Option<&'a BTreeMap<String, serde_json::Value>>,
     pub(crate) storage_allowed: bool,
     pub(crate) writes: &'a RefCell<StorageWrites>,
+    pub(crate) clear_storage: &'a Cell<bool>,
     pub(crate) tasks: &'a RefCell<Vec<TaskRequest>>,
     pub(crate) timers: &'a RefCell<Vec<TimerRequest>>,
 }
 impl EventContext<'_> {
     /// Only this plugin's current-account namespace is visible.
     pub fn storage_get(&self, key: &str) -> Option<&serde_json::Value> {
+        if !self.storage_allowed || self.clear_storage.get() {
+            return None;
+        }
         self.data?.get(key)
     }
     /// Read through the current transaction, including staged changes.
     pub fn storage_read(&self, key: &str) -> Option<serde_json::Value> {
-        if !self.storage_allowed { return None; }
-        if let Some((_,value)) = self.writes.borrow().iter().rev().find(|(k,_)| k == key) {
+        if !self.storage_allowed {
+            return None;
+        }
+        if let Some((_, value)) = self.writes.borrow().iter().rev().find(|(k, _)| k == key) {
             return value.clone();
         }
         self.storage_get(key).cloned()
     }
 
     pub fn storage_keys(&self) -> Vec<String> {
-        if !self.storage_allowed { return Vec::new(); }
-        let mut keys: std::collections::BTreeSet<String> = self.data.into_iter().flat_map(|d| d.keys().cloned()).collect();
-        for (key,value) in self.writes.borrow().iter() {
-            if value.is_some() { keys.insert(key.clone()); } else { keys.remove(key); }
+        if !self.storage_allowed {
+            return Vec::new();
+        }
+        let mut keys: std::collections::BTreeSet<String> = if self.clear_storage.get() {
+            Default::default()
+        } else {
+            self.data
+                .into_iter()
+                .flat_map(|d| d.keys().cloned())
+                .collect()
+        };
+        for (key, value) in self.writes.borrow().iter() {
+            if value.is_some() {
+                keys.insert(key.clone());
+            } else {
+                keys.remove(key);
+            }
         }
         keys.into_iter().collect()
     }
 
+    pub fn storage_get_many(
+        &self,
+        keys: &[&str],
+    ) -> Result<Vec<Option<serde_json::Value>>, &'static str> {
+        if !self.storage_allowed {
+            return Err("Account storage not granted");
+        }
+        if keys.len() > 128 {
+            return Err("Too many storage keys");
+        }
+        Ok(keys.iter().map(|key| self.storage_read(key)).collect())
+    }
+
+    pub fn storage_entries(&self) -> StorageValues {
+        self.storage_keys()
+            .into_iter()
+            .filter_map(|key| self.storage_read(&key).map(|value| (key, value)))
+            .collect()
+    }
+
+    /// Stage clearing only the active account's plugin namespace.
+    pub fn storage_clear(&self) -> Result<(), &'static str> {
+        if !self.storage_allowed {
+            return Err("Account storage not granted");
+        }
+        self.clear_storage.set(true);
+        self.writes.borrow_mut().clear();
+        Ok(())
+    }
+
     /// Stage a multi-key transaction without leaving partial writes on validation failure.
-    pub fn storage_set_many(&self, batch: impl IntoIterator<Item=(String,Option<serde_json::Value>)>) -> Result<(), &'static str> {
+    pub fn storage_set_many(
+        &self,
+        batch: impl IntoIterator<Item = (String, Option<serde_json::Value>)>,
+    ) -> Result<(), &'static str> {
         let previous = self.writes.borrow().len();
-        for (key,value) in batch {
-            if let Err(error) = self.storage_set(&key,value) {
+        for (key, value) in batch {
+            if let Err(error) = self.storage_set(&key, value) {
                 self.writes.borrow_mut().truncate(previous);
                 return Err(error);
             }
@@ -307,11 +378,19 @@ impl EventContext<'_> {
         Ok(())
     }
 
-    pub fn storage_update(&self,key:&str,update:impl FnOnce(Option<serde_json::Value>)->Option<serde_json::Value>) -> Result<(), &'static str> {
-        if !self.storage_allowed { return Err("Account storage not granted"); }
-        if !valid_storage_key(key) { return Err("Invalid storage key"); }
-        let value=update(self.storage_read(key));
-        self.storage_set(key,value)
+    pub fn storage_update(
+        &self,
+        key: &str,
+        update: impl FnOnce(Option<serde_json::Value>) -> Option<serde_json::Value>,
+    ) -> Result<(), &'static str> {
+        if !self.storage_allowed {
+            return Err("Account storage not granted");
+        }
+        if !valid_storage_key(key) {
+            return Err("Invalid storage key");
+        }
+        let value = update(self.storage_read(key));
+        self.storage_set(key, value)
     }
 
     /// Queue a validated write; it is committed only if the event hook returns
@@ -342,15 +421,24 @@ impl EventContext<'_> {
     }
     /// Queue a one-shot or repeating timer, scoped to the current activation.
     /// An identical tag replaces the previous timer. No catch-up bursts.
-    pub fn schedule_timer(&self, tag: &'static str, delay: Duration, repeat: bool) -> Result<(), &'static str> {
+    pub fn schedule_timer(
+        &self,
+        tag: &'static str,
+        delay: Duration,
+        repeat: bool,
+    ) -> Result<(), &'static str> {
         let mut timers = self.timers.borrow_mut();
-        if timers.len() >= 4 { return Err("Too many timer requests"); }
+        if timers.len() >= 4 {
+            return Err("Too many timer requests");
+        }
         timers.push(TimerRequest::schedule(tag, delay, repeat)?);
         Ok(())
     }
     pub fn cancel_timer(&self, tag: &'static str) -> Result<(), &'static str> {
         let mut timers = self.timers.borrow_mut();
-        if timers.len() >= 4 { return Err("Too many timer requests"); }
+        if timers.len() >= 4 {
+            return Err("Too many timer requests");
+        }
         timers.push(TimerRequest::Cancel { tag });
         Ok(())
     }

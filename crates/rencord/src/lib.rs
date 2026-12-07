@@ -8,6 +8,7 @@
 //! deletions, typing and message context menus), so Vencord plugins can be
 //! ported natively. Settings are declarative and rendered by the client.
 
+pub mod backup;
 pub mod commands;
 pub mod dependencies;
 pub mod descriptor;
@@ -23,7 +24,7 @@ pub mod theme;
 pub mod tasks;
 mod timers;
 
-pub use settings::{PluginSettings, SettingDef, SettingError, SettingKind, SettingValue};
+pub use settings::{PluginSettings, SettingDef, SettingError, SettingKind, SettingValue, SettingScope};
 
 use discord::model::{Id, Message, OutgoingMessage};
 use serde::{Deserialize, Serialize};
@@ -39,7 +40,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::io::{self, Write};
-use std::cell::RefCell;
+use std::cell::{Cell,RefCell};
 use std::time::{Duration, Instant};
 use timers::TimerPool;
 use tasks::{Scope, TaskPool, TaskResult};
@@ -95,6 +96,10 @@ pub trait Plugin: Send {
     fn migrate_settings(&self, from: u32, to: u32, _values: &mut SettingsValues) -> Result<(), String> {
         if from == to { Ok(()) } else { Err("No settings migration supplied".into()) }
     }
+    /// Pure per-account storage migration. It receives only one staged namespace.
+    fn migrate_storage(&self,from:u32,to:u32,_values:&mut events::StorageValues)->Result<(),String> {
+        if from==to {Ok(())} else {Err("No storage migration supplied".into())}
+    }
     fn on_settings_changed(&mut self, _cx: &Cx, _revision: u64, _changes: &[SettingsChange]) {}
     /// Called after durable enablement and successful legacy start.
     fn on_started(&mut self, _cx: &ServiceContext<'_>) {}
@@ -144,6 +149,8 @@ pub trait Plugin: Send {
 
     fn start(&mut self, _cx: &Cx) {}
     fn stop(&mut self, _cx: &Cx) {}
+    fn try_start(&mut self,cx:&Cx)->Result<(),String> { self.start(cx); Ok(()) }
+    fn try_stop(&mut self,cx:&Cx)->Result<(),String> { self.stop(cx); Ok(()) }
 
     /// Called before a message is sent. Mutate it, or return `false` to cancel.
     fn before_send(&mut self, _cx: &Cx, _msg: &mut OutgoingMessage) -> bool {
@@ -202,9 +209,17 @@ pub struct Entry {
     pub enabled: bool,
     pub desired_enabled: bool,
     pub descriptor: Descriptor,
+    pub requirements: Requirements,
+    pub capabilities: &'static [Capability],
+    user_commands: &'static [UserCommand],
+    hook_mask: HookMask,
+    event_mask: EventMask,
     pub state: RuntimeState,
     pub settings_revision: u64,
+    pub restart_pending: bool,
     pub settings: PluginSettings,
+    runtime_settings: PluginSettings,
+    config_extra: BTreeMap<String,serde_json::Value>,
     grants: BTreeSet<Capability>,
     generation: u64,
     pub stats: HookStats,
@@ -220,11 +235,17 @@ pub struct PluginConfig {
     #[serde(default)]
     pub schema_version: u32,
     #[serde(default)]
+    pub storage_schema_version: u32,
+    #[serde(default)]
     pub settings: BTreeMap<String, SettingValue>,
+    #[serde(default)]
+    pub account_settings: BTreeMap<String,BTreeMap<String,SettingValue>>,
     #[serde(default)]
     pub grants: BTreeSet<Capability>,
     #[serde(default)]
     pub account_data: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+    #[serde(flatten)]
+    pub extra: BTreeMap<String,serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -246,6 +267,8 @@ struct ConfigFile {
     plugins: BTreeMap<String, PluginConfig>,
     #[serde(default)]
     theme: ThemeConfig,
+    #[serde(flatten)]
+    extra: BTreeMap<String,serde_json::Value>,
 }
 
 pub struct Rencord {
@@ -255,6 +278,7 @@ pub struct Rencord {
     account_data: BTreeMap<String, BTreeMap<String, BTreeMap<String, serde_json::Value>>>,
     config_read_error: Option<String>,
     registration_errors: Vec<String>,
+    config_extra: BTreeMap<String,serde_json::Value>,
     path: Option<PathBuf>,
     me: Option<Id>,
     account_generation: u64,
@@ -272,9 +296,23 @@ impl Entry {
         self.read_fault.store(false, Ordering::Relaxed);
         self.enabled = true;
         self.state = RuntimeState::Starting;
+        self.runtime_settings=self.settings.clone();
         self.crashed = None;
-        self.guarded(me, (), |p, cx| p.start(cx));
-        if self.enabled { self.state = RuntimeState::Running; Ok(()) } else { Err(self.crashed.clone().unwrap_or_else(|| "Plugin failed to start".into())) }
+        let started=self.guarded(me,None,|p,cx|Some(p.try_start(cx)));
+        match started {
+            Some(Ok(())) if self.enabled => {
+                self.state=RuntimeState::Running;
+                self.restart_pending=false;
+                Ok(())
+            }
+            Some(Err(error)) if self.enabled => {
+                let cleanup=self.deactivate(me);
+                if cleanup.is_ok() { self.state=RuntimeState::Failed; }
+                self.crashed=Some(format!("Plugin startup failed: {error}"));
+                Err(self.crashed.clone().unwrap())
+            }
+            _ => Err(self.crashed.clone().unwrap_or_else(||"Plugin failed to start".into())),
+        }
     }
 
     fn active(&self) -> bool {
@@ -282,7 +320,7 @@ impl Entry {
     }
 
     fn read<R>(&self, me: Option<Id>, fallback: R, f: impl FnOnce(&dyn Plugin, &Cx) -> R) -> R {
-        let cx = Cx { me, settings: &self.settings };
+        let cx = Cx { me, settings: &self.runtime_settings };
         match catch_unwind(AssertUnwindSafe(|| f(self.plugin.as_ref(), &cx))) {
             Ok(value) => value,
             Err(_) => {
@@ -296,21 +334,27 @@ impl Entry {
         self.generation = self.generation.wrapping_add(1);
         self.enabled = false;
         self.state = RuntimeState::Stopping;
-        let cx = Cx { me, settings: &self.settings };
-        if catch_unwind(AssertUnwindSafe(|| self.plugin.stop(&cx))).is_err() {
-            log::error!("Rencord plugin {} panicked during cleanup", self.meta.id);
-            self.state = RuntimeState::Quarantined;
-            self.crashed = Some("This plugin crashed during cleanup.".into());
-            return Err(self.crashed.clone().unwrap());
+        let cx = Cx { me, settings: &self.runtime_settings };
+        match catch_unwind(AssertUnwindSafe(||self.plugin.try_stop(&cx))) {
+            Ok(Ok(())) => { self.state=RuntimeState::Disabled; Ok(()) }
+            Ok(Err(error)) => {
+                self.state=RuntimeState::Failed;
+                self.crashed=Some(format!("Plugin cleanup failed: {error}"));
+                Err(self.crashed.clone().unwrap())
+            }
+            Err(_) => {
+                log::error!("Rencord plugin {} panicked during cleanup",self.meta.id);
+                self.state=RuntimeState::Quarantined;
+                self.crashed=Some("This plugin crashed during cleanup.".into());
+                Err(self.crashed.clone().unwrap())
+            }
         }
-        self.state = RuntimeState::Disabled;
-        Ok(())
     }
 
     /// Quarantine a panicking plugin and attempt best-effort cleanup once.
     /// Compiled-in Rust plugins are trusted code; panics are not a sandbox.
     fn guarded<R>(&mut self, me: Option<Id>, fallback: R, f: impl FnOnce(&mut dyn Plugin, &Cx) -> R) -> R {
-        let cx = Cx { me, settings: &self.settings };
+        let cx = Cx { me, settings: &self.runtime_settings };
         let started = Instant::now();
         let result = catch_unwind(AssertUnwindSafe(|| f(self.plugin.as_mut(), &cx)));
         let elapsed = started.elapsed().as_nanos().min(u64::MAX as u128) as u64;
@@ -360,8 +404,8 @@ impl Rencord {
         let mut registration_errors = Vec::new();
         let mut migrated = false;
         for plugin in plugins {
-            let metadata = catch_unwind(AssertUnwindSafe(|| (plugin.meta(), plugin.descriptor(), plugin.settings(), plugin.requirements())));
-            let Ok((meta, descriptor, defs, requirements)) = metadata else {
+            let metadata = catch_unwind(AssertUnwindSafe(|| (plugin.meta(), plugin.descriptor(), plugin.settings(), plugin.requirements(),plugin.capabilities(),plugin.hook_mask(),plugin.event_mask(),plugin.user_commands())));
+            let Ok((meta, descriptor, defs, requirements,capabilities,hook_mask,event_mask,user_commands)) = metadata else {
                 registration_errors.push("Plugin metadata panicked".into());
                 continue;
             };
@@ -382,9 +426,15 @@ impl Rencord {
                 registration_errors.push(format!("{}: Invalid dependency declaration",meta.id));
                 continue;
             }
+            let mut command_ids=BTreeSet::new();
+            if user_commands.len()>16 || user_commands.iter().any(|c|!descriptor::valid_id(c.id)||!command_ids.insert(c.id)||c.label.is_empty()||c.label.len()>128||c.label.chars().any(char::is_control)||!capabilities.contains(&c.capability)) {
+                registration_errors.push(format!("{}: Invalid user command declaration",meta.id));
+                continue;
+            }
             let saved = file.plugins.get(meta.id).cloned();
             let enabled = saved.as_ref().map(|s| s.enabled).unwrap_or(meta.default_enabled);
             let mut saved = saved.unwrap_or_default();
+            let mut did_migrate=false;
             if saved.schema_version != descriptor.schema_version {
                 if saved.schema_version > descriptor.schema_version {
                     registration_errors.push(format!("{}: Saved schema is newer; data preserved",meta.id));
@@ -397,22 +447,53 @@ impl Rencord {
                         registration_errors.push(format!("{}: Settings migration failed; data preserved",meta.id));
                         continue;
                     }
+                    let mut account_values=saved.account_settings.clone();
+                    let valid_accounts=account_values.values_mut().all(|values| {
+                        matches!(catch_unwind(AssertUnwindSafe(||plugin.migrate_settings(saved.schema_version,descriptor.schema_version,values))),Ok(Ok(()))) &&
+                        !defs.iter().any(|d|values.get(d.key).is_some_and(|v|d.kind.validate(v).is_err()))
+                    });
+                    if !valid_accounts {
+                        registration_errors.push(format!("{}: Account settings migration failed; data preserved",meta.id));
+                        continue;
+                    }
+                    saved.account_settings=account_values;
                     saved.settings = values;
-                    migrated = true;
+                    did_migrate = true;
                 }
                 saved.schema_version = descriptor.schema_version;
             }
+            if saved.storage_schema_version != descriptor.storage_schema_version {
+                if saved.storage_schema_version > descriptor.storage_schema_version {
+                    registration_errors.push(format!("{}: Saved storage schema is newer; data preserved",meta.id));
+                    continue;
+                }
+                let mut data=saved.account_data.clone();
+                if !data.values_mut().all(|values| {
+                    matches!(catch_unwind(AssertUnwindSafe(||plugin.migrate_storage(saved.storage_schema_version,descriptor.storage_schema_version,values))),Ok(Ok(())))
+                }) {
+                    registration_errors.push(format!("{}: Storage migration failed; data preserved",meta.id));
+                    continue;
+                }
+                saved.account_data=data;
+                if file.plugins.contains_key(meta.id) { did_migrate=true; }
+                saved.storage_schema_version=descriptor.storage_schema_version;
+            }
+            if !valid_namespaces(&saved.account_data) || !valid_namespaces(&saved.account_settings) {
+                registration_errors.push(format!("{}: Saved account namespace exceeds limits or has invalid keys; data preserved",meta.id));
+                continue;
+            }
+            migrated |= did_migrate;
             file.plugins.remove(meta.id);
-            let settings = PluginSettings::new(defs, saved.settings);
+            let settings = PluginSettings::new(defs, saved.settings).with_accounts(saved.account_settings);
             let grants = saved.grants;
             if !saved.account_data.is_empty() {
                 account_data.insert(meta.id.to_string(), saved.account_data);
             }
             by_id.insert(meta.id, entries.len());
-            entries.push(Entry { plugin, meta, enabled: false, desired_enabled: enabled, descriptor, state: RuntimeState::Disabled, settings_revision: 0, settings, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
+            entries.push(Entry { plugin, meta, enabled: false, desired_enabled: enabled, descriptor, requirements, capabilities, user_commands, hook_mask, event_mask, state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, runtime_settings:settings.clone(), settings, config_extra:saved.extra, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         }
         let mut r = Self {
-            entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors,
+            entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors, config_extra:file.extra,
             path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), task_rejections: Vec::new(), timers: TimerPool::default(), theme: file.theme,
         };
         if migrated {
@@ -478,12 +559,15 @@ impl Rencord {
             plugins.insert(e.meta.id.to_string(), PluginConfig {
                 enabled: e.desired_enabled,
                 schema_version: e.descriptor.schema_version,
+                storage_schema_version: e.descriptor.storage_schema_version,
                 settings: e.settings.values().clone(),
+                account_settings: e.settings.account_values().clone(),
                 grants: e.grants.clone(),
                 account_data: self.account_data.get(e.meta.id).cloned().unwrap_or_default(),
+                extra:e.config_extra.clone(),
             });
         }
-        let file = ConfigFile { plugins, theme: self.theme.clone() };
+        let file = ConfigFile { plugins, theme: self.theme.clone(), extra:self.config_extra.clone() };
         let json = serde_json::to_vec_pretty(&file).map_err(io::Error::other)?;
         write_atomic(path, &json)
     }
@@ -495,7 +579,7 @@ impl Rencord {
     }
 
     fn graph(&self) -> BTreeMap<&'static str, Requirements> {
-        self.entries.iter().map(|e| (e.meta.id, e.plugin.requirements())).collect()
+        self.entries.iter().map(|e| (e.meta.id, e.requirements)).collect()
     }
 
     fn optional_graph(&self) -> BTreeMap<&'static str, &'static [&'static str]> {
@@ -525,7 +609,7 @@ impl Rencord {
     }
 
     fn active_order(&self) -> Vec<usize> {
-        if self.entries.iter().all(|e| !e.active() || (e.plugin.requirements().required.is_empty() && e.descriptor.optional_dependencies.is_empty())) {
+        if self.entries.iter().all(|e| !e.active() || (e.requirements.required.is_empty() && e.descriptor.optional_dependencies.is_empty())) {
             return self.entries.iter().enumerate().filter(|(_,e)| e.active()).map(|(i,_)| i).collect();
         }
         let graph = self.graph();
@@ -536,14 +620,14 @@ impl Rencord {
     }
 
     fn activate_checked(&mut self, i: usize) -> Result<(), String> {
-        if let Some(dep) = self.entries[i].plugin.requirements().required.iter().find(|id| self.enabled(id).is_none()) {
+        if let Some(dep) = self.entries[i].requirements.required.iter().find(|id| self.enabled(id).is_none()) {
             return Err(format!("Required plugin {dep} is not running"));
         }
         self.entries[i].activate(self.me)
     }
 
     fn dependent_of(&self, id: &str) -> Option<&str> {
-        self.entries.iter().find(|e| e.enabled && e.plugin.requirements().required.contains(&id)).map(|e| e.meta.id)
+        self.entries.iter().find(|e| e.enabled && e.requirements.required.contains(&id)).map(|e| e.meta.id)
     }
 
     fn reconcile_dependencies(&mut self) {
@@ -551,7 +635,7 @@ impl Rencord {
         // the entire dependent chain before another event is delivered.
         loop {
             let invalid = self.entries.iter().position(|e| e.enabled &&
-                e.plugin.requirements().required.iter().any(|id| self.enabled(id).is_none()));
+                e.requirements.required.iter().any(|id| self.enabled(id).is_none()));
             let Some(i) = invalid else { break };
             let _ = self.entries[i].deactivate(self.me);
             self.entries[i].state = RuntimeState::Failed;
@@ -574,6 +658,7 @@ impl Rencord {
             if self.entries[i].deactivate(old).is_ok() { restart.push(i); }
         }
         self.me = me;
+        for entry in &mut self.entries { entry.settings.set_account(me); }
         self.account_generation = self.account_generation.wrapping_add(1);
         self.last_selection = None;
         for i in restart.into_iter().rev() {
@@ -589,7 +674,7 @@ impl Rencord {
 
     pub fn dispatch(&mut self, event: Event, store: Option<&dyn StoreView>) {
         self.drain_read_faults();
-        if !self.entries.iter().any(|e| e.active() && e.plugin.event_mask().contains(event)) { return; }
+        if !self.entries.iter().any(|e| e.active() && e.event_mask.contains(event)) { return; }
         if !matches!(event, Event::AccountChanged { .. }) {
             let Some(view) = store else { return };
             if self.me.is_none() || view.current_user().map(|user| user.id) != self.me { return; }
@@ -616,7 +701,7 @@ impl Rencord {
         }
         self.event_sequence = self.event_sequence.wrapping_add(1);
         for i in self.active_order() {
-            if !self.entries[i].active() || !self.entries[i].plugin.event_mask().contains(event) { continue; }
+            if !self.entries[i].active() || !self.entries[i].event_mask.contains(event) { continue; }
             self.scoped(i,CallbackPhase::Event,store,|p,cx| p.on_event(cx,event));
         }
     }
@@ -633,6 +718,7 @@ impl Rencord {
         if !self.entries.get(index)?.active() { return None; }
         let scope=Scope { plugin:index,account:self.account_generation,activation:self.entries[index].generation };
         let writes=RefCell::new(Vec::new());
+        let clear_storage=Cell::new(false);
         let tasks=RefCell::new(Vec::new());
         let timers=RefCell::new(Vec::new());
         let me=self.me;
@@ -642,7 +728,7 @@ impl Rencord {
         } else { None };
         let sequence=self.event_sequence;
         let result=self.entries[index].guarded(me,None,|p,cx| {
-            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,tasks:&tasks,timers:&timers }))
+            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,clear_storage:&clear_storage,tasks:&tasks,timers:&timers }))
         });
         if !self.scope_valid(scope) {
             self.reconcile_dependencies();
@@ -651,7 +737,7 @@ impl Rencord {
         }
         let result=result?;
         let writes=writes.into_inner();
-        if !writes.is_empty() && self.storage_write_batch(index,writes).is_err() {
+        if (clear_storage.get() || !writes.is_empty()) && self.storage_transaction(index,writes,clear_storage.get()).is_err() {
             self.entries[index].last_service_error=Some("Account storage write rejected");
             // A failed persisted write must not launch related staged work.
             return Some(result);
@@ -826,12 +912,12 @@ impl Rencord {
     }
 
     pub fn granted(&self, index: usize, capability: Capability) -> bool {
-        self.entries.get(index).is_some_and(|e| e.plugin.capabilities().contains(&capability) && e.grants.contains(&capability))
+        self.entries.get(index).is_some_and(|e| e.capabilities.contains(&capability) && e.grants.contains(&capability))
     }
 
     pub fn set_grant(&mut self, index: usize, capability: Capability, allowed: bool) -> Result<(), String> {
         let entry = self.entries.get_mut(index).ok_or("Unknown plugin")?;
-        if !entry.plugin.capabilities().contains(&capability) {
+        if !entry.capabilities.contains(&capability) {
             return Err("Capability not declared by plugin".into());
         }
         let previous = entry.grants.clone();
@@ -856,7 +942,7 @@ impl Rencord {
     pub fn user_commands(&self, target: UserTarget) -> Vec<(usize, u64, u64, UserCommand)> {
         if self.me.is_none() || target.user.0 == 0 { return Vec::new(); }
         self.entries.iter().enumerate().filter(|(_, e)| e.active())
-            .flat_map(|(i, e)| e.plugin.user_commands().iter().filter(move |c| self.granted(i, c.capability))
+            .flat_map(|(i, e)| e.user_commands.iter().filter(move |c| self.granted(i, c.capability))
                 .take(16).cloned().map(move |c| (i, self.account_generation, e.generation, c)))
             .take(32).collect()
     }
@@ -867,7 +953,7 @@ impl Rencord {
         if self.me.is_none() || self.account_generation != account || target.user.0 == 0 { return None; }
         let entry = self.entries.get(index)?;
         if !entry.enabled || entry.generation != activation { return None; }
-        let cap = entry.plugin.user_commands().iter().find(|c| c.id == command)?.capability;
+        let cap = entry.user_commands.iter().find(|c| c.id == command)?.capability;
         if !self.granted(index, cap) { return None; }
         let result = self.scoped(index,CallbackPhase::Command,None,|p,cx| p.run_user_command_scoped(cx,command,target)).flatten();
         self.reconcile_dependencies();
@@ -915,12 +1001,12 @@ impl Rencord {
     pub fn surface_items(&self, surface: Surface, store: &dyn StoreView) -> Vec<RenderedItem> {
         let target = surface.target();
         if self.me.is_none() || store.current_user().map(|u| u.id) != self.me ||
-            !target.visible(store) || !self.entries.iter().any(|e| e.active() && e.plugin.hook_mask().contains(HookMask::SURFACE)) {
+            !target.visible(store) || !self.entries.iter().any(|e| e.active() && e.hook_mask.contains(HookMask::SURFACE)) {
             return Vec::new();
         }
         let mut output = Vec::new();
         for (index, entry) in self.entries.iter().enumerate() {
-            if !entry.active() || !entry.plugin.hook_mask().contains(HookMask::SURFACE) { continue; }
+            if !entry.active() || !entry.hook_mask.contains(HookMask::SURFACE) { continue; }
             let items = entry.read(self.me, Vec::new(), |p,cx| p.surface_items(cx,surface,store));
             let mut seen = BTreeSet::new();
             for item in items.into_iter().take(8) {
@@ -941,7 +1027,7 @@ impl Rencord {
     }
 
     pub fn ui_policy(&self, request: UiRequest) -> Option<UiContribution> {
-        self.entries.iter().filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::UI_POLICY))
+        self.entries.iter().filter(|e| e.active() && e.hook_mask.contains(HookMask::UI_POLICY))
             .find_map(|e| e.read(self.me, None, |p,cx| p.ui_policy(cx,request)).filter(|value| request.accepts(value)))
     }
 
@@ -956,13 +1042,13 @@ impl Rencord {
     /// Text for an image the native host is already rendering.
     pub fn image_tooltip(&self, url: &str) -> Option<String> {
         self.entries.iter()
-            .filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::IMAGE_TOOLTIP))
+            .filter(|e| e.active() && e.hook_mask.contains(HookMask::IMAGE_TOOLTIP))
             .filter_map(|e| e.read(self.me, None, |p, cx| p.image_tooltip(cx, url)))
             .find(|text| !text.is_empty() && text.len() <= 4096)
     }
 
     pub fn composer_labels(&self, view: ComposerView<'_>) -> Vec<ComposerLabel> {
-        self.entries.iter().filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::COMPOSER))
+        self.entries.iter().filter(|e| e.active() && e.hook_mask.contains(HookMask::COMPOSER))
             .filter_map(|e| e.read(self.me, None, |p,cx| p.composer_label(cx, view)))
             .filter(|label| label.text.len() <= 256).take(8).collect()
     }
@@ -981,12 +1067,17 @@ impl Rencord {
     }
 
     fn storage_write_batch(&mut self, index: usize, writes: events::StorageWrites) -> Result<(), String> {
+        self.storage_transaction(index,writes,false)
+    }
+
+    fn storage_transaction(&mut self,index:usize,writes:events::StorageWrites,clear:bool)->Result<(),String> {
         let account = self.me.ok_or("Account storage requires a signed-in account")?.to_string();
         let entry = self.entries.get(index).ok_or("Unknown plugin")?;
         if !entry.enabled || !self.granted(index, Capability::AccountStorage) { return Err("Account storage is not granted".into()); }
         let id = entry.meta.id;
         let mut candidate = self.account_data.get(id).cloned().unwrap_or_default();
         let data = candidate.entry(account.clone()).or_default();
+        if clear { data.clear(); }
         for (key, value) in writes {
             if !events::valid_storage_key(&key) { return Err("Invalid storage key".into()); }
             if let Some(value) = value {
@@ -1060,14 +1151,56 @@ impl Rencord {
         self.commit_settings(index, next)
     }
 
+    /// Export only known global settings, not account-scoped values or grants.
+    pub fn export_settings_backup(&self,index:usize)->Result<String,String> {
+        let entry=self.entries.get(index).ok_or("Unknown plugin")?;
+        let values=entry.settings.defs().iter().filter(|d|d.scope==SettingScope::Global)
+            .map(|d|(d.key.to_owned(),entry.settings.get(d.key))).collect();
+        let text=serde_json::to_string_pretty(&backup::SettingsBackup {
+            format:1,plugin:entry.meta.id.into(),schema:entry.descriptor.schema_version,values
+        }).map_err(|e|e.to_string())?;
+        if text.len()>backup::MAX_BACKUP_BYTES {return Err("Settings backup too large".into());}
+        Ok(text)
+    }
+
+    pub fn preview_settings_backup(&self,index:usize,text:&str)->Result<backup::BackupPreview,String> {
+        if text.len()>backup::MAX_BACKUP_BYTES {return Err("Settings backup too large".into());}
+        let entry=self.entries.get(index).ok_or("Unknown plugin")?;
+        let mut data:backup::SettingsBackup=serde_json::from_str(text).map_err(|_|"Invalid settings backup")?;
+        if data.format!=1 || data.plugin!=entry.meta.id || data.schema>entry.descriptor.schema_version {
+            return Err("Settings backup format, plugin or schema mismatch".into());
+        }
+        if data.schema<entry.descriptor.schema_version {
+            let result=catch_unwind(AssertUnwindSafe(||entry.plugin.migrate_settings(data.schema,entry.descriptor.schema_version,&mut data.values)));
+            if !matches!(result,Ok(Ok(()))) {return Err("Settings backup migration failed".into());}
+        }
+        let mut changes=Vec::new();
+        for (key,value) in &data.values {
+            let def=entry.settings.defs().iter().find(|d|d.key==key&&d.scope==SettingScope::Global)
+                .ok_or("Unknown or account-scoped backup key")?;
+            def.kind.validate(value).map_err(|e|e.to_string())?;
+            let old_value=entry.settings.get(key);
+            if old_value!=*value { changes.push(SettingsChange { key:key.clone(),scope:SettingScope::Global,old_value,new_value:value.clone() }); }
+        }
+        Ok(backup::BackupPreview {index,plugin:entry.meta.id,revision:entry.settings_revision,account:self.account_generation,values:data.values,changes})
+    }
+
+    pub fn apply_settings_backup(&mut self,preview:backup::BackupPreview)->Result<(),String> {
+        let entry=self.entries.get(preview.index).ok_or("Unknown plugin")?;
+        if entry.meta.id!=preview.plugin || entry.settings_revision!=preview.revision || self.account_generation!=preview.account {
+            return Err("Settings changed; preview again".into());
+        }
+        self.set_settings(preview.index,preview.values.iter().map(|(key,value)|(key.as_str(),value.clone())))
+    }
+
     fn commit_settings(&mut self, index: usize, next: PluginSettings) -> Result<(), String> {
         self.drain_read_faults();
         let entry = self.entries.get_mut(index).ok_or("Unknown plugin")?;
-        if entry.settings.values() == next.values() { return Ok(()); }
+        if entry.settings.same_values(&next) { return Ok(()); }
         let changes: Vec<_> = next.defs().iter().filter_map(|d| {
             let old_value = entry.settings.get(d.key);
             let new_value = next.get(d.key);
-            (old_value != new_value).then(|| SettingsChange { key:d.key.into(),old_value,new_value })
+            (old_value != new_value).then(|| SettingsChange { key:d.key.into(),scope:d.scope,old_value,new_value })
         }).collect();
         let previous = std::mem::replace(&mut entry.settings, next);
         if let Err(error) = self.try_save() {
@@ -1077,18 +1210,29 @@ impl Rencord {
         let entry = &mut self.entries[index];
         entry.settings_revision = entry.settings_revision.wrapping_add(1);
         let revision = entry.settings_revision;
-        if !changes.is_empty() && entry.active() {
-            self.scoped(index,CallbackPhase::Settings,None,|p,cx| p.on_settings_changed_scoped(cx,revision,&changes));
+        let active=entry.active();
+        if active {
+            entry.runtime_settings=entry.settings.live_snapshot(&entry.runtime_settings);
+            entry.restart_pending=entry.settings.defs().iter().any(|d|d.restart_required &&
+                entry.settings.get(d.key)!=entry.runtime_settings.get(d.key));
+        } else {
+            entry.runtime_settings=entry.settings.clone();
+            entry.restart_pending=false;
+        }
+        let live_changes:Vec<_>=changes.into_iter().filter(|change|
+            !entry.settings.defs().iter().any(|d|d.key==change.key&&d.restart_required)).collect();
+        if !live_changes.is_empty() && active {
+            self.scoped(index,CallbackPhase::Settings,None,|p,cx| p.on_settings_changed_scoped(cx,revision,&live_changes));
         }
         Ok(())
     }
 
     fn interested(&mut self, mask: HookMask) -> Vec<usize> {
         self.drain_read_faults();
-        if !self.entries.iter().any(|e| e.active() && e.plugin.hook_mask().contains(mask)) {
+        if !self.entries.iter().any(|e| e.active() && e.hook_mask.contains(mask)) {
             return Vec::new();
         }
-        self.active_order().into_iter().filter(|&i| self.entries[i].plugin.hook_mask().contains(mask)).collect()
+        self.active_order().into_iter().filter(|&i| self.entries[i].hook_mask.contains(mask)).collect()
     }
 
     fn invoke<R>(&mut self, i: usize, f: impl FnOnce(&mut dyn Plugin, &Cx) -> R) -> Option<R> {
@@ -1177,7 +1321,7 @@ impl Rencord {
 
     /// Reusable native header contribution; default rendering stays in the host.
     pub fn message_header_names(&self, nick: &str, username: &str) -> (String, Option<String>) {
-        for e in self.entries.iter().filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::HEADER)) {
+        for e in self.entries.iter().filter(|e| e.active() && e.hook_mask.contains(HookMask::HEADER)) {
             if let Some(value) = e.read(self.me, None, |p,cx| p.message_header_names(cx, nick, username)) {
                 return value;
             }
@@ -1201,7 +1345,7 @@ impl Rencord {
 
     pub fn run_message_action(&mut self, index: usize, action: &str, msg: &mut Message) -> ActionOutcome {
         self.drain_read_faults();
-        if !self.entries.get(index).is_some_and(|e| e.active() && e.plugin.hook_mask().contains(HookMask::MESSAGE_ACTION)) {
+        if !self.entries.get(index).is_some_and(|e| e.active() && e.hook_mask.contains(HookMask::MESSAGE_ACTION)) {
             return ActionOutcome::Nothing;
         }
         if !self.invoke(index, |p,cx| p.message_actions(cx,msg)).is_some_and(|actions| actions.iter().any(|a| a.id == action)) {
@@ -1220,6 +1364,14 @@ impl Rencord {
         outcome
     }
 
+}
+
+fn valid_namespaces<T:Serialize>(namespaces:&BTreeMap<String,BTreeMap<String,T>>)->bool {
+    namespaces.len()<=16 && namespaces.iter().all(|(account,values)| {
+        account.parse::<u64>().is_ok_and(|id|id>0) && values.len()<=128 &&
+        values.keys().all(|key|events::valid_storage_key(key)) &&
+        serde_json::to_vec(values).is_ok_and(|bytes|bytes.len()<=64*1024)
+    })
 }
 
 impl Drop for Rencord {
@@ -1339,7 +1491,7 @@ mod lifecycle_tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let p = Box::new(Probe { events: events.clone(), panic_start, panic_hook });
         let meta = p.meta();
-        r.entries.push(Entry { plugin: p, meta, enabled: false, desired_enabled: false, descriptor: Descriptor::default(), state: RuntimeState::Disabled, settings_revision: 0, settings: PluginSettings::default(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
+        r.entries.push(Entry { plugin: p, meta, enabled: false, desired_enabled: false, descriptor: Descriptor::default(), requirements:Requirements::default(),capabilities:&[],user_commands:&[],hook_mask:HookMask::ALL,event_mask:EventMask::NONE,state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, settings: PluginSettings::default(),runtime_settings:PluginSettings::default(), config_extra:BTreeMap::new(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         r.by_id.insert("Probe", i);
         (r, i, events)
     }
@@ -2286,5 +2438,140 @@ mod phase_a_service_tests {
         assert!(r.account_data["ScopedProbe"]["1"].get("timer").is_none());
         assert_eq!(r.pending_tasks(0),0);
         assert_eq!(r.pending_timers(0),0);
+    }
+}
+
+#[cfg(test)]
+mod phase_a_account_settings_tests {
+    use super::*;
+    struct Probe { fail_start:bool }
+    impl Plugin for Probe {
+        fn meta(&self)->PluginMeta { PluginMeta { id:"AccountProbe",name:"AccountProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:false } }
+        fn settings(&self)->Vec<SettingDef> {
+            vec![
+                SettingDef::bool("global","Global","",false),
+                SettingDef::bool("account","Account","",false).account(),
+                SettingDef::number("number","Number","",1.0,0.0,10.0)
+                    .visible_when("global",SettingValue::Bool(true)).enabled_when("account",SettingValue::Bool(true)).requires_restart(),
+            ]
+        }
+        fn try_start(&mut self,_:&Cx)->Result<(),String> {
+            if self.fail_start { Err("Fixture rejected startup".into()) } else { Ok(()) }
+        }
+    }
+    #[test]
+    fn settings_are_account_scoped_persistent_and_conditional() {
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("config.json");
+        let mut r=Rencord::load_with(Some(path.clone()),vec![Box::new(Probe{fail_start:false})]);
+        assert!(r.set_setting(0,"account",SettingValue::Bool(true)).is_err());
+        r.set_me(Some(Id(1)));
+        r.set_enabled(0,true).unwrap();
+        r.set_settings(0,[("global",SettingValue::Bool(true)),("account",SettingValue::Bool(true))]).unwrap();
+        let e=&r.entries[0];
+        assert!(e.settings.visible(&e.settings.defs()[2]));
+        assert!(e.settings.editable(&e.settings.defs()[2]));
+        r.set_setting(0,"number",SettingValue::Number(2.0)).unwrap();
+        assert!(r.entries[0].restart_pending);
+        assert_eq!(r.entries[0].runtime_settings.number("number"),1.0);
+        assert_eq!(r.entries[0].settings.number("number"),2.0);
+        r.restart(0).unwrap();
+        assert!(!r.entries[0].restart_pending);
+        assert_eq!(r.entries[0].runtime_settings.number("number"),2.0);
+        r.set_me(Some(Id(2)));
+        assert!(r.entries[0].settings.bool("global"));
+        assert!(!r.entries[0].settings.bool("account"));
+        assert!(!r.entries[0].settings.editable(&r.entries[0].settings.defs()[2]));
+        r.reset_settings(0).unwrap();
+        r.set_me(Some(Id(1)));
+        assert!(r.entries[0].settings.bool("account"));
+        let mut reloaded=Rencord::load_with(Some(path),vec![Box::new(Probe{fail_start:false})]);
+        reloaded.set_me(Some(Id(1)));
+        assert!(reloaded.entries[0].settings.bool("account"));
+        reloaded.set_me(Some(Id(2)));
+        assert!(!reloaded.entries[0].settings.bool("account"));
+    }
+    #[test]
+    fn global_backup_requires_preview_and_cannot_escalate_or_cross_scope() {
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe{fail_start:false})]);
+        r.set_me(Some(Id(1)));
+        r.set_settings(0,[("global",SettingValue::Bool(true)),("account",SettingValue::Bool(true))]).unwrap();
+        let backup=r.export_settings_backup(0).unwrap();
+        assert!(!backup.contains("\"account\""));
+        assert!(!backup.contains("\"enabled\""));
+        r.set_setting(0,"global",SettingValue::Bool(false)).unwrap();
+        let preview=r.preview_settings_backup(0,&backup).unwrap();
+        assert_eq!(preview.changes().len(),1);
+        r.apply_settings_backup(preview.clone()).unwrap();
+        assert!(r.entries[0].settings.bool("global"));
+        assert!(r.apply_settings_backup(preview).is_err());
+        let malicious=r#"{"format":1,"plugin":"AccountProbe","schema":0,"values":{"account":false}}"#;
+        assert!(r.preview_settings_backup(0,malicious).is_err());
+        let malicious=r#"{"format":1,"plugin":"AccountProbe","schema":0,"values":{},"grants":["account_storage"]}"#;
+        assert!(r.preview_settings_backup(0,malicious).is_err());
+        assert!(r.preview_settings_backup(0,&"x".repeat(backup::MAX_BACKUP_BYTES+1)).is_err());
+        let preview=r.preview_settings_backup(0,&backup).unwrap();
+        r.set_me(Some(Id(2)));
+        assert!(r.apply_settings_backup(preview).is_err());
+        assert!(!r.entries[0].enabled);
+    }
+    #[test]
+    fn explicit_start_failure_is_not_running_and_does_not_save_enabled() {
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe{fail_start:true})]);
+        assert!(r.set_enabled(0,true).is_err());
+        assert_eq!(r.entries[0].state,RuntimeState::Failed);
+        assert!(!r.entries[0].desired_enabled);
+        assert!(r.enabled("AccountProbe").is_none());
+    }
+}
+
+#[cfg(test)]
+mod phase_a_storage_migration_tests {
+    use super::*;
+    struct Probe { fail:bool }
+    impl Plugin for Probe {
+        fn meta(&self)->PluginMeta {PluginMeta {id:"StorageProbe",name:"StorageProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:false}}
+        fn descriptor(&self)->Descriptor {Descriptor {storage_schema_version:1,..Descriptor::default()}}
+        fn capabilities(&self)->&'static [Capability] {&[Capability::AccountStorage]}
+        fn migrate_storage(&self,from:u32,to:u32,values:&mut events::StorageValues)->Result<(),String>{
+            if self.fail || from!=0 || to!=1 {return Err("fixture migration rejected".into());}
+            if let Some(value)=values.remove("old") {values.insert("new".into(),value);}
+            Ok(())
+        }
+        fn on_started(&mut self,cx:&ServiceContext<'_>){
+            if cx.me==Some(Id(1)) {
+                assert_eq!(cx.storage_get_many(&["new","absent"]).unwrap(),vec![Some(serde_json::json!(1)),None]);
+                cx.storage_clear().unwrap();
+                assert!(cx.storage_entries().is_empty());
+                cx.storage_set("replacement",Some(serde_json::json!(42))).unwrap();
+            }
+        }
+    }
+    const OLD:&str=r#"{"future_root":{"v":1},"plugins":{"StorageProbe":{"enabled":true,"grants":["account_storage"],"future_plugin":{"v":2},"account_data":{"1":{"old":1},"2":{"old":2}}}}}"#;
+    #[test]
+    fn storage_schema_migration_and_clear_are_atomic_and_account_scoped(){
+        let dir=tempfile::tempdir().unwrap();let path=dir.path().join("settings.json");
+        std::fs::write(&path,OLD).unwrap();
+        let mut r=Rencord::load_with(Some(path.clone()),vec![Box::new(Probe{fail:false})]);
+        let file:ConfigFile=serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(file.plugins["StorageProbe"].storage_schema_version,1);
+        assert_eq!(file.extra["future_root"],serde_json::json!({"v":1}));
+        assert_eq!(file.plugins["StorageProbe"].extra["future_plugin"],serde_json::json!({"v":2}));
+        r.set_me(Some(Id(1)));
+        assert_eq!(r.storage_get(0,"replacement"),Some(&serde_json::json!(42)));
+        assert!(r.storage_get(0,"new").is_none());
+        r.set_me(Some(Id(2)));
+        assert_eq!(r.storage_get(0,"new"),Some(&serde_json::json!(2)));
+        assert!(r.storage_get(0,"replacement").is_none());
+    }
+    #[test]
+    fn failed_storage_migration_preserves_file_and_unknown_namespace(){
+        let dir=tempfile::tempdir().unwrap();let path=dir.path().join("settings.json");
+        std::fs::write(&path,OLD).unwrap();
+        let r=Rencord::load_with(Some(path.clone()),vec![Box::new(Probe{fail:true})]);
+        assert!(r.entries.is_empty());
+        assert_eq!(r.registration_errors.len(),1);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(),OLD);
+        assert_eq!(r.unknown_plugins["StorageProbe"].account_data["1"]["old"],serde_json::json!(1));
     }
 }

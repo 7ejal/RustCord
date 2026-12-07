@@ -9,9 +9,16 @@
       "reference": "PluginManager \u2014 PluginManager.ts",
       "baseline": "Partial: Plugin, Requirements, Rencord; deterministic lifecycle and required conflicts",
       "target": "Versioned descriptors, explicit lifecycle states, optional dependencies, scoped resource ownership, registry validation and recovery; no JS patch engine",
-      "status": "partial",
+      "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
+      "verification_evidence": [
+        {
+          "environment": "main-server; isolated native-sdk worktree",
+          "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
+          "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
+          "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        }
+      ],
       "note": "Baseline source inventory; no new verification in documentation commit."
     },
     {
@@ -19,9 +26,16 @@
       "reference": "Settings \u2014 Settings.ts",
       "baseline": "Partial: typed bool/number/text/select, atomic config, reset",
       "target": "Reactive setting-change callbacks; validation of schemas, migrations, account/global scope, UI conditions, custom safe fields and restart policy",
-      "status": "partial",
+      "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
+      "verification_evidence": [
+        {
+          "environment": "main-server; isolated native-sdk worktree",
+          "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
+          "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
+          "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        }
+      ],
       "note": "Baseline source inventory; no new verification in documentation commit."
     },
     {
@@ -151,7 +165,14 @@
       "target": "General scoped get/set/delete/getMany/setMany/update/list/clear, error results and versioned data migrations; no global unnamespaced access",
       "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
+      "verification_evidence": [
+        {
+          "environment": "main-server; isolated native-sdk worktree",
+          "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
+          "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
+          "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        }
+      ],
       "note": "Baseline source inventory; no new verification in documentation commit."
     },
     {
@@ -239,9 +260,16 @@
       "reference": "SettingsSync/cloudSetup.tsx, cloudSync.ts, offline.ts",
       "baseline": "Partial: atomic local config",
       "target": "Safe local settings export/import with schema validation and explicit preview. Cloud sync is optional separate product work, not required for SDK v1; no automatic network transfer",
-      "status": "partial",
+      "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
+      "verification_evidence": [
+        {
+          "environment": "main-server; isolated native-sdk worktree",
+          "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
+          "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
+          "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        }
+      ],
       "note": "Baseline source inventory; no new verification in documentation commit."
     },
     {
@@ -251,7 +279,14 @@
       "target": "Unified scoped service context for lifecycle, events, commands and results, cancellation and quotas; deterministic tests",
       "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
-      "verification_evidence": [],
+      "verification_evidence": [
+        {
+          "environment": "main-server; isolated native-sdk worktree",
+          "command": "cargo test --locked -p rencord -p discord --lib; isolated actual Store adapter tests",
+          "result": "111 Rencord, 57 Discord, 2 adapter tests passed",
+          "note": "Phase A local foundation evidence; full application compilation and native UI verification pending. See implementation-status.md and commit history."
+        }
+      ],
       "note": "Baseline source inventory; no new verification in documentation commit."
     },
     {
@@ -262,7 +297,7 @@
       "status": "partial",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
       "verification_evidence": [],
-      "note": "Baseline source inventory; no new verification in documentation commit."
+      "note": "Phase A foundation: validated registration diagnostics, state, schema, existing aggregate timings/queues, local service errors. Full per-hook diagnostics and manager UX are Phase F work."
     },
     {
       "id": "SDK-27",

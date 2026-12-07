@@ -29,9 +29,11 @@ pub struct Descriptor {
     pub sdk_min: u32,
     pub sdk_max: u32,
     pub schema_version: u32,
+    pub storage_schema_version: u32,
     pub optional_dependencies: &'static [&'static str],
     pub dependency_versions: &'static [DependencyVersion],
     pub category: &'static str,
+    pub platforms: &'static [Platform],
 }
 impl Default for Descriptor {
     fn default() -> Self {
@@ -40,9 +42,32 @@ impl Default for Descriptor {
             sdk_min: SDK_API_VERSION,
             sdk_max: SDK_API_VERSION,
             schema_version: 0,
+            storage_schema_version: 0,
             optional_dependencies: &[],
             dependency_versions: &[],
             category: "General",
+            platforms: &[],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Platform {
+    Windows,
+    MacOS,
+    Linux,
+    Other,
+}
+impl Platform {
+    pub const fn current() -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::MacOS
+        } else if cfg!(target_os = "linux") {
+            Self::Linux
+        } else {
+            Self::Other
         }
     }
 }
@@ -60,6 +85,7 @@ pub enum RuntimeState {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingsChange {
     pub key: String,
+    pub scope: crate::SettingScope,
     pub old_value: SettingValue,
     pub new_value: SettingValue,
 }
@@ -80,6 +106,15 @@ pub(crate) fn validate(
     if !valid_id(meta.id) || meta.name.trim().is_empty() {
         return Err("Invalid plugin identity".into());
     }
+    if !descriptor.platforms.is_empty() && !descriptor.platforms.contains(&Platform::current()) {
+        return Err("Unsupported native platform".into());
+    }
+    if descriptor.category.trim().is_empty()
+        || descriptor.category.len() > 64
+        || descriptor.category.chars().any(char::is_control)
+    {
+        return Err("Invalid plugin category".into());
+    }
     if !(descriptor.sdk_min..=descriptor.sdk_max).contains(&SDK_API_VERSION) {
         return Err("Unsupported SDK API version".into());
     }
@@ -95,6 +130,19 @@ pub(crate) fn validate(
             let mut choices = BTreeSet::new();
             if options.iter().any(|(key, _)| !choices.insert(key)) {
                 return Err(format!("Duplicate selection value: {}", def.key));
+            }
+        }
+    }
+    for def in defs {
+        for condition in [def.visible_when.as_ref(), def.enabled_when.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            let Some(other) = defs.iter().find(|d| d.key == condition.key) else {
+                return Err(format!("Unknown condition for {}", def.key));
+            };
+            if other.key == def.key || other.kind.validate(&condition.equals).is_err() {
+                return Err(format!("Invalid setting condition for {}", def.key));
             }
         }
     }

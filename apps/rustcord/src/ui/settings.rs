@@ -102,6 +102,33 @@ fn setting_widget(ui: &mut Ui, t: &Theme, salt: usize, def: &SettingDef, current
                 out = Some(SettingValue::Number(n));
             }
         }
+        SettingKind::Integer { min,max,.. } => {
+            let mut n=match current {SettingValue::Number(n)=>n as i32,_=>*min};
+            if ui.add(Slider::new(&mut n,*min..=*max).text(def.label)).changed() {out=Some(SettingValue::Number(f64::from(n)));}
+        }
+        SettingKind::Color { default } => {
+            let mut color=rencord::settings::parse_color(&value_text(&current))
+                .or_else(||rencord::settings::parse_color(default)).unwrap_or([0,0,0]);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(def.label).color(t.header_primary));
+                if egui::color_picker::color_edit_button_srgb(ui,&mut color).changed() {
+                    out=Some(SettingValue::Text(format!("#{:02X}{:02X}{:02X}",color[0],color[1],color[2])));
+                }
+            });
+        }
+        SettingKind::Keybinding { .. } => {
+            ui.label(RichText::new(def.label).color(t.header_primary));
+            let id=ui.id().with(("keybinding",salt,def.key));
+            let mut text=ui.data(|d|d.get_temp::<String>(id)).unwrap_or_else(||value_text(&current));
+            let response=ui.add(TextEdit::singleline(&mut text).hint_text("Ctrl+Shift+K"));
+            if response.changed() && text.len()<=64 {ui.data_mut(|d|d.insert_temp(id,text.clone()));}
+            if response.lost_focus() {
+                ui.data_mut(|d|d.remove::<String>(id));
+                if rencord::settings::valid_keybinding(&text) && text!=value_text(&current) {out=Some(SettingValue::Text(text));}
+            } else if !rencord::settings::valid_keybinding(&text) {
+                ui.colored_label(t.danger,"Invalid key chord");
+            }
+        }
         SettingKind::Select { options, .. } => {
             let cur = value_text(&current);
             let cur_label = options.iter().find(|(v, _)| *v == cur).map(|(_, l)| *l).unwrap_or(cur.as_str());
@@ -2993,6 +3020,9 @@ impl RustCord {
         if let Some(error) = self.rencord.config_error() {
             ui.colored_label(t.danger, error);
         }
+        for error in self.rencord.registration_errors() {
+            ui.colored_label(t.danger,error);
+        }
         let error_id = ui.id().with("rencord_setting_error");
         if let Some(error) = ui.data(|d| d.get_temp::<String>(error_id)) {
             ui.colored_label(t.danger, error);
@@ -3020,6 +3050,7 @@ impl RustCord {
         let mut restarts = Vec::new();
         let mut clear_data = Vec::new();
         let mut changes = Vec::new();
+        let mut imports = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {
             if (filter == 1 && !e.enabled) || (filter == 2 && e.enabled) ||
                 (filter == 3 && e.crashed.is_none() && e.last_service_error.is_none()) { continue; }
@@ -3040,9 +3071,12 @@ impl RustCord {
                     });
                 });
                 ui.label(RichText::new(e.meta.description).color(t.text_normal));
-                let requirements = e.plugin.requirements();
+                let requirements = e.requirements;
                 if !requirements.required.is_empty() {
                     ui.label(format!("Requires: {}", requirements.required.join(", ")));
+                }
+                if !e.descriptor.optional_dependencies.is_empty() {
+                    ui.label(format!("Optional: {}",e.descriptor.optional_dependencies.join(", ")));
                 }
                 if !requirements.conflicts.is_empty() {
                     ui.label(format!("Conflicts: {}", requirements.conflicts.join(", ")));
@@ -3050,7 +3084,8 @@ impl RustCord {
                 if e.desired_enabled && ui.button(if e.enabled { "Restart plugin" } else { "Retry plugin" }).clicked() {
                     restarts.push(i);
                 }
-                ui.label(format!("Runtime: {:?} · schema {}", e.state, e.descriptor.schema_version));
+                ui.label(format!("Runtime: {:?} · schema {} · storage {}", e.state, e.descriptor.schema_version, e.descriptor.storage_schema_version));
+                if e.restart_pending { ui.colored_label(t.text_muted, "Restart required to apply pending settings"); }
                 if let Some(c) = &e.crashed {
                     ui.colored_label(t.danger, c);
                 }
@@ -3065,9 +3100,9 @@ impl RustCord {
                             e.stats.total_nanos as f64 / e.stats.calls as f64 / 1000.0, e.stats.max_nanos as f64 / 1000.0));
                     });
                 }
-                if !e.plugin.capabilities().is_empty() {
+                if !e.capabilities.is_empty() {
                     ui.label(RichText::new("Permissions").color(t.header_secondary));
-                    for &capability in e.plugin.capabilities() {
+                    for &capability in e.capabilities {
                         let mut granted = self.rencord.granted(i, capability);
                         if ui.checkbox(&mut granted, capability.label()).changed() {
                             grants.push((i, capability, granted));
@@ -3093,13 +3128,48 @@ impl RustCord {
                 if !e.settings.defs().is_empty() {
                     CollapsingHeader::new(RichText::new("Settings").color(t.header_secondary)).id_salt(("plugin_settings", i)).show(ui, |ui| {
                         for def in e.settings.defs() {
-                            if let Some(v) = setting_widget(ui, t, i, def, e.settings.get(def.key)) {
-                                changes.push((i, def.key, v));
-                            }
+                            if !e.settings.visible(def) { continue; }
+                            let result=ui.push_id(("setting_account",i,self.rencord.account_generation()),|ui|
+                                ui.add_enabled_ui(e.settings.editable(def),|ui| setting_widget(ui,t,i,def,e.settings.get(def.key))).inner).inner;
+                            if let Some(v)=result { changes.push((i,def.key,v)); }
                         }
                         if ui.button("Restore default settings").clicked() {
                             resets.push(i);
                         }
+                        CollapsingHeader::new("Global settings backup").id_salt(("plugin_backup",i)).show(ui,|ui| {
+                            ui.label("Settings only. No permissions, account settings or plugin data.");
+                            if ui.button("Copy backup JSON").clicked() {
+                                match self.rencord.export_settings_backup(i) {
+                                    Ok(text)=>ui.ctx().copy_text(text),
+                                    Err(error)=>ui.data_mut(|d|d.insert_temp(error_id,error)),
+                                }
+                            }
+                            let key=ui.id().with(("backup_text",i,self.rencord.account_generation()));
+                            let preview_key=key.with("preview");
+                            let mut text=ui.data(|d|d.get_temp::<String>(key)).unwrap_or_default();
+                            if ui.add(egui::TextEdit::multiline(&mut text).desired_rows(3).hint_text("Paste settings backup JSON")).changed() {
+                                if text.len()>rencord::backup::MAX_BACKUP_BYTES { text.clear(); }
+                                ui.data_mut(|d| {d.insert_temp(key,text.clone());d.remove::<rencord::backup::BackupPreview>(preview_key);});
+                            }
+                            if ui.button("Preview import").clicked() {
+                                match self.rencord.preview_settings_backup(i,&text) {
+                                    Ok(preview)=>ui.data_mut(|d|d.insert_temp(preview_key,preview)),
+                                    Err(error)=>ui.data_mut(|d| {d.remove::<rencord::backup::BackupPreview>(preview_key);d.insert_temp(error_id,error);}),
+                                }
+                            }
+                            if let Some(preview)=ui.data(|d|d.get_temp::<rencord::backup::BackupPreview>(preview_key)) {
+                                ui.label(format!("{} setting(s) will change",preview.changes().len()));
+                                for change in preview.changes() {
+                                    let before=format!("{:?}",change.old_value);
+                                    let after=format!("{:?}",change.new_value);
+                                    ui.label(format!("{}: {} → {}",change.key,before.chars().take(120).collect::<String>(),after.chars().take(120).collect::<String>()));
+                                }
+                                if ui.button("Confirm import").clicked() {
+                                    imports.push(preview);
+                                    ui.data_mut(|d| {d.remove::<rencord::backup::BackupPreview>(preview_key);d.remove::<String>(key);});
+                                }
+                            }
+                        });
                     });
                 }
             });
@@ -3129,9 +3199,11 @@ impl RustCord {
                 Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
             }
         }
-        for (i, key, value) in changes {
+        let mut batches=std::collections::BTreeMap::<usize,Vec<_>>::new();
+        for (i,key,value) in changes { batches.entry(i).or_default().push((key,value)); }
+        for (i, batch) in batches {
             if resets.contains(&i) { continue; }
-            match self.rencord.set_setting(i, key, value) {
+            match self.rencord.set_settings(i, batch) {
                 Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
                 Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
             }
@@ -3140,6 +3212,12 @@ impl RustCord {
             match self.rencord.reset_settings(i) {
                 Ok(()) => ui.data_mut(|d| d.remove::<String>(error_id)),
                 Err(error) => ui.data_mut(|d| d.insert_temp(error_id, error)),
+            }
+        }
+        for preview in imports {
+            match self.rencord.apply_settings_backup(preview) {
+                Ok(())=>ui.data_mut(|d|d.remove::<String>(error_id)),
+                Err(error)=>ui.data_mut(|d|d.insert_temp(error_id,error)),
             }
         }
     }

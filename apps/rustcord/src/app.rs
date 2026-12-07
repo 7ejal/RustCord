@@ -3374,6 +3374,38 @@ impl RustCord {
         }
     }
 
+    /// Render bounded data-only contributions in an actual native extension slot.
+    pub fn render_plugin_surface(&mut self, ui: &mut egui::Ui, surface: rencord::surfaces::Surface) {
+        use rencord::surfaces::RenderedItem;
+        use rencord::services::Tone;
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let items = self.rencord.surface_items(surface, &view);
+        if items.is_empty() { return; }
+        let mut picked = None;
+        ui.horizontal_wrapped(|ui| {
+            for item in items {
+                match item {
+                    RenderedItem::Label { plugin,id,text,tone } => {
+                        let color = match tone {
+                            Tone::Muted => self.theme.text_muted,
+                            Tone::Normal => self.theme.text_normal,
+                            Tone::Caution => egui::Color32::from_rgb(224,172,53),
+                            Tone::Warning => egui::Color32::from_rgb(240,128,48),
+                            Tone::Danger => self.theme.danger,
+                        };
+                        ui.push_id((plugin,id), |ui| { ui.label(egui::RichText::new(text).size(12.0).color(color)); });
+                    }
+                    RenderedItem::Button { plugin,id,token } => {
+                        if ui.push_id((plugin,id), |ui| ui.small_button(token.label()).clicked()).inner {
+                            picked = Some(token);
+                        }
+                    }
+                }
+            }
+        });
+        if let Some(token) = picked { self.run_plugin_menu_command(surface.target(), token); }
+    }
+
     pub fn run_plugin_menu_command(&mut self, target: rencord::commands::MenuTarget, token: rencord::commands::CommandToken) {
         let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
         let action = self.rencord.run_menu_command(token, target, &view);

@@ -22,6 +22,7 @@ impl RustCord {
         let t = self.theme.clone();
         let Some(ch) = self.current_channel else { return };
         let Some((gid, list_id)) = self.store.list_id_for(ch) else { return };
+        self.render_plugin_surface(ui, rencord::surfaces::Surface::MemberListHeader { guild: gid });
         // Borrowed, not cloned: this runs every frame.
         let roles: &[discord::model::Role] = self.store.guilds.get(&gid).map(|g| g.guild.roles.as_slice()).unwrap_or(&[]);
         let role_name = |id: &str| -> String {

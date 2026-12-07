@@ -4240,6 +4240,7 @@ impl RustCord {
                 }
             });
         }
+        self.render_plugin_surface(ui, rencord::surfaces::Surface::ComposerFooter { channel: ch });
         let send = send || send_clicked;
         if send && self.compose.command.as_ref().is_some_and(|d| d.channel == ch) {
             self.submit_command(ch);

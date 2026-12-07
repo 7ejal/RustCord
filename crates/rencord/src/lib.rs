@@ -15,6 +15,7 @@ pub mod hooks;
 pub mod plugins;
 pub mod settings;
 pub mod services;
+pub mod surfaces;
 pub mod relative_time;
 pub mod query;
 pub mod theme;
@@ -29,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use services::{Capability, ComposerLabel, ComposerView, HostAction, UserCommand, UserTarget, UiRequest, UiContribution};
 use dependencies::{DependencyError, Requirements};
 use commands::{CommandToken, MenuCommand, MenuTarget};
+use surfaces::{RenderedItem, Surface, SurfaceItem};
 use events::{Event, EventContext, EventMask, StoreView};
 use hooks::HookMask;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -107,6 +109,7 @@ pub trait Plugin: Send {
     fn capabilities(&self) -> &'static [Capability] { &[] }
     fn user_commands(&self) -> &'static [UserCommand] { &[] }
     fn run_user_command(&mut self, _cx: &Cx, _command: &str, _target: UserTarget) -> Option<HostAction> { None }
+    fn surface_items(&self, _cx: &Cx, _surface: Surface, _store: &dyn StoreView) -> Vec<SurfaceItem> { Vec::new() }
     fn menu_commands(&self, _cx: &Cx, _target: MenuTarget) -> Vec<MenuCommand> { Vec::new() }
     fn run_menu_command(&mut self, _cx: &Cx, _target: MenuTarget, _command: &str) -> Option<HostAction> { None }
     fn image_tooltip(&self, _cx: &Cx, _url: &str) -> Option<String> { None }
@@ -768,6 +771,34 @@ impl Rencord {
         let action = self.invoke(token.index, |p,cx| p.run_menu_command(cx,target,token.command.id))??;
         (action.capability() == token.command.capability && action.validate() &&
             self.granted(token.index, token.command.capability)).then_some(action)
+    }
+
+    pub fn surface_items(&self, surface: Surface, store: &dyn StoreView) -> Vec<RenderedItem> {
+        let target = surface.target();
+        if self.me.is_none() || store.current_user().map(|u| u.id) != self.me ||
+            !target.visible(store) || !self.entries.iter().any(|e| e.active() && e.plugin.hook_mask().contains(HookMask::SURFACE)) {
+            return Vec::new();
+        }
+        let mut output = Vec::new();
+        for (index, entry) in self.entries.iter().enumerate() {
+            if !entry.active() || !entry.plugin.hook_mask().contains(HookMask::SURFACE) { continue; }
+            let items = entry.read(self.me, Vec::new(), |p,cx| p.surface_items(cx,surface,store));
+            let mut seen = BTreeSet::new();
+            for item in items.into_iter().take(8) {
+                if !item.valid() || !seen.insert(item.id()) { continue; }
+                match item {
+                    SurfaceItem::Label { id, text, tone } => output.push(RenderedItem::Label { plugin:entry.meta.id,id,text,tone }),
+                    SurfaceItem::Button { id, command } => {
+                        let commands = entry.read(self.me, Vec::new(), |p,cx| p.menu_commands(cx,target));
+                        if let Some(command) = commands.into_iter().take(16).find(|c| c.id == command && c.valid() && self.granted(index,c.capability)) {
+                            output.push(RenderedItem::Button { plugin:entry.meta.id,id,token:CommandToken { index,account:self.account_generation,generation:entry.generation,target,command } });
+                        }
+                    }
+                }
+                if output.len() == 16 { return output; }
+            }
+        }
+        output
     }
 
     pub fn ui_policy(&self, request: UiRequest) -> Option<UiContribution> {
@@ -1837,5 +1868,59 @@ mod context_command_tests {
         assert!(!HostAction::Notify(" ".into()).validate());
         assert!(!HostAction::Notify("x".repeat(257)).validate());
         assert!(!HostAction::Notify("a\nb".into()).validate());
+    }
+}
+
+#[cfg(test)]
+mod native_surface_tests {
+    use super::*;
+    use events::{ChannelView,GuildView,MessageView,UserView};
+    use services::Tone;
+    struct View(bool);
+    impl StoreView for View {
+        fn current_user(&self)->Option<UserView<'_>> { Some(UserView { id:Id(1),username:"fixture" }) }
+        fn selected_channel(&self)->Option<Id> { self.0.then_some(Id(2)) }
+        fn selected_guild(&self)->Option<Id> { self.0.then_some(Id(3)) }
+        fn channel(&self,id:Id)->Option<ChannelView<'_>> { (self.0&&id==Id(2)).then_some(ChannelView { id,guild:Some(Id(3)),name:Some("fixture"),kind:0 }) }
+        fn guild(&self,id:Id)->Option<GuildView<'_>> { (self.0&&id==Id(3)).then_some(GuildView { id,name:"fixture" }) }
+        fn message(&self,_:Id,_:Id)->Option<MessageView<'_>> { None }
+    }
+    struct Probe;
+    impl Plugin for Probe {
+        fn meta(&self)->PluginMeta { PluginMeta { id:"SurfaceProbe",name:"SurfaceProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:false } }
+        fn hook_mask(&self)->HookMask { HookMask::SURFACE }
+        fn capabilities(&self)->&'static [Capability] { &[Capability::LocalNotification] }
+        fn menu_commands(&self,_:&Cx,_:MenuTarget)->Vec<MenuCommand> {
+            vec![MenuCommand { id:"notice",label:"Notice",capability:Capability::LocalNotification }]
+        }
+        fn run_menu_command(&mut self,_:&Cx,_:MenuTarget,_:&str)->Option<HostAction> { Some(HostAction::Notify("Notice".into())) }
+        fn surface_items(&self,_:&Cx,_:Surface,_:&dyn StoreView)->Vec<SurfaceItem> {
+            vec![
+                SurfaceItem::Label { id:"label",text:"Ready".into(),tone:Tone::Normal },
+                SurfaceItem::Label { id:"label",text:"Duplicate".into(),tone:Tone::Normal },
+                SurfaceItem::Label { id:"oversize",text:"x".repeat(257),tone:Tone::Normal },
+                SurfaceItem::Button { id:"action",command:"notice" },
+                SurfaceItem::Button { id:"bad",command:"unknown" },
+            ]
+        }
+    }
+    #[test]
+    fn surfaces_are_bounded_authorized_and_use_scoped_commands() {
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe)]);
+        r.set_me(Some(Id(1)));
+        let surface=Surface::ComposerFooter { channel:Id(2) };
+        assert!(r.surface_items(surface,&View(true)).is_empty());
+        r.set_enabled(0,true).unwrap();
+        assert_eq!(r.surface_items(surface,&View(true)).len(),1);
+        assert!(r.surface_items(surface,&View(false)).is_empty());
+        r.set_grant(0,Capability::LocalNotification,true).unwrap();
+        let items=r.surface_items(surface,&View(true));
+        assert_eq!(items.len(),2);
+        let RenderedItem::Button { token,.. }=items[1] else { panic!("missing button") };
+        assert_eq!(r.run_menu_command(token,surface.target(),&View(true)),Some(HostAction::Notify("Notice".into())));
+        assert!(r.run_menu_command(token,MenuTarget::Guild(Id(3)),&View(true)).is_none());
+        r.set_enabled(0,false).unwrap();
+        assert!(r.surface_items(surface,&View(true)).is_empty());
+        assert!(r.run_menu_command(token,surface.target(),&View(true)).is_none());
     }
 }

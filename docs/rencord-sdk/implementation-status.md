@@ -181,3 +181,15 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   hidden/unknown channel, stale/deleted message and membership restrictions.
   Rencord 98/98, Discord 57/57, headless adapter 2/2. Native app and CI pending.
 - The cursor is an exclusive ID, not a snapshot across store mutations.
+
+## Generic native surface API
+- Declarative native labels and action buttons for composer footer and
+  member-list header. Bounded contribution count, IDs and text; widgets
+  namespaced by plugin; buttons use the existing permission-checked,
+  target-bound command API. Both real egui callsites are wired in source.
+- SDK fixture verifies disabled/unauthorized surfaces, duplicate and
+  invalid contributions, grant checks and stale command rejection.
+- Local tests: Rencord 99/99, Discord 57/57, actual Store adapter headless 2/2.
+  Native executable and UI rendering still require verification.
+- Added implemented-api.md to distinguish usable source contracts from
+  proposed interfaces and enumerate remaining gaps. No new catalog ports.

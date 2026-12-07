@@ -6463,6 +6463,18 @@ impl RustCord {
         let mut misspelled: Vec<std::ops::Range<usize>> = Vec::new();
         let mut clicked_word: Option<std::ops::Range<usize>> = None;
         let mut apps = false;
+        let toolbar_selection = TextEdit::load_state(ui.ctx(), id)
+            .and_then(|state| state.cursor.char_range())
+            .and_then(|r| {
+                rencord::views::DraftSelectionView::from_chars(
+                    ch,
+                    &draft,
+                    r.primary.index,
+                    r.secondary.index,
+                )
+            });
+        let plugin_toolbar = self.composer_toolbar_commands(ch, &draft, toolbar_selection);
+        let mut plugin_toolbar_pick = None;
         // Discord: 56 px inside a 1 px border, 8 px corners; over a client theme
         // the gradient with its 50 % black overlay (like the user panel).
         let themed = t.gradient.is_some();
@@ -6547,7 +6559,8 @@ impl RustCord {
                     // Gift, GIF, sticker, emoji and Apps sit on the right: 32 px
                     // buttons 8 px apart, 12 px from the edge.
                     let buttons = if condensed { 3.0 } else { 5.0 }
-                        + if self.prefs.send_button { 1.0 } else { 0.0 };
+                        + if self.prefs.send_button { 1.0 } else { 0.0 }
+                        + if plugin_toolbar.is_empty() { 0.0 } else { 1.0 };
                     let w = (ui.available_width() - (buttons * 40.0 + 12.0)).max(60.0);
                     // Emoji show as pictures while you type, like Discord: the
                     // layouter leaves a gap for each and the images go on top.
@@ -6817,6 +6830,26 @@ impl RustCord {
                     };
                     super::compose_tools::paint_apps(ui.painter(), r.center(), c);
                     apps = b.on_hover_text("Apps").clicked();
+                    if !plugin_toolbar.is_empty() {
+                        ui.add_space(8.0);
+                        ui.allocate_ui_with_layout(
+                            vec2(32.0, 56.0),
+                            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                            |ui| {
+                                ui.menu_button("⋯", |ui| {
+                                    ui.label("Local plugin commands");
+                                    for token in &plugin_toolbar {
+                                        if ui.button(token.label()).clicked() {
+                                            plugin_toolbar_pick = Some(*token);
+                                            ui.close_menu();
+                                        }
+                                    }
+                                })
+                                .response
+                                .on_hover_text("Local plugin toolbar");
+                            },
+                        );
+                    }
                     if self.prefs.send_button {
                         let (r, b) = button(ui, false);
                         let ready = !draft.trim().is_empty();
@@ -6979,6 +7012,9 @@ impl RustCord {
         // The composer temporarily owns its draft. Restore the current value
         // before invoking a read-only surface, so plugins never see stale text.
         self.drafts.insert(ch, draft.clone());
+        if let Some(token) = plugin_toolbar_pick {
+            self.run_plugin_menu_command(rencord::commands::MenuTarget::Composer(ch), token);
+        }
         self.render_plugin_surface(
             ui,
             rencord::surfaces::Surface::ComposerFooter { channel: ch },

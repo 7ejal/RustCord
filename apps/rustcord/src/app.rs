@@ -4735,6 +4735,40 @@ impl RustCord {
         let draw = |ui: &mut egui::Ui| {
             for item in items {
                 match item {
+                    RenderedItem::StyledLabel {
+                        plugin,
+                        id,
+                        text,
+                        style,
+                    } => {
+                        use rencord::surfaces::LabelSize;
+                        let theme = self.plugin_theme();
+                        let color = if theme.high_contrast {
+                            self.theme.text_normal
+                        } else {
+                            match style.tone {
+                                Tone::Muted => self.theme.text_muted,
+                                Tone::Normal => self.theme.text_normal,
+                                Tone::Caution | Tone::Warning => self.theme.text_normal,
+                                Tone::Danger => self.theme.danger,
+                            }
+                        };
+                        let size = match style.size {
+                            LabelSize::Small => 11.0,
+                            LabelSize::Normal => 12.0,
+                            LabelSize::Large => 14.0,
+                        };
+                        let mut label = egui::RichText::new(text).size(size).color(color);
+                        if style.strong {
+                            label = label.strong();
+                        }
+                        if style.monospace {
+                            label = label.monospace();
+                        }
+                        ui.push_id((plugin, id), |ui| {
+                            ui.add(egui::Label::new(label).truncate());
+                        });
+                    }
                     RenderedItem::Label {
                         plugin,
                         id,
@@ -4925,6 +4959,49 @@ impl RustCord {
     }
 
     /// A single short local label, drawn only inside the unused portion of a native row.
+    pub fn composer_toolbar_commands(
+        &self,
+        channel: Id,
+        draft: &str,
+        selection: Option<rencord::views::DraftSelectionView>,
+    ) -> Vec<rencord::commands::CommandToken> {
+        if !self.rencord.has_surface_interest() {
+            return Vec::new();
+        }
+        let view =
+            crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)
+                .with_profiles(&self.profiles)
+                .with_client_preferences(self.prefs.plugin_preferences())
+                .with_theme(self.plugin_theme())
+                .with_draft_selection(selection)
+                .with_draft(Some(rencord::views::DraftView {
+                    channel,
+                    text: draft,
+                    reply: self
+                        .reply
+                        .as_ref()
+                        .filter(|r| r.channel == channel)
+                        .map(|r| r.msg),
+                    upload_count: self.uploads.get(&channel).map_or(0, Vec::len),
+                }));
+        self.rencord
+            .surface_items(
+                rencord::surfaces::Surface::ComposerToolbar { channel },
+                &view,
+            )
+            .into_iter()
+            .filter_map(|item| match item {
+                rencord::surfaces::RenderedItem::Button { token, .. }
+                | rencord::surfaces::RenderedItem::Link { token, .. }
+                | rencord::surfaces::RenderedItem::Icon {
+                    token: Some(token), ..
+                } => Some(token),
+                _ => None,
+            })
+            .take(8)
+            .collect()
+    }
+
     pub fn plugin_row_label(&self, surface: rencord::surfaces::Surface) -> Option<String> {
         let view =
             crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild)

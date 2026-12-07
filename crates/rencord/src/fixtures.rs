@@ -160,11 +160,20 @@ impl Plugin for NativeSdkFixture {
     }
     fn surface_items(&self, _: &Cx, surface: Surface, _: &dyn StoreView) -> Vec<SurfaceItem> {
         match surface {
+            Surface::ComposerToolbar { .. } => vec![SurfaceItem::Button {
+                id: "notice_toolbar",
+                command: "notice",
+            }],
             Surface::ComposerFooter { .. } | Surface::SettingsPanel => vec![
-                SurfaceItem::Label {
+                SurfaceItem::StyledLabel {
                     id: "fixture",
                     text: "SDK fixture active".into(),
-                    tone: Tone::Normal,
+                    style: crate::surfaces::LabelStyle {
+                        tone: Tone::Normal,
+                        size: crate::surfaces::LabelSize::Normal,
+                        strong: true,
+                        monospace: false,
+                    },
                 },
                 SurfaceItem::Button {
                     id: "notice",

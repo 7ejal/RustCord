@@ -9,6 +9,10 @@ pub enum Surface {
     ComposerFooter {
         channel: Id,
     },
+    /// Compact command-only native toolbar, inside the composer frame.
+    ComposerToolbar {
+        channel: Id,
+    },
     MemberListHeader {
         guild: Id,
     },
@@ -72,6 +76,7 @@ impl Surface {
     pub fn target(self) -> MenuTarget {
         match self {
             Self::ComposerFooter { channel } => MenuTarget::Channel(channel),
+            Self::ComposerToolbar { channel } => MenuTarget::Composer(channel),
             Self::MemberListHeader { guild } => MenuTarget::Guild(guild),
             Self::MessageHover { channel, message }
             | Self::MessageHeader { channel, message }
@@ -173,8 +178,28 @@ fn valid_text(s: &str, max: usize) -> bool {
     !s.trim().is_empty() && s.len() <= max && !s.chars().any(char::is_control)
 }
 
+/// Style choices affect only a plugin's own native label. No raw colors,
+/// host widget mutation, global style sheet or critical prompt overrides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelSize {
+    Small,
+    Normal,
+    Large,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LabelStyle {
+    pub tone: Tone,
+    pub size: LabelSize,
+    pub strong: bool,
+    pub monospace: bool,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SurfaceItem {
+    StyledLabel {
+        id: &'static str,
+        text: String,
+        style: LabelStyle,
+    },
     Label {
         id: &'static str,
         text: String,
@@ -225,6 +250,7 @@ impl SurfaceItem {
     pub(crate) fn id(&self) -> &'static str {
         match self {
             Self::Label { id, .. }
+            | Self::StyledLabel { id, .. }
             | Self::Button { id, .. }
             | Self::Badge { id, .. }
             | Self::Group { id, .. }
@@ -243,7 +269,7 @@ impl SurfaceItem {
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
             && match self {
-                Self::Label { text, .. } => {
+                Self::Label { text, .. } | Self::StyledLabel { text, .. } => {
                     !text.is_empty() && text.len() <= 256 && !text.chars().any(char::is_control)
                 }
                 Self::Button { command, .. } => !command.is_empty() && command.len() <= 64,
@@ -283,6 +309,12 @@ impl SurfaceItem {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RenderedItem {
+    StyledLabel {
+        plugin: &'static str,
+        id: &'static str,
+        text: String,
+        style: LabelStyle,
+    },
     Label {
         plugin: &'static str,
         id: &'static str,

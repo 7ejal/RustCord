@@ -2386,6 +2386,12 @@ impl Rencord {
         hash.finish()
     }
 
+    pub fn has_surface_interest(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|e| e.active() && e.hook_mask.contains(HookMask::SURFACE))
+    }
+
     pub fn surface_items(&self, surface: Surface, store: &dyn StoreView) -> Vec<RenderedItem> {
         let target = surface.target();
         if let Surface::GroupMemberRow { channel, user } = surface {
@@ -2451,6 +2457,14 @@ impl Rencord {
                         })
                 };
                 match item {
+                    SurfaceItem::StyledLabel { id, text, style } => {
+                        output.push(RenderedItem::StyledLabel {
+                            plugin,
+                            id,
+                            text,
+                            style,
+                        })
+                    }
                     SurfaceItem::Label { id, text, tone } => output.push(RenderedItem::Label {
                         plugin,
                         id,

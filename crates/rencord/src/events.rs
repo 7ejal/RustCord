@@ -251,8 +251,17 @@ pub trait StoreView {
         None
     }
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallbackPhase { Started, Event, Command, Settings, TaskResult, Timer }
+
+/// A single bounded service context for all mutable SDK callbacks.
+pub type ServiceContext<'a> = EventContext<'a>;
+
 pub struct EventContext<'a> {
     pub plugin: &'a crate::PluginSettings,
+    pub me: Option<Id>,
+    pub activation: u64,
+    pub phase: CallbackPhase,
     pub account_generation: u64,
     pub sequence: u64,
     /// None during lifecycle account transitions, before a host view is supplied.
@@ -268,6 +277,43 @@ impl EventContext<'_> {
     pub fn storage_get(&self, key: &str) -> Option<&serde_json::Value> {
         self.data?.get(key)
     }
+    /// Read through the current transaction, including staged changes.
+    pub fn storage_read(&self, key: &str) -> Option<serde_json::Value> {
+        if !self.storage_allowed { return None; }
+        if let Some((_,value)) = self.writes.borrow().iter().rev().find(|(k,_)| k == key) {
+            return value.clone();
+        }
+        self.storage_get(key).cloned()
+    }
+
+    pub fn storage_keys(&self) -> Vec<String> {
+        if !self.storage_allowed { return Vec::new(); }
+        let mut keys: std::collections::BTreeSet<String> = self.data.into_iter().flat_map(|d| d.keys().cloned()).collect();
+        for (key,value) in self.writes.borrow().iter() {
+            if value.is_some() { keys.insert(key.clone()); } else { keys.remove(key); }
+        }
+        keys.into_iter().collect()
+    }
+
+    /// Stage a multi-key transaction without leaving partial writes on validation failure.
+    pub fn storage_set_many(&self, batch: impl IntoIterator<Item=(String,Option<serde_json::Value>)>) -> Result<(), &'static str> {
+        let previous = self.writes.borrow().len();
+        for (key,value) in batch {
+            if let Err(error) = self.storage_set(&key,value) {
+                self.writes.borrow_mut().truncate(previous);
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn storage_update(&self,key:&str,update:impl FnOnce(Option<serde_json::Value>)->Option<serde_json::Value>) -> Result<(), &'static str> {
+        if !self.storage_allowed { return Err("Account storage not granted"); }
+        if !valid_storage_key(key) { return Err("Invalid storage key"); }
+        let value=update(self.storage_read(key));
+        self.storage_set(key,value)
+    }
+
     /// Queue a validated write; it is committed only if the event hook returns
     /// without panicking. Manager rechecks capability and quota at application.
     pub fn storage_set(

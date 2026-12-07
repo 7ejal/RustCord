@@ -33,7 +33,7 @@ use dependencies::{DependencyError, Requirements};
 use descriptor::{Descriptor, RuntimeState, SettingsChange, SettingsValues};
 use commands::{CommandToken, MenuCommand, MenuTarget};
 use surfaces::{RenderedItem, Surface, SurfaceItem};
-use events::{Event, EventContext, EventMask, StoreView};
+use events::{Event, EventContext, EventMask, StoreView, CallbackPhase, ServiceContext};
 use hooks::HookMask;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -96,6 +96,23 @@ pub trait Plugin: Send {
         if from == to { Ok(()) } else { Err("No settings migration supplied".into()) }
     }
     fn on_settings_changed(&mut self, _cx: &Cx, _revision: u64, _changes: &[SettingsChange]) {}
+    /// Called after durable enablement and successful legacy start.
+    fn on_started(&mut self, _cx: &ServiceContext<'_>) {}
+    fn on_settings_changed_scoped(&mut self, cx: &ServiceContext<'_>, revision: u64, changes: &[SettingsChange]) {
+        self.on_settings_changed(&Cx { me:cx.me, settings:cx.plugin },revision,changes);
+    }
+    fn on_task_result_scoped(&mut self, cx: &ServiceContext<'_>, result: TaskResult) {
+        self.on_task_result(&Cx { me:cx.me, settings:cx.plugin },result);
+    }
+    fn on_timer_scoped(&mut self, cx: &ServiceContext<'_>, tag: &str) {
+        self.on_timer(&Cx { me:cx.me, settings:cx.plugin },tag);
+    }
+    fn run_user_command_scoped(&mut self,cx:&ServiceContext<'_>,command:&str,target:UserTarget)->Option<HostAction> {
+        self.run_user_command(&Cx { me:cx.me, settings:cx.plugin },command,target)
+    }
+    fn run_menu_command_scoped(&mut self,cx:&ServiceContext<'_>,target:MenuTarget,command:&str)->Option<HostAction> {
+        self.run_menu_command(&Cx { me:cx.me, settings:cx.plugin },target,command)
+    }
 
 
     fn settings(&self) -> Vec<SettingDef> {
@@ -244,6 +261,7 @@ pub struct Rencord {
     event_sequence: u64,
     last_selection: Option<(Option<Id>, Option<Id>)>,
     tasks: TaskPool,
+    task_rejections: Vec<(Scope,TaskResult)>,
     timers: TimerPool,
     pub theme: ThemeConfig,
 }
@@ -395,7 +413,7 @@ impl Rencord {
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors,
-            path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), timers: TimerPool::default(), theme: file.theme,
+            path, me: None, account_generation: 0, event_sequence: 0, last_selection: None, tasks: TaskPool::default(), task_rejections: Vec::new(), timers: TimerPool::default(), theme: file.theme,
         };
         if migrated {
             if let Err(error) = r.try_save() {
@@ -426,7 +444,7 @@ impl Rencord {
                                 r.entries[i].crashed = Some(format!("Required plugin {} failed to start", r.entries[j].meta.id));
                                 break;
                             }
-                            if let Err(err) = r.activate_checked(j) {
+                            if let Err(err) = r.activate_checked(j).and_then(|_| r.start_services(j)) {
                                 r.entries[i].crashed = Some(err);
                                 break;
                             }
@@ -548,6 +566,7 @@ impl Rencord {
         if self.me == me { return; }
         self.tasks.cancel_invalid(|_| false);
         self.timers.cancel_invalid(|_| false);
+        self.task_rejections.clear();
         let old = self.me;
         let active = self.active_order();
         let mut restart = Vec::new();
@@ -558,7 +577,7 @@ impl Rencord {
         self.account_generation = self.account_generation.wrapping_add(1);
         self.last_selection = None;
         for i in restart.into_iter().rev() {
-            if let Err(error) = self.activate_checked(i) {
+            if let Err(error) = self.activate_checked(i).and_then(|_| self.start_services(i)) {
                 if self.entries[i].state != RuntimeState::Quarantined { self.entries[i].state = RuntimeState::Failed; }
                 self.entries[i].crashed = Some(error);
             }
@@ -596,46 +615,69 @@ impl Rencord {
             if !authorized { return; }
         }
         self.event_sequence = self.event_sequence.wrapping_add(1);
-        let sequence = self.event_sequence;
-        let generation = self.account_generation;
-        let me = self.me;
         for i in self.active_order() {
             if !self.entries[i].active() || !self.entries[i].plugin.event_mask().contains(event) { continue; }
-            let writes = RefCell::new(Vec::new());
-            let tasks = RefCell::new(Vec::new());
-            let timers = RefCell::new(Vec::new());
-            let storage_allowed = me.is_some() && self.granted(i, Capability::AccountStorage);
-            let data = if storage_allowed {
-                self.account_data.get(self.entries[i].meta.id).and_then(|d| d.get(&me.unwrap().to_string()))
-            } else { None };
-            self.entries[i].guarded(me, (), |p, cx| {
-                p.on_event(&EventContext { plugin: cx.settings, account_generation: generation, sequence, store,
-                    data, storage_allowed, writes: &writes, tasks: &tasks, timers: &timers }, event);
-            });
-            if !self.entries[i].enabled {
-                self.reconcile_dependencies();
-                self.cancel_stale_tasks();
-                continue;
-            }
-            let writes = writes.into_inner();
-            if !writes.is_empty() && self.storage_write_batch(i, writes).is_err() {
-                self.entries[i].last_service_error = Some("Account storage write rejected");
-            }
-            for request in timers.into_inner() {
-                let scope = Scope { plugin: i, account: generation, activation: self.entries[i].generation };
-                if let Err(error) = self.timers.apply(scope, request, Instant::now()) {
-                    self.entries[i].last_service_error = Some(error);
-                }
-            }
-            for request in tasks.into_inner() {
-                let scope = Scope { plugin: i, account: generation, activation: self.entries[i].generation };
-                let tag = request.tag;
-                if let Err(error) = self.tasks.submit(scope, request) {
-                    self.deliver_task(scope, TaskResult { tag, result: Err(error) });
-                }
-                if !self.entries[i].enabled { break; }
+            self.scoped(i,CallbackPhase::Event,store,|p,cx| p.on_event(cx,event));
+        }
+    }
+
+    fn start_services(&mut self,index:usize)->Result<(),String> {
+        self.scoped(index,CallbackPhase::Started,None,|p,cx| p.on_started(cx))
+            .ok_or_else(|| self.entries[index].crashed.clone().unwrap_or_else(||"Plugin startup callback failed".into()))
+    }
+
+    /// Call one active plugin with bounded staging buffers. No effects are
+    /// committed after panic, quarantine or scope invalidation.
+    fn scoped<R>(&mut self,index:usize,phase:CallbackPhase,store:Option<&dyn StoreView>,
+        callback:impl FnOnce(&mut dyn Plugin,&ServiceContext<'_>)->R)->Option<R> {
+        if !self.entries.get(index)?.active() { return None; }
+        let scope=Scope { plugin:index,account:self.account_generation,activation:self.entries[index].generation };
+        let writes=RefCell::new(Vec::new());
+        let tasks=RefCell::new(Vec::new());
+        let timers=RefCell::new(Vec::new());
+        let me=self.me;
+        let storage_allowed=me.is_some() && self.granted(index,Capability::AccountStorage);
+        let data=if storage_allowed {
+            self.account_data.get(self.entries[index].meta.id).and_then(|d|d.get(&me.unwrap().to_string()))
+        } else { None };
+        let sequence=self.event_sequence;
+        let result=self.entries[index].guarded(me,None,|p,cx| {
+            Some(callback(p,&EventContext { plugin:cx.settings,me,activation:scope.activation,phase,account_generation:scope.account,sequence,store,data,storage_allowed,writes:&writes,tasks:&tasks,timers:&timers }))
+        });
+        if !self.scope_valid(scope) {
+            self.reconcile_dependencies();
+            self.cancel_stale_tasks();
+            return None;
+        }
+        let result=result?;
+        let writes=writes.into_inner();
+        if !writes.is_empty() && self.storage_write_batch(index,writes).is_err() {
+            self.entries[index].last_service_error=Some("Account storage write rejected");
+            // A failed persisted write must not launch related staged work.
+            return Some(result);
+        }
+        for request in timers.into_inner() {
+            if let Err(error)=self.timers.apply(scope,request,Instant::now()) {
+                self.entries[index].last_service_error=Some(error);
             }
         }
+        for request in tasks.into_inner() {
+            let tag=request.tag;
+            if let Err(error)=self.tasks.submit(scope,request) {
+                // Defer failures to next poll, never recursively invoke a plugin.
+                if self.task_rejections.len()<32 {
+                    self.task_rejections.push((scope,TaskResult { tag,result:Err(error) }));
+                } else {
+                    self.entries[index].last_service_error=Some("Task rejection queue full");
+                }
+            }
+        }
+        Some(result)
+    }
+
+    fn scope_valid(&self, scope:Scope)->bool {
+        scope.account == self.account_generation && self.entries.get(scope.plugin)
+            .is_some_and(|e|e.active()&&e.generation==scope.activation)
     }
 
     fn drain_read_faults(&mut self) {
@@ -659,28 +701,22 @@ impl Rencord {
             entries.get(scope.plugin).is_some_and(|e| e.active() && e.generation == scope.activation);
         self.tasks.cancel_invalid(valid);
         self.timers.cancel_invalid(valid);
+        self.task_rejections.retain(|(scope,_)| valid(*scope));
     }
 
     fn deliver_task(&mut self, scope: Scope, result: TaskResult) {
-        if scope.account != self.account_generation || !self.entries.get(scope.plugin)
-            .is_some_and(|e| e.enabled && e.generation == scope.activation) { return; }
-        self.entries[scope.plugin].guarded(self.me, (), |p, cx| p.on_task_result(cx, result));
-        if !self.entries[scope.plugin].enabled {
-            self.reconcile_dependencies();
-            self.cancel_stale_tasks();
-        }
+        if !self.scope_valid(scope) { return; }
+        self.scoped(scope.plugin,CallbackPhase::TaskResult,None,|p,cx| p.on_task_result_scoped(cx,result));
     }
 
-    /// Called on the native UI thread. Work executes on the lazy shared
-    /// worker; only valid bounded results are delivered here.
+    /// Called on the native UI thread; rejected jobs are delivered without recursion.
     pub fn poll_tasks(&mut self) -> bool {
         self.drain_read_faults();
-        if !self.tasks.has_pending() { return false; }
         self.cancel_stale_tasks();
-        for (scope, result) in self.tasks.poll(Instant::now()) {
-            self.deliver_task(scope, result);
-        }
-        self.tasks.has_pending()
+        let mut results=std::mem::take(&mut self.task_rejections);
+        results.extend(self.tasks.poll(Instant::now()));
+        for (scope,result) in results { self.deliver_task(scope,result); }
+        self.tasks.has_pending() || !self.task_rejections.is_empty()
     }
 
     pub fn pending_tasks(&self, index: usize) -> usize { self.tasks.pending_for(index) }
@@ -698,14 +734,10 @@ impl Rencord {
         for (scope, tag) in self.timers.due(now) {
             if scope.account != self.account_generation || !self.entries.get(scope.plugin)
                 .is_some_and(|e| e.active() && e.generation == scope.activation) { continue; }
-            self.entries[scope.plugin].guarded(self.me, (), |p, cx| p.on_timer(cx, tag));
-            if !self.entries[scope.plugin].enabled {
-                self.reconcile_dependencies();
-                self.cancel_stale_tasks();
-            }
+            self.scoped(scope.plugin,CallbackPhase::Timer,None,|p,cx|p.on_timer_scoped(cx,tag));
         }
         let delay = self.timers.next_delay(now);
-        if tasks_pending { Some(delay.unwrap_or(Duration::from_millis(50)).min(Duration::from_millis(50))) }
+        if tasks_pending || self.tasks.has_pending() || !self.task_rejections.is_empty() { Some(delay.unwrap_or(Duration::from_millis(50)).min(Duration::from_millis(50))) }
         else { delay }
     }
 
@@ -722,6 +754,7 @@ impl Rencord {
         self.drain_read_faults();
         self.tasks.cancel_invalid(|_| false);
         self.timers.cancel_invalid(|_| false);
+        self.task_rejections.clear();
         for i in self.active_order().into_iter().rev() {
             let _ = self.entries[i].deactivate(self.me);
         }
@@ -761,6 +794,7 @@ impl Rencord {
                 self.cancel_stale_tasks();
                 return Err(error.to_string());
             }
+            self.start_services(index)?;
         } else {
             if let Some(id) = self.dependent_of(e.meta.id) {
                 return Err(DependencyError::RequiredBy(id.into()).to_string());
@@ -787,7 +821,8 @@ impl Rencord {
         let stopped = self.entries[index].deactivate(self.me);
         self.cancel_stale_tasks();
         stopped?;
-        self.activate_checked(index)
+        self.activate_checked(index)?;
+        self.start_services(index)
     }
 
     pub fn granted(&self, index: usize, capability: Capability) -> bool {
@@ -834,7 +869,7 @@ impl Rencord {
         if !entry.enabled || entry.generation != activation { return None; }
         let cap = entry.plugin.user_commands().iter().find(|c| c.id == command)?.capability;
         if !self.granted(index, cap) { return None; }
-        let result = self.entries[index].guarded(self.me, None, |p, cx| p.run_user_command(cx, command, target));
+        let result = self.scoped(index,CallbackPhase::Command,None,|p,cx| p.run_user_command_scoped(cx,command,target)).flatten();
         self.reconcile_dependencies();
         self.cancel_stale_tasks();
         result.filter(|action| action.capability() == cap && action.validate() && self.granted(index, cap))
@@ -872,7 +907,7 @@ impl Rencord {
         }
         let offered = self.invoke(token.index, |p,cx| p.menu_commands(cx,target))?;
         if !offered.into_iter().take(16).any(|c| c == token.command) { return None; }
-        let action = self.invoke(token.index, |p,cx| p.run_menu_command(cx,target,token.command.id))??;
+        let action = self.scoped(token.index,CallbackPhase::Command,Some(store),|p,cx| p.run_menu_command_scoped(cx,target,token.command.id))??;
         (action.capability() == token.command.capability && action.validate() &&
             self.granted(token.index, token.command.capability)).then_some(action)
     }
@@ -1043,7 +1078,7 @@ impl Rencord {
         entry.settings_revision = entry.settings_revision.wrapping_add(1);
         let revision = entry.settings_revision;
         if !changes.is_empty() && entry.active() {
-            self.invoke(index, |p,cx| p.on_settings_changed(cx,revision,&changes));
+            self.scoped(index,CallbackPhase::Settings,None,|p,cx| p.on_settings_changed_scoped(cx,revision,&changes));
         }
         Ok(())
     }
@@ -2161,5 +2196,95 @@ mod phase_a_descriptor_tests {
         assert_eq!(r.active_order(),vec![1,0]);
         r.set_enabled(1,false).unwrap();
         assert!(r.entries[0].enabled);
+    }
+}
+
+#[cfg(test)]
+mod phase_a_service_tests {
+    use super::*;
+    use crate::tasks::TaskRequest;
+    use std::sync::{Arc, Mutex};
+    struct ScopedProbe { phases: Arc<Mutex<Vec<CallbackPhase>>>, panic_timer: bool }
+    impl Plugin for ScopedProbe {
+        fn meta(&self)->PluginMeta { PluginMeta { id:"ScopedProbe",name:"ScopedProbe",description:"",authors:&[],vencord_equivalent:None,default_enabled:false } }
+        fn capabilities(&self)->&'static [Capability] { &[Capability::AccountStorage,Capability::LocalNotification] }
+        fn settings(&self)->Vec<SettingDef> { vec![SettingDef::bool("flag","Flag","",false)] }
+        fn on_started(&mut self,cx:&ServiceContext<'_>) {
+            self.phases.lock().unwrap().push(cx.phase);
+            if cx.me.is_some() {
+                cx.schedule_timer("start",Duration::from_millis(50),false).unwrap();
+                cx.storage_set("start",Some(serde_json::json!(1))).unwrap();
+                cx.storage_update("start",|v|Some(serde_json::json!(v.unwrap().as_i64().unwrap()+1))).unwrap();
+                assert_eq!(cx.storage_read("start"),Some(serde_json::json!(2)));
+                assert_eq!(cx.storage_keys(),vec!["start"]);
+                assert!(cx.storage_set_many([("ok".into(),Some(serde_json::json!(1))),("bad key".into(),None)]).is_err());
+                assert!(cx.storage_read("ok").is_none());
+            }
+        }
+        fn on_timer_scoped(&mut self,cx:&ServiceContext<'_>,_:&str) {
+            self.phases.lock().unwrap().push(cx.phase);
+            cx.storage_set("timer",Some(serde_json::json!(true))).unwrap();
+            if self.panic_timer { panic!("fixture"); }
+            cx.spawn(TaskRequest::new("worker",Duration::from_secs(1),|_|Ok("done".into()))).unwrap();
+        }
+        fn on_task_result_scoped(&mut self,cx:&ServiceContext<'_>,result:TaskResult) {
+            self.phases.lock().unwrap().push(cx.phase);
+            assert_eq!(result.result,Ok("done".into()));
+            cx.storage_set("result",Some(serde_json::json!(true))).unwrap();
+        }
+        fn on_settings_changed_scoped(&mut self,cx:&ServiceContext<'_>,_:u64,_:&[SettingsChange]) {
+            self.phases.lock().unwrap().push(cx.phase);
+            cx.storage_set("settings",Some(serde_json::json!(true))).unwrap();
+        }
+        fn user_commands(&self)->&'static [UserCommand] {
+            &[UserCommand { id:"local",label:"Local",capability:Capability::LocalNotification }]
+        }
+        fn run_user_command_scoped(&mut self,cx:&ServiceContext<'_>,_:&str,_:UserTarget)->Option<HostAction> {
+            self.phases.lock().unwrap().push(cx.phase);
+            cx.storage_set("command",Some(serde_json::json!(true))).unwrap();
+            Some(HostAction::Notify("ok".into()))
+        }
+    }
+    fn fixture(panic_timer:bool)->(Rencord,Arc<Mutex<Vec<CallbackPhase>>>) {
+        let phases=Arc::new(Mutex::new(Vec::new()));
+        let mut r=Rencord::load_with(None,vec![Box::new(ScopedProbe { phases:phases.clone(),panic_timer })]);
+        r.set_grant(0,Capability::AccountStorage,true).unwrap();
+        r.set_grant(0,Capability::LocalNotification,true).unwrap();
+        r.set_me(Some(Id(1)));
+        r.set_enabled(0,true).unwrap();
+        (r,phases)
+    }
+    #[test]
+    fn scoped_start_settings_command_timer_and_task_share_storage() {
+        let (mut r,phases)=fixture(false);
+        assert_eq!(r.storage_get(0,"start"),Some(&serde_json::json!(2)));
+        assert_eq!(r.pending_timers(0),1);
+        r.set_setting(0,"flag",SettingValue::Bool(true)).unwrap();
+        let target=UserTarget { user:Id(2),guild:None };
+        let cmd=r.user_commands(target)[0].clone();
+        assert_eq!(r.run_user_command(cmd.0,cmd.1,cmd.2,cmd.3.id,target),Some(HostAction::Notify("ok".into())));
+        r.poll_services_at(Instant::now()+Duration::from_millis(100));
+        for _ in 0..100 {
+            r.poll_tasks();
+            if r.storage_get(0,"result").is_some() { break; }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        for key in ["timer","result","settings","command"] { assert_eq!(r.storage_get(0,key),Some(&serde_json::json!(true))); }
+        assert_eq!(*phases.lock().unwrap(),vec![CallbackPhase::Started,CallbackPhase::Settings,CallbackPhase::Command,CallbackPhase::Timer,CallbackPhase::TaskResult]);
+        r.set_me(Some(Id(3)));
+        assert!(r.storage_get(0,"result").is_none());
+        assert_eq!(r.storage_get(0,"start"),Some(&serde_json::json!(2)));
+        r.set_enabled(0,false).unwrap();
+        assert_eq!(r.pending_timers(0),0);
+        assert_eq!(r.pending_tasks(0),0);
+    }
+    #[test]
+    fn panicking_scoped_callback_discards_its_staged_effects() {
+        let (mut r,_)=fixture(true);
+        r.poll_services_at(Instant::now()+Duration::from_millis(100));
+        assert_eq!(r.entries[0].state,RuntimeState::Quarantined);
+        assert!(r.account_data["ScopedProbe"]["1"].get("timer").is_none());
+        assert_eq!(r.pending_tasks(0),0);
+        assert_eq!(r.pending_timers(0),0);
     }
 }

@@ -207,3 +207,7 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
 - Saved desired enablement is separate from runtime lifecycle state. Quarantine and normal shutdown do not overwrite desired enablement; retry is explicit. Manager UI shows runtime state.
 - Versioned settings migration on staged values; failed/newer schema retains original stored data. Atomic multi-key settings changes publish a revision and callback after persistence.
 - Local validation: 103 Rencord + 57 Discord + 2 actual Store adapter tests. Full app compile and CI deferred. No new catalog ports.
+
+## Phase A — unified scoped callbacks
+- ServiceContext is available in committed startup, event, settings, command, task-result and timer callbacks; legacy callback signatures are adapted. Storage changes, timer requests and tasks are staged and discarded on callback panic. Rejected tasks are deferred to the next poll, not delivered recursively. Stop remains cleanup-only and cannot submit work.
+- Scoped storage supports staged reads, key listing, update and bounded atomic multi-key writes. Account changes, revocation and disable invalidate queued effects. Local tests: 105 Rencord, 57 Discord, two actual Store adapter tests. Full app and CI remain deferred.

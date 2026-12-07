@@ -161,7 +161,7 @@ impl Rule {
             && self
                 .domain
                 .as_deref()
-                .map_or(true, |d| domain_matches(host, d))
+                .is_none_or(|d| domain_matches(host, d))
     }
 }
 

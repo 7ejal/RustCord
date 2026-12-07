@@ -330,7 +330,7 @@ fn transform(ks: &Value, t: f64) -> (Transform, f32) {
     (m, o.clamp(0.0, 1.0) as f32)
 }
 
-fn layer_by_ind<'a>(layers: &'a [Value], ind: i64) -> Option<&'a Value> {
+fn layer_by_ind(layers: &[Value], ind: i64) -> Option<&Value> {
     layers.iter().find(|l| l["ind"].as_i64() == Some(ind))
 }
 

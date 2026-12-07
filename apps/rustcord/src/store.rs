@@ -1117,7 +1117,7 @@ impl Store {
     /// Whether you can see a channel. Unknown data errs on showing it.
     pub fn can_view(&self, ch: &Channel) -> bool {
         self.channel_perms(ch)
-            .map_or(true, |p| p & permissions::VIEW_CHANNEL != 0)
+            .is_none_or(|p| p & permissions::VIEW_CHANNEL != 0)
     }
 
     /// Whether you may post in a channel (DMs: yes). Unknown data errs on yes.
@@ -1129,7 +1129,7 @@ impl Store {
         } else {
             permissions::SEND_MESSAGES
         };
-        self.channel_perms(ch).map_or(true, |p| p & need != 0)
+        self.channel_perms(ch).is_none_or(|p| p & need != 0)
     }
 
     /// Whether you may add new reactions in a channel (Discord's
@@ -1536,7 +1536,7 @@ impl Store {
                     && match base {
                         Some(b) => self
                             .channel_perms_from(c, b)
-                            .map_or(true, |p| p & permissions::VIEW_CHANNEL != 0),
+                            .is_none_or(|p| p & permissions::VIEW_CHANNEL != 0),
                         None => true,
                     }
             }

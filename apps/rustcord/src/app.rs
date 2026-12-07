@@ -3069,11 +3069,11 @@ impl RustCord {
         // Skip places that no longer exist (left server, closed DM).
         let target = loop {
             let Some(e) = from.pop() else { return };
-            let exists = e.guild.map_or(true, |g| {
-                g == FAVORITES || self.store.guilds.contains_key(&g)
-            }) && e
-                .channel
-                .map_or(true, |c| self.store.channels.contains_key(&c));
+            let exists = e
+                .guild
+                .is_none_or(|g| g == FAVORITES || self.store.guilds.contains_key(&g))
+                && e.channel
+                    .is_none_or(|c| self.store.channels.contains_key(&c));
             if exists {
                 break e;
             }
@@ -5333,8 +5333,7 @@ impl RustCord {
                 LocalPreference::Hour24 => self.prefs.hour24 = change.value,
                 LocalPreference::ReducedMotion => self.prefs.reduced_motion = change.value,
             }
-            if let Err(_) = crate::features::try_save_prefs(self.config_dir.as_deref(), &self.prefs)
-            {
+            if crate::features::try_save_prefs(self.config_dir.as_deref(), &self.prefs).is_err() {
                 match change.key {
                     LocalPreference::Hour24 => self.prefs.hour24 = previous,
                     LocalPreference::ReducedMotion => self.prefs.reduced_motion = previous,

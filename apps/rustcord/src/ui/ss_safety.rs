@@ -41,7 +41,7 @@ pub(super) fn first_frame(ui: &Ui, page: &str, g: Id) -> bool {
         d.insert_temp(id, pass);
         last
     });
-    last.map_or(true, |l| pass > l + 1)
+    last.is_none_or(|l| pass > l + 1)
 }
 
 fn tag_guild_patch(g: Id) -> String {

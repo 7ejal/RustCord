@@ -986,7 +986,7 @@ impl RustCord {
                     let joined = mine.is_some();
                     // Discord asks for the server's public card unless it's one
                     // of yours that isn't public.
-                    let ask = mine.map_or(true, |g| {
+                    let ask = mine.is_none_or(|g| {
                         g.guild
                             .features
                             .as_ref()
@@ -1273,7 +1273,7 @@ pub(super) fn group_digits(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(',');
         }
         out.push(c);

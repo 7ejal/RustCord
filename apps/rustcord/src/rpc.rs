@@ -593,7 +593,7 @@ mod tests {
     fn presence_keeps_custom_status_and_hides_games_when_invisible() {
         let base = json!({ "status": "online", "since": 0, "activities": [{ "type": 4, "name": "Custom Status" }], "afk": false });
         let game = json!({ "type": 0, "name": "Game" });
-        let p = compose(&base, &[game.clone()]);
+        let p = compose(&base, std::slice::from_ref(&game));
         assert_eq!(p["activities"].as_array().unwrap().len(), 2);
         let inv = json!({ "status": "invisible", "since": 0, "activities": [], "afk": false });
         assert_eq!(

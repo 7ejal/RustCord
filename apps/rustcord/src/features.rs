@@ -913,9 +913,10 @@ impl RustCord {
         let ch = channel.and_then(|c| self.store.channels.get(&c));
         let here = ch.and_then(|c| c.guild_id);
         let external = match ch.filter(|c| c.guild_id.is_some()) {
-            Some(c) => self.store.channel_perms(c).map_or(true, |p| {
-                p & discord::model::permissions::USE_EXTERNAL_EMOJIS != 0
-            }),
+            Some(c) => self
+                .store
+                .channel_perms(c)
+                .is_none_or(|p| p & discord::model::permissions::USE_EXTERNAL_EMOJIS != 0),
             None => true,
         };
         EmojiRules {

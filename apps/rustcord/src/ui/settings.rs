@@ -1837,8 +1837,9 @@ impl RustCord {
                             clicked = secondary_button(ui, t, button).clicked();
                             ui.add_space(4.0);
                         }
-                        if reveal_toggle && !streaming {
-                            if ui
+                        if reveal_toggle
+                            && !streaming
+                            && ui
                                 .add(
                                     egui::Label::new(
                                         RichText::new(if reveal { "Hide" } else { "Reveal" })
@@ -1850,9 +1851,8 @@ impl RustCord {
                                 )
                                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                                 .clicked()
-                            {
-                                ui.data_mut(|d| d.insert_temp(reveal_id, !reveal));
-                            }
+                        {
+                            ui.data_mut(|d| d.insert_temp(reveal_id, !reveal));
                         }
                         ui.label(RichText::new(value).size(16.0).color(t.text_normal));
                     });
@@ -2799,7 +2799,7 @@ impl RustCord {
                 None => (r.id, r.id.to_string(), String::new(), None),
             })
             .collect();
-        blocked.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+        blocked.sort_by_key(|a| a.1.to_lowercase());
         subheading(ui, t, "Blocked accounts");
         note(
             ui,
@@ -2851,7 +2851,7 @@ impl RustCord {
                 None => (r.id.to_string(), String::new(), None),
             })
             .collect();
-        ignored.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+        ignored.sort_by_key(|a| a.0.to_lowercase());
         subheading(ui, t, "Ignored accounts");
         note(
             ui,

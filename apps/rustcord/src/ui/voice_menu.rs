@@ -472,9 +472,8 @@ impl RustCord {
 
     /// Draw the open voice menu (every frame, after the panels that anchor it).
     pub fn voice_menu_ui(&mut self, ctx: &egui::Context) {
-        match self.api_take("voice-mod") {
-            Some(Err(e)) => self.toast(format!("Couldn't do that: {e}"), true),
-            Some(Ok(_)) | None => {}
+        if let Some(Err(e)) = self.api_take("voice-mod") {
+            self.toast(format!("Couldn't do that: {e}"), true)
         }
         let Some(menu) = self.voice_ui.menu else {
             return;

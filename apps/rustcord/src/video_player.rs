@@ -13,7 +13,11 @@
 use crate::audio::AudioPlayer;
 use eframe::egui::{self, ColorImage};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TryRecvError};
+#[cfg(any(windows, test))]
+use std::sync::mpsc::sync_channel;
+#[cfg(windows)]
+use std::sync::mpsc::SyncSender;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 

@@ -245,10 +245,11 @@ impl RustCord {
             .unwrap_or_default();
         let mut close = false;
         // Escape: an open dropdown first, then the settings view, then the modal.
-        if ctx.input(|i| i.key_pressed(Key::Escape)) {
-            if m.dropdown.take().is_none() && m.settings.take().is_none() {
-                close = true;
-            }
+        if ctx.input(|i| i.key_pressed(Key::Escape))
+            && m.dropdown.take().is_none()
+            && m.settings.take().is_none()
+        {
+            close = true;
         }
         let screen = ctx.screen_rect();
         egui::Area::new(egui::Id::new("invite_dim"))

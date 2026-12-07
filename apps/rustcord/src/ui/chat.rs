@@ -2509,8 +2509,8 @@ impl RustCord {
         let sticker_anim = super::sticker_animation();
         ui.add_space(20.0);
         let left = ui.max_rect().left();
-        let clicked;
-        if compact {
+
+        let clicked = if compact {
             let g = ui.painter().layout_no_wrap(label, font, t.header_primary);
             let w = 12.0 + 24.0 + 8.0 + g.size().x + 8.0 + 12.0;
             let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
@@ -2547,7 +2547,7 @@ impl RustCord {
                 g,
                 t.header_primary,
             );
-            clicked = resp.clicked();
+            resp.clicked()
         } else {
             let (col, _) = ui.allocate_exact_size(
                 vec2(ui.available_width(), 160.0 + 24.0 + 40.0),
@@ -2595,8 +2595,8 @@ impl RustCord {
                 font,
                 Color32::WHITE,
             );
-            clicked = resp.clicked();
-        }
+            resp.clicked()
+        };
         if let Some(e) = error {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -6352,7 +6352,7 @@ impl RustCord {
                     .compose
                     .apps_dismissed
                     .as_ref()
-                    .map_or(true, |(c, x)| *c != ch || x != d)
+                    .is_none_or(|(c, x)| *c != ch || x != d)
         };
         if focused && listing {
             ui.input_mut(|i| {
@@ -6681,7 +6681,7 @@ impl RustCord {
                             let chars: Vec<char> = placeholder.chars().collect();
                             let (mut lo, mut hi) = (0usize, chars.len());
                             while lo < hi {
-                                let mid = (lo + hi + 1) / 2;
+                                let mid = (lo + hi).div_ceil(2);
                                 let s: String = chars[..mid].iter().collect::<String>() + "…";
                                 if width(&s) <= room {
                                     lo = mid

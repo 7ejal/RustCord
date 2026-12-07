@@ -673,7 +673,7 @@ impl RustCord {
         let can_moderate = self
             .store
             .channel_perms(channel)
-            .map_or(true, |p| p & MANAGE_THREADS != 0);
+            .is_none_or(|p| p & MANAGE_THREADS != 0);
         let posting = self.api_busy("forum:create");
         let title_id = egui::Id::new("forum_title");
         let (mut open, mut reload, mut more, mut submit, mut cancel) =

@@ -1280,14 +1280,13 @@ fn find_gg_sans() -> (Option<std::path::PathBuf>, Option<std::path::PathBuf>) {
                         heavy = Some((rank, path));
                     }
                 }
-                None if weight.is_empty()
+                None if (weight.is_empty()
                     || weight.contains("normal")
                     || weight.contains("regular")
-                    || weight.contains("book") =>
+                    || weight.contains("book"))
+                    && regular.is_none() =>
                 {
-                    if regular.is_none() {
-                        regular = Some((0, path));
-                    }
+                    regular = Some((0, path));
                 }
                 None => {}
             }
@@ -2195,7 +2194,7 @@ mod tests {
             };
             let mut defs = FontDefinitions::default();
             defs.font_data
-                .insert("gg".into(), FontData::from_owned(bytes).into());
+                .insert("gg".into(), FontData::from_owned(bytes));
             defs.families
                 .entry(FontFamily::Proportional)
                 .or_default()

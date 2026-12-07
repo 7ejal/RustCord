@@ -673,7 +673,7 @@ impl Collected {
             if i % keep_every == keep_every - 1 || i == n - 1 {
                 ends_ms.push(t);
             }
-            i % keep_every == 0
+            i.is_multiple_of(keep_every)
         };
         let frames: Vec<Arc<ColorImage>> = self
             .rgba

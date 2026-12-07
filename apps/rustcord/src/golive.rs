@@ -949,7 +949,7 @@ impl RustCord {
             for (i, (k, v)) in rows
                 .iter()
                 .map(|(k, v)| (*k, v.clone()))
-                .chain(extra.into_iter())
+                .chain(extra)
                 .enumerate()
             {
                 let y = card.top() + 8.0 + 19.0 * (i + 1) as f32;

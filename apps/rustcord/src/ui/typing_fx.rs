@@ -86,7 +86,7 @@ impl State {
             .count();
         let mut births = Vec::with_capacity(new.len());
         births.extend_from_slice(&self.births[..pre]);
-        births.extend(std::iter::repeat(now).take(new.len() - pre - suf));
+        births.extend(std::iter::repeat_n(now, new.len() - pre - suf));
         births.extend_from_slice(&self.births[self.text.len() - suf..]);
         self.caret = new.len() - suf;
         self.last = now;

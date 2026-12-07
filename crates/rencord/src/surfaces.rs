@@ -251,10 +251,7 @@ impl SurfaceItem {
                 Self::Separator { .. } => true,
                 Self::Icon {
                     tooltip, command, ..
-                } => {
-                    valid_text(tooltip, 256)
-                        && command.is_none_or(|c| crate::descriptor::valid_id(c))
-                }
+                } => valid_text(tooltip, 256) && command.is_none_or(crate::descriptor::valid_id),
                 Self::Link { command, .. } => crate::descriptor::valid_id(command),
                 Self::Toggle { label, command, .. } => {
                     valid_text(label, 128) && crate::descriptor::valid_id(command)

@@ -446,7 +446,7 @@ impl RustCord {
         let profile_visible = self
             .api_result(&tag_profile(g))
             .and_then(|r| r.as_ref().ok())
-            .map_or(true, |v| matches!(v["visibility"].as_u64(), Some(1 | 3)));
+            .is_none_or(|v| matches!(v["visibility"].as_u64(), Some(1 | 3)));
         let me = self.store.me.as_ref();
         let wearing = me
             .and_then(|m| m.primary_guild.as_ref().or(m.clan.as_ref()))

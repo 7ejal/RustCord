@@ -308,6 +308,7 @@ fn browser_languages(pc: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
     use super::*;
 
     #[test]

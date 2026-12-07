@@ -4150,7 +4150,7 @@ impl RustCord {
                 Some((*uid, shown, u.username.clone(), u.avatar_or_default(48)))
             })
             .collect();
-        members.sort_by(|a, b| a.1.to_lowercase().cmp(&b.1.to_lowercase()));
+        members.sort_by_key(|a| a.1.to_lowercase());
 
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {

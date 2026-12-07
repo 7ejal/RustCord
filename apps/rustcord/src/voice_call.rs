@@ -1869,7 +1869,7 @@ fn ping_graph(ui: &mut Ui, t: &Theme, pings: &[(Instant, u32)]) {
             break;
         }
         let at = wall - chrono::Duration::seconds(ago as i64);
-        if chrono::Timelike::minute(&at) % 2 != 0 || x > plot.right() - 16.0 {
+        if !chrono::Timelike::minute(&at).is_multiple_of(2) || x > plot.right() - 16.0 {
             continue;
         }
         let label = at.format(crate::ui::time_fmt()).to_string();

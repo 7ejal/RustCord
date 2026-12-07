@@ -136,7 +136,7 @@ fn replace_names(text: &str, sigil: char, names: &[(String, String)]) -> String 
         if c == '`' {
             code = !code;
         }
-        if c == sigil && !code && prev.map_or(true, char::is_whitespace) {
+        if c == sigil && !code && prev.is_none_or(char::is_whitespace) {
             let after = &rest[1..];
             let hit = names
                 .iter()
@@ -424,7 +424,7 @@ impl RustCord {
             Some(_) => self
                 .store
                 .channel_perms(channel)
-                .map_or(true, |p| p & MENTION_EVERYONE != 0),
+                .is_none_or(|p| p & MENTION_EVERYONE != 0),
             None => channel.kind == channel_kind::GROUP_DM,
         };
         if everyone {

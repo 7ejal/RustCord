@@ -2489,7 +2489,7 @@ async fn run(mut rx: UnboundedReceiver<Command>, base: Emitter) {
                 tokio::spawn(async move {
                     let result = async {
                         let resp = client.get(&url).send().await?.error_for_status()?;
-                        Ok::<_, reqwest::Error>(resp.bytes().await?)
+                        resp.bytes().await
                     }
                     .await
                     .map(|b| std::sync::Arc::<[u8]>::from(b.to_vec()))

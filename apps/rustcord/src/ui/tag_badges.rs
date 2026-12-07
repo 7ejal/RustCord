@@ -471,7 +471,7 @@ mod tests {
         assert_eq!(pal_hex(6, None, Some(0xff0000)), pal_hex(6, None, None));
         // The heart's shine: white at 60% over its pink.
         let px = pixels(7, None, None).unwrap();
-        assert!(px.iter().any(|c| *c == [255, 204, 230, 255]));
+        assert!(px.contains(&[255, 204, 230, 255]));
     }
 
     #[test]

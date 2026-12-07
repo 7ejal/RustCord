@@ -94,10 +94,7 @@ fn schedule_presets(now: DateTime<Local>) -> Vec<(String, DateTime<Local>)> {
             out.push((format!("{label} at {}", clock_upper(&t)), t));
         }
     }
-    let ahead = match 7 - today.weekday().num_days_from_monday() {
-        7 => 7,
-        n => n,
-    };
+    let ahead = 7 - today.weekday().num_days_from_monday();
     if let Some(t) = at(today + Duration::days(ahead as i64), 9) {
         if !out.iter().any(|(_, o)| *o == t) {
             out.push((format!("Monday at {}", clock_upper(&t)), t));
@@ -723,7 +720,7 @@ impl RustCord {
         };
         let t = self.theme.clone();
         let perms = self.store.channel_perms(&channel);
-        let has = |bit: u64| perms.map_or(true, |p| p & bit != 0);
+        let has = |bit: u64| perms.is_none_or(|p| p & bit != 0);
         let guild_text = channel.guild_id.is_some() && matches!(channel.kind, 0 | 5);
         enum Pick {
             Upload,
@@ -1670,7 +1667,7 @@ impl RustCord {
                 && self
                     .store
                     .channel_perms(c)
-                    .map_or(true, |p| p & CREATE_PRIVATE_THREADS != 0)
+                    .is_none_or(|p| p & CREATE_PRIVATE_THREADS != 0)
         });
         let mut close = false;
         let mut submit = false;
@@ -1928,7 +1925,7 @@ impl RustCord {
         let shown: Vec<&CommandEntry> = entries
             .iter()
             .filter(|e| entry_matches(e, &q))
-            .filter(|e| app_filter.as_ref().map_or(true, |a| *a == e.app))
+            .filter(|e| app_filter.as_ref().is_none_or(|a| *a == e.app))
             .collect();
         // Keyboard: arrows move the highlight, Enter/Tab picks it.
         let n = shown.len().max(1);

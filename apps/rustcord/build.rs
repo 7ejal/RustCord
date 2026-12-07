@@ -26,7 +26,7 @@ fn main() {
                 .replace("@VERSION@", &env("CARGO_PKG_VERSION"));
             let path = std::path::Path::new(&env("OUT_DIR")).join("rustcord.rc");
             if std::fs::write(&path, rc).is_ok() {
-                let _ = embed_resource::compile(&path, embed_resource::NONE);
+                embed_resource::compile(&path, embed_resource::NONE);
             }
         }
     }

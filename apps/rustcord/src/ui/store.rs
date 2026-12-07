@@ -598,8 +598,8 @@ impl RustCord {
                             q.claimed()
                         } else {
                             !q.claimed()
-                                && parse_time(&q.config.expires_at).map_or(true, |e| e > now)
-                                && parse_time(&q.config.starts_at).map_or(true, |s| s <= now)
+                                && parse_time(&q.config.expires_at).is_none_or(|e| e > now)
+                                && parse_time(&q.config.starts_at).is_none_or(|s| s <= now)
                         }
                     })
                     .collect();

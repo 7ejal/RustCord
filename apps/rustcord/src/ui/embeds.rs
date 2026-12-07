@@ -730,10 +730,7 @@ impl RustCord {
         .iter()
         .all(|p| {
             !ui.clip_rect().contains(*p)
-                || ui
-                    .ctx()
-                    .layer_id_at(*p)
-                    .map_or(true, |l| l == ui.layer_id())
+                || ui.ctx().layer_id_at(*p).is_none_or(|l| l == ui.layer_id())
         });
         let place = crate::app::PlayerPlace {
             key,
@@ -1640,7 +1637,7 @@ impl RustCord {
         };
         for row in rows.iter().filter(|r| r.len() > 1) {
             let n = row.len() as f32;
-            let widest = row.iter().map(|f| field_w(f)).fold(0.0, f32::max);
+            let widest = row.iter().map(&field_w).fold(0.0, f32::max);
             grid_w = grid_w.max(widest * n + 8.0 * (n - 1.0));
         }
         let grid_w = grid_w.min(w);

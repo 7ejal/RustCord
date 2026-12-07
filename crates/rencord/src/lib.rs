@@ -15,6 +15,7 @@ pub mod message_hooks;
 pub mod presentation;
 pub mod notices;
 pub mod desktop;
+pub mod fixtures;
 pub mod dependencies;
 pub mod descriptor;
 pub mod events;
@@ -932,6 +933,11 @@ impl Rencord {
         for i in self.active_order().into_iter().rev() {
             let _ = self.entries[i].deactivate(self.me);
         }
+    }
+
+    pub fn preview_enable(&self,index:usize)->Result<Vec<usize>,String>{
+        if self.entries.get(index).is_none(){return Err("Unknown plugin".into());}
+        self.plan(index).map_err(|e|e.to_string()).map(|p|p.into_iter().filter(|&i|!self.entries[i].active()).collect())
     }
 
     pub fn entries(&self) -> &[Entry] {

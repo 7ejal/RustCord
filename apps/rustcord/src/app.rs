@@ -597,7 +597,18 @@ impl RustCord {
 
         let config_dir = crate::accounts::project_dirs()
             .map(|d| d.config_dir().to_path_buf());
-        let rencord = Rencord::load(config_dir.as_ref().map(|d| d.join("rencord.json")));
+        let rencord = if demo&&crate::diagnostics::dev_var_os("RUSTCORD_SDK_FIXTURE").is_some(){
+            let mut plugins=rencord::plugins::builtin();
+            plugins.push(Box::new(rencord::fixtures::NativeSdkFixture::default()));
+            let mut manager=Rencord::load_with(None,plugins);
+            let index=manager.entries().len()-1;
+            // Synthetic demo profile, in-memory only: never grant in real accounts.
+            for cap in manager.entries()[index].capabilities.to_vec(){
+                let _=manager.set_grant(index,cap,true);
+            }
+            let _=manager.set_enabled(index,true);
+            manager
+        }else{Rencord::load(config_dir.as_ref().map(|d| d.join("rencord.json")))};
         let frequent = crate::features::load_frequent(config_dir.as_deref());
         let blocked_notice = !config_dir.as_ref().is_some_and(|d| d.join("blocked-notice-dismissed").exists());
         let expanded_folders = crate::features::load_open_folders(config_dir.as_deref());

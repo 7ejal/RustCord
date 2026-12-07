@@ -3052,6 +3052,15 @@ impl RustCord {
             }
         });
         ui.data_mut(|d| d.insert_temp(filter_id, filter));
+        let category_id=ui.id().with("native_plugin_category");
+        let mut category=ui.data(|d|d.get_temp::<String>(category_id)).unwrap_or_default();
+        let categories:std::collections::BTreeSet<_>=self.rencord.entries().iter().map(|e|e.descriptor.category).collect();
+        ComboBox::from_id_salt(category_id).selected_text(if category.is_empty(){"All categories"}else{&category}).show_ui(ui,|ui|{
+            ui.selectable_value(&mut category,String::new(),"All categories");
+            for name in categories{ui.selectable_value(&mut category,name.to_owned(),name);}
+        });
+        ui.data_mut(|d|d.insert_temp(category_id,category.clone()));
+
         ui.label(format!("{} built-in plugins · {} enabled", self.rencord.entries().len(),
             self.rencord.entries().iter().filter(|e| e.enabled).count()));
         let mut resets = Vec::new();
@@ -3062,6 +3071,7 @@ impl RustCord {
         let mut changes = Vec::new();
         let mut imports = Vec::new();
         for (i, e) in self.rencord.entries().iter().enumerate() {
+            if !category.is_empty()&&e.descriptor.category!=category{continue;}
             if (filter == 1 && !e.enabled) || (filter == 2 && e.enabled) ||
                 (filter == 3 && e.crashed.is_none() && e.last_service_error.is_none()) { continue; }
             if !query.is_empty() && !e.meta.name.to_lowercase().contains(&query)
@@ -3095,6 +3105,18 @@ impl RustCord {
                     restarts.push(i);
                 }
                 ui.label(format!("Runtime: {:?} · schema {} · storage {}", e.state, e.descriptor.schema_version, e.descriptor.storage_schema_version));
+                let version=e.descriptor.version;
+                ui.label(format!("{} · v{}.{}.{} · SDK {}–{}",e.descriptor.category,version.0,version.1,version.2,e.descriptor.sdk_min,e.descriptor.sdk_max));
+                if !e.enabled {
+                    if let Ok(plan)=self.rencord.preview_enable(i){
+                        if plan.len()>1{
+                            let names=plan.iter().map(|&i|self.rencord.entries()[i].meta.name).collect::<Vec<_>>().join(" → ");
+                            ui.label(format!("Enable order: {names}"));
+                            if ui.button("Confirm enable with required dependencies").clicked(){for index in plan{toggles.push((index,true));}}
+                        }
+                    }
+                }
+
                 if e.restart_pending { ui.colored_label(t.text_muted, "Restart required to apply pending settings"); }
                 if let Some(c) = &e.crashed {
                     ui.colored_label(t.danger, c);

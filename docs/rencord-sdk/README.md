@@ -1,6 +1,6 @@
 # Rencord Native Plugin SDK — design specification
 
-Status: **proposed architecture, not implemented**. Baseline: RustCord commit
+Status: active implementation. See [current API](current-api.md) and [implementation status](implementation-status.md). Baseline: RustCord commit
 6bb581f7e31b0a60c0bc7c4e27146f929a808aa0. Target branch: implementation/native-sdk.
 
 ## Objective
@@ -20,6 +20,7 @@ Discord web-client window is required or planned for plugins.
 | Document | Scope |
 |---|---|
 | [Architecture](architecture.md) | Current implementation, target crate boundaries, architectural decisions, lifecycle, state, permissions, performance |
+| [Current API](current-api.md) | Implemented interfaces, behavior and limits |
 | [API specification](api-specification.md) | Proposed Rust interfaces, event/store/UI/command/storage contracts and failure semantics |
 | [Plugin developer guide](plugin-developer-guide.md) | How to author, configure, test and review a native plugin |
 | [Implementation plan](implementation-plan.md) | Milestones, acceptance gates, migration of existing plugins, native extension map, catalog strategy |
@@ -46,9 +47,3 @@ The baseline is not a new test run or behavioral certification.
 - Treat every code sample in the API specification and developer guide labeled
   proposed as a contract to implement, not currently available functionality.
 - Do not publish a stable release until the verification gates are satisfied.
-
-## Scope of this documentation commit
-
-This is a design and implementation specification plus a seeded catalog
-ledger. No Rust source, dependency, workflow or executable is changed.
-The separate translator research branch is intentionally not merged.

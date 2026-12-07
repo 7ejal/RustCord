@@ -6,6 +6,7 @@ mod anonymise_file_names;
 mod better_nsfw_tag;
 mod clear_urls;
 mod game_activity_toggle;
+mod image_filename;
 mod member_count;
 mod message_logger;
 pub mod message_select;
@@ -70,5 +71,6 @@ pub fn builtin() -> Vec<Box<dyn Plugin>> {
         Box::new(GameActivityToggle),
         Box::new(native_ui::CharacterCounter),
         Box::new(native_ui::CopyUserUrls),
+        Box::new(image_filename::ImageFilename),
     ]
 }

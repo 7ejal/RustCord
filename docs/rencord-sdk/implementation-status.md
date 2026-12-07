@@ -117,3 +117,14 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
   The latter shims unrelated application presentation helpers. Full app build
   remains blocked locally by missing GTK/WebKitGTK/ALSA dependencies; native
   Windows test, benchmark and CI gates remain pending.
+
+## Native image tooltip slice
+
+- ImageFilename uses a reusable, bounded image-tooltip hook. RustCord calls
+  it for rendered chat attachments, embeds, thumbnails and media galleries.
+- The catalog entry records the pinned source, the full-URL setting and GIF
+  host behavior. Native hover is pending. The registry now has 25 built-ins,
+  including 23 catalog mappings. The ledger has 151 unsupported entries and
+  zero fully verified entries.
+- Main-server locked library tests passed, 90 Rencord and 57 Discord.
+  The native app and manual CI workflow remain pending.

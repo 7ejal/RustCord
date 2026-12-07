@@ -1215,19 +1215,34 @@
       "name": "ImageFilename",
       "inventory_target": "any",
       "inventory_declares_patches": true,
-      "native_plugin": null,
-      "status": "unsupported",
-      "audit_status": "unreviewed",
-      "source_commit": null,
-      "source_paths": [],
-      "features": [],
-      "settings": [],
+      "native_plugin": "ImageFilename",
+      "status": "partial_unverified",
+      "audit_status": "source_reviewed",
+      "source_commit": "cc016948815d3eec824860949d1a53d7d428a807",
+      "source_paths": [
+        "src/plugins/imageFilename/index.ts"
+      ],
+      "features": [
+        "Show image filename on hover",
+        "Show full URL when selected or for Tenor, Giphy and Imgur"
+      ],
+      "settings": [
+        "showFullUrl (boolean, default false)"
+      ],
       "dependencies": [],
-      "required_apis": [],
-      "implementation_refs": [],
-      "verification_evidence": [],
+      "required_apis": [
+        "Native image tooltip provider"
+      ],
+      "implementation_refs": [
+        "crates/rencord/src/plugins/image_filename.rs",
+        "apps/rustcord/src/ui/chat.rs",
+        "apps/rustcord/src/ui/embeds.rs"
+      ],
+      "verification_evidence": [
+        "SDK regression covers activation, filename, URL setting and GIF host checks; native hover pending"
+      ],
       "exceptions": [],
-      "notes": "Not implemented in clean branch."
+      "notes": "Wired into chat attachment and embed media. Native hover and coverage beyond chat media remain unverified."
     },
     {
       "name": "ImageLink",

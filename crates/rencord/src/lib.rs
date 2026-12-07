@@ -103,6 +103,7 @@ pub trait Plugin: Send {
     fn capabilities(&self) -> &'static [Capability] { &[] }
     fn user_commands(&self) -> &'static [UserCommand] { &[] }
     fn run_user_command(&mut self, _cx: &Cx, _command: &str, _target: UserTarget) -> Option<HostAction> { None }
+    fn image_tooltip(&self, _cx: &Cx, _url: &str) -> Option<String> { None }
     fn composer_label(&self, _cx: &Cx, _view: ComposerView<'_>) -> Option<ComposerLabel> { None }
     fn ui_policy(&self, _cx: &Cx, _request: UiRequest) -> Option<UiContribution> { None }
 
@@ -736,6 +737,14 @@ impl Rencord {
         matches!(self.ui_policy(request), Some(UiContribution::Show))
     }
 
+    /// Text for an image the native host is already rendering.
+    pub fn image_tooltip(&self, url: &str) -> Option<String> {
+        self.entries.iter()
+            .filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::IMAGE_TOOLTIP))
+            .filter_map(|e| e.read(self.me, None, |p, cx| p.image_tooltip(cx, url)))
+            .find(|text| !text.is_empty() && text.len() <= 4096)
+    }
+
     pub fn composer_labels(&self, view: ComposerView<'_>) -> Vec<ComposerLabel> {
         self.entries.iter().filter(|e| e.active() && e.plugin.hook_mask().contains(HookMask::COMPOSER))
             .filter_map(|e| e.read(self.me, None, |p,cx| p.composer_label(cx, view)))
@@ -958,10 +967,10 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 mod sdk_foundation_tests {
     use super::*;
     #[test]
-    fn registry_contains_24_unique_ids() {
+    fn registry_contains_25_unique_ids() {
         let r = Rencord::load(None);
-        assert_eq!(r.entries().len(), 24);
-        assert_eq!(r.by_id.len(), 24);
+        assert_eq!(r.entries().len(), 25);
+        assert_eq!(r.by_id.len(), 25);
         for e in r.entries() {
             assert_eq!(r.entry(e.meta.id).unwrap().meta.id, e.meta.id);
         }

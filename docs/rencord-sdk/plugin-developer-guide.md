@@ -1,8 +1,6 @@
 # Native plugin developer guide
 
-Status: baseline usage is real; proposed SDK examples are not implemented yet.
-Contributors should follow the implementation plan, not assume the new types
-already exist.
+See the [current API](current-api.md) for available hooks and services.
 
 ## 1. Existing baseline example
 
@@ -33,9 +31,8 @@ impl Plugin for UppercaseExample {
 }
 ~~~
 
-This demonstrates actual baseline trait shape; it is documentation, not a
-registered plugin. In the improved SDK, registration metadata and factory
-move into a descriptor; draft mutation becomes a validated hook output.
+This example uses the current trait. Register the plugin in the built-in list
+and declare `HookMask::SEND` to receive only the send hook.
 
 ## 2. Target development workflow
 
@@ -48,8 +45,8 @@ move into a descriptor; draft mutation becomes a validated hook output.
 3. Implement a small Rust module for feature logic. Pure functions for data
    transforms; typed contributions for presentation. No direct backend/token
    access and no ad hoc plugin-ID tests in app UI unless explicitly transitional.
-4. Register stable ID, metadata, category, settings, event interests,
-   dependencies, capabilities, factory; default off unless justified.
+4. Register a stable ID and metadata. Declare settings, hook and event interests,
+   dependencies and capabilities as needed. Default off unless justified.
 5. Implement start/stop only for resources actually used. Use scoped task/
    subscription handles. Do not spawn unmanaged background threads.
 6. Test pure behavior and settings, then the manager and actual native UI
@@ -87,21 +84,13 @@ Each plugin module should include:
 - Unit tests and pointers to integration/UI tests.
 - Explicit limitations when native behavior differs.
 
-## 4. Example design: ImageFilename
+## 4. ImageFilename
 
-Requirements: hovering supported image/media surfaces displays the filename;
-option displays full original URL; media providers with no meaningful
-filename follow documented native behavior. Exact upstream behavior must
-be inspected at the pinned revision.
-
-Use ImageHover contribution slot or typed tooltip provider. Host supplies
-authorized attachment/embed URL only. Pure function parses URL and returns
-bounded display text. Do not fetch URL or send it externally. Settings
-showFullUrl defaults according to audited upstream specification. Host
-renders tooltip on actual image surfaces using native theme. Test extensions,
-case, query strings, malformed URLs, GIF provider host boundaries, file
-URLs, disabled setting and real tooltip appearance. Document whether all
-surfaces are covered. Do not mark complete if galleries/embeds remain untested.
+The built-in uses `Plugin::image_tooltip` and `HookMask::IMAGE_TOOLTIP`.
+RustCord calls the hook for rendered chat attachments, embed images and media
+galleries. The provider parses the URL locally and returns a filename or the
+full URL based on `showFullUrl` and the provider domain. Unit tests cover the
+provider and enablement. Native hover remains a separate verification step.
 
 ## 5. Example design: SilentTyping
 

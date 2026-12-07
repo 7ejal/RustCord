@@ -4523,6 +4523,9 @@ impl RustCord {
         let plugin_actions = if crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).channel(cm.channel).is_some() {
             self.rencord.message_actions(&m)
         } else { Vec::new() };
+        let menu_target = rencord::commands::MenuTarget::Message { channel: cm.channel, message: cm.msg };
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let native_commands = self.rencord.menu_commands(menu_target, &view);
         let quick: Vec<String> = self.quick_reactions(4);
 
         enum Choice {
@@ -4540,6 +4543,7 @@ impl RustCord {
             Delete,
             CopyId,
             Plugin(usize, &'static str),
+            NativeCommand(rencord::commands::CommandToken),
             CopyImage,
             SaveImage,
             CopyMediaLink,
@@ -4623,12 +4627,17 @@ impl RustCord {
                                 choice = Some(Choice::Delete);
                             }
                         }
-                        if !plugin_actions.is_empty() {
+                        if !plugin_actions.is_empty() || !native_commands.is_empty() {
                             menu_separator(ui, &t);
                             ui.label(bold("  RENCORD").size(10.5).color(t.text_muted));
                             for (plugin, action) in &plugin_actions {
                                 if menu_row(ui, &t, icon::PLUGIN, &action.label, action.danger, false).clicked() {
                                     choice = Some(Choice::Plugin(*plugin, action.id));
+                                }
+                            }
+                            for token in &native_commands {
+                                if menu_row(ui, &t, icon::PLUGIN, token.label(), false, false).clicked() {
+                                    choice = Some(Choice::NativeCommand(*token));
                                 }
                             }
                         }
@@ -4678,6 +4687,7 @@ impl RustCord {
                 Choice::Delete => self.ask_delete(m.clone()),
                 Choice::CopyId => ctx.copy_text(m.id.to_string()),
                 Choice::Plugin(p, a) => self.run_plugin_action(c, id, p, a),
+                Choice::NativeCommand(token) => self.run_plugin_menu_command(menu_target, token),
                 Choice::CopyImage => {
                     if let Some((image, _)) = &media {
                         crate::media_copy::request(image, crate::media_copy::Kind::Copy);

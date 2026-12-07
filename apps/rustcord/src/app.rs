@@ -3374,13 +3374,25 @@ impl RustCord {
         }
     }
 
-    pub fn run_plugin_user_command(&mut self, user: Id, guild: Option<Id>, index: usize, account: u64, activation: u64, command: &str) {
-        let Some(target) = crate::plugin_host::user_target(&self.store, user, guild) else { return };
-        match self.rencord.run_user_command(index, account, activation, command, target) {
+    pub fn run_plugin_menu_command(&mut self, target: rencord::commands::MenuTarget, token: rencord::commands::CommandToken) {
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let action = self.rencord.run_menu_command(token, target, &view);
+        self.apply_plugin_host_action(action);
+    }
+
+    fn apply_plugin_host_action(&mut self, action: Option<rencord::services::HostAction>) {
+        match action {
             Some(rencord::services::HostAction::CopyText(text)) => self.ctx.copy_text(text),
             Some(rencord::services::HostAction::OpenUrl(url)) => self.ctx.open_url(egui::OpenUrl::new_tab(url)),
+            Some(rencord::services::HostAction::Notify(text)) => self.toast(text, false),
             None => self.toast("Plugin action is no longer available.", true),
         }
+    }
+
+    pub fn run_plugin_user_command(&mut self, user: Id, guild: Option<Id>, index: usize, account: u64, activation: u64, command: &str) {
+        let Some(target) = crate::plugin_host::user_target(&self.store, user, guild) else { return };
+        let action = self.rencord.run_user_command(index, account, activation, command, target);
+        self.apply_plugin_host_action(action);
     }
 
     // ---- themes -------------------------------------------------------------

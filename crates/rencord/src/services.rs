@@ -7,12 +7,14 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum Capability {
     ClipboardWrite,
+    LocalNotification,
     ExternalBrowser,
     AccountStorage,
 }
 impl Capability {
     pub const fn label(self) -> &'static str {
         match self {
+            Self::LocalNotification => "Display local plugin notifications",
             Self::ClipboardWrite => "Copy text to clipboard",
             Self::ExternalBrowser => "Open external links (may share selected content)",
             Self::AccountStorage => "Save account-scoped plugin data",
@@ -37,17 +39,22 @@ pub struct UserTarget {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostAction {
     CopyText(String),
+    Notify(String),
     OpenUrl(String),
 }
 impl HostAction {
     pub fn capability(&self) -> Capability {
         match self {
+            Self::Notify(_) => Capability::LocalNotification,
             Self::CopyText(_) => Capability::ClipboardWrite,
             Self::OpenUrl(_) => Capability::ExternalBrowser,
         }
     }
     pub(crate) fn validate(&self) -> bool {
         match self {
+            Self::Notify(text) => {
+                !text.trim().is_empty() && text.len() <= 256 && !text.chars().any(char::is_control)
+            }
             Self::CopyText(text) => text.len() <= 64 * 1024,
             Self::OpenUrl(text) => {
                 if text.len() > 64 * 1024 || text.chars().any(char::is_control) {

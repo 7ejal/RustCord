@@ -8,6 +8,7 @@
 //! deletions, typing and message context menus), so Vencord plugins can be
 //! ported natively. Settings are declarative and rendered by the client.
 
+pub mod commands;
 pub mod dependencies;
 pub mod events;
 pub mod hooks;
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use services::{Capability, ComposerLabel, ComposerView, HostAction, UserCommand, UserTarget, UiRequest, UiContribution};
 use dependencies::{DependencyError, Requirements};
+use commands::{CommandToken, MenuCommand, MenuTarget};
 use events::{Event, EventContext, EventMask, StoreView};
 use hooks::HookMask;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -104,6 +106,8 @@ pub trait Plugin: Send {
     fn capabilities(&self) -> &'static [Capability] { &[] }
     fn user_commands(&self) -> &'static [UserCommand] { &[] }
     fn run_user_command(&mut self, _cx: &Cx, _command: &str, _target: UserTarget) -> Option<HostAction> { None }
+    fn menu_commands(&self, _cx: &Cx, _target: MenuTarget) -> Vec<MenuCommand> { Vec::new() }
+    fn run_menu_command(&mut self, _cx: &Cx, _target: MenuTarget, _command: &str) -> Option<HostAction> { None }
     fn image_tooltip(&self, _cx: &Cx, _url: &str) -> Option<String> { None }
     fn composer_label(&self, _cx: &Cx, _view: ComposerView<'_>) -> Option<ComposerLabel> { None }
     fn ui_policy(&self, _cx: &Cx, _request: UiRequest) -> Option<UiContribution> { None }
@@ -726,6 +730,43 @@ impl Rencord {
         self.reconcile_dependencies();
         self.cancel_stale_tasks();
         result.filter(|action| action.capability() == cap && action.validate() && self.granted(index, cap))
+    }
+
+    /// Build bounded native context-menu contributions for a current authorized target.
+    pub fn menu_commands(&self, target: MenuTarget, store: &dyn StoreView) -> Vec<CommandToken> {
+        if self.me.is_none() || store.current_user().map(|u| u.id) != self.me || !target.visible(store) {
+            return Vec::new();
+        }
+        let mut result = Vec::new();
+        for (index, entry) in self.entries.iter().enumerate() {
+            if !entry.active() { continue; }
+            let commands = entry.read(self.me, Vec::new(), |p,cx| p.menu_commands(cx,target));
+            let mut seen = BTreeSet::new();
+            for command in commands.into_iter().take(16) {
+                if !command.valid() || !seen.insert(command.id) || !self.granted(index, command.capability) { continue; }
+                result.push(CommandToken { index, account: self.account_generation, generation: entry.generation, target, command });
+                if result.len() == 32 { return result; }
+            }
+        }
+        result
+    }
+
+    /// Revalidate the exact target, activation, capability, and command declaration on click.
+    pub fn run_menu_command(&mut self, token: CommandToken, target: MenuTarget, store: &dyn StoreView) -> Option<HostAction> {
+        self.drain_read_faults();
+        if token.target != target || token.account != self.account_generation ||
+            self.me.is_none() || store.current_user().map(|u| u.id) != self.me || !target.visible(store) {
+            return None;
+        }
+        let entry = self.entries.get(token.index)?;
+        if !entry.active() || entry.generation != token.generation || !self.granted(token.index, token.command.capability) {
+            return None;
+        }
+        let offered = self.invoke(token.index, |p,cx| p.menu_commands(cx,target))?;
+        if !offered.into_iter().take(16).any(|c| c == token.command) { return None; }
+        let action = self.invoke(token.index, |p,cx| p.run_menu_command(cx,target,token.command.id))??;
+        (action.capability() == token.command.capability && action.validate() &&
+            self.granted(token.index, token.command.capability)).then_some(action)
     }
 
     pub fn ui_policy(&self, request: UiRequest) -> Option<UiContribution> {
@@ -1722,5 +1763,78 @@ mod reset_settings_tests {
         r.path = Some(dir.path().to_owned());
         assert!(r.reset_settings(i).is_err());
         assert_eq!(r.entry("SilentTyping").unwrap().settings.text("ignoreChannels"), "123");
+    }
+}
+
+#[cfg(test)]
+mod context_command_tests {
+    use super::*;
+    use events::{ChannelView, GuildView, MessageView, UserView};
+    struct View { user: Id, visible: bool }
+    impl StoreView for View {
+        fn current_user(&self) -> Option<UserView<'_>> { Some(UserView { id:self.user, username:"fixture" }) }
+        fn selected_channel(&self) -> Option<Id> { self.visible.then_some(Id(5)) }
+        fn selected_guild(&self) -> Option<Id> { self.visible.then_some(Id(8)) }
+        fn channel(&self,id:Id) -> Option<ChannelView<'_>> {
+            (self.visible && id == Id(5)).then_some(ChannelView { id, guild:Some(Id(8)), name:Some("fixture"), kind:0 })
+        }
+        fn guild(&self,id:Id) -> Option<GuildView<'_>> {
+            (self.visible && id == Id(8)).then_some(GuildView { id, name:"fixture" })
+        }
+        fn message(&self,channel:Id,id:Id) -> Option<MessageView<'_>> {
+            self.channel(channel)?;
+            (id == Id(9)).then_some(MessageView { id, channel, author:self.user, content:"fixture" })
+        }
+    }
+    struct Probe;
+    impl Plugin for Probe {
+        fn meta(&self) -> PluginMeta {
+            PluginMeta { id:"ContextProbe", name:"ContextProbe", description:"", authors:&[], vencord_equivalent:None, default_enabled:false }
+        }
+        fn capabilities(&self) -> &'static [Capability] { &[Capability::LocalNotification] }
+        fn menu_commands(&self, _: &Cx, _: MenuTarget) -> Vec<MenuCommand> {
+            let valid=MenuCommand { id:"notice", label:"Show notice", capability:Capability::LocalNotification };
+            vec![valid, valid, MenuCommand { id:"bad id", ..valid }]
+        }
+        fn run_menu_command(&mut self, _: &Cx, _: MenuTarget, _: &str) -> Option<HostAction> {
+            Some(HostAction::Notify("Test notice".into()))
+        }
+    }
+    #[test]
+    fn commands_are_bound_to_authorized_targets_and_grants() {
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe)]);
+        let view=View { user:Id(1),visible:true };
+        r.set_me(Some(Id(1)));
+        r.set_enabled(0,true).unwrap();
+        let channel=MenuTarget::Channel(Id(5));
+        let guild=MenuTarget::Guild(Id(8));
+        assert!(r.menu_commands(channel,&view).is_empty());
+        r.set_grant(0,Capability::LocalNotification,true).unwrap();
+        let tokens=r.menu_commands(channel,&view);
+        assert_eq!(tokens.len(),1);
+        assert_eq!(tokens[0].label(),"Show notice");
+        assert!(r.run_menu_command(tokens[0],guild,&view).is_none());
+        assert!(r.run_menu_command(tokens[0],channel,&View { user:Id(1),visible:false }).is_none());
+        assert!(r.run_menu_command(tokens[0],channel,&View { user:Id(2),visible:true }).is_none());
+        assert_eq!(r.run_menu_command(tokens[0],channel,&view),Some(HostAction::Notify("Test notice".into())));
+        let msg=MenuTarget::Message { channel:Id(5),message:Id(9) };
+        let msg_token=r.menu_commands(msg,&view)[0];
+        r.set_grant(0,Capability::LocalNotification,false).unwrap();
+        assert!(r.run_menu_command(msg_token,msg,&view).is_none());
+        r.set_grant(0,Capability::LocalNotification,true).unwrap();
+        assert!(r.run_menu_command(msg_token,msg,&view).is_none());
+        let token=r.menu_commands(guild,&view)[0];
+        r.restart(0).unwrap();
+        assert!(r.run_menu_command(token,guild,&view).is_none());
+        let token=r.menu_commands(guild,&view)[0];
+        r.set_me(Some(Id(2)));
+        assert!(r.run_menu_command(token,guild,&View { user:Id(2),visible:true }).is_none());
+    }
+    #[test]
+    fn local_notification_validates_bounded_text() {
+        assert!(HostAction::Notify("Notice".into()).validate());
+        assert!(!HostAction::Notify(" ".into()).validate());
+        assert!(!HostAction::Notify("x".repeat(257)).validate());
+        assert!(!HostAction::Notify("a\nb".into()).validate());
     }
 }

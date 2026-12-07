@@ -156,3 +156,17 @@ All 174 ledger entries retain their baseline status: 20 declared mappings,
 - Corrected stale catalog aggregate from preceding ImageFilename commit:
   26 native registrations, 24 catalog mappings, 150 unsupported, zero verified.
   Final CI remains manual-only.
+
+## General contextual command and local desktop notification APIs
+- Shared MenuTarget, MenuCommand and opaque CommandToken contracts for
+  channels, guilds and authorized loaded messages. The manager bounds and
+  deduplicates menu contributions, ties click tokens to account/activation
+  and exact target, and revalidates the visible store and granted capability
+  before execution. Host rendering is connected in the guild, channel and
+  message context menus; no new catalog port was added.
+- LocalNotification is a default-denied grant. A bounded validated Notify
+  action uses the native toast renderer; clipboard and external URL actions
+  share the same host executor. Only explicit menu activation triggers it.
+- Local validation: 97 Rencord and 57 Discord tests, two headless actual-store
+  adapter tests. Native app compilation and actual menu UI verification
+  remain pending. CI remains manual-only. Registry remains at 26 built-ins.

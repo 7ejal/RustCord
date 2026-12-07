@@ -77,6 +77,7 @@ pub enum GuildAct {
     Move(GuildMove),
     Leave,
     CopyId,
+    Plugin(rencord::commands::CommandToken),
 }
 
 /// A dialog opened from a server menu.
@@ -144,7 +145,11 @@ impl RustCord {
             self.guild_menu = None;
             return;
         }
-        let rows = self.guild_menu_rows(g);
+        let mut rows = self.guild_menu_rows(g);
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let commands = self.rencord.menu_commands(rencord::commands::MenuTarget::Guild(g), &view);
+        if !commands.is_empty() { rows.push(Row::Sep); }
+        rows.extend(commands.into_iter().map(|token| item(None, token.label(), GuildAct::Plugin(token))));
         let t = self.theme.clone();
         let mut picked = None;
         let mut rects = Vec::new();
@@ -338,6 +343,7 @@ impl RustCord {
             }
             GuildAct::Move(to) => self.move_guild(g, to),
             GuildAct::Leave => self.server_dialog = Some(crate::features::ServerDialog::LeaveServer { guild: g }),
+            GuildAct::Plugin(token) => self.run_plugin_menu_command(rencord::commands::MenuTarget::Guild(g), token),
             GuildAct::CopyId => {
                 self.ctx.copy_text(g.to_string());
                 self.toast("Server ID copied.", false);

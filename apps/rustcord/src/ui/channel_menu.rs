@@ -31,6 +31,7 @@ pub enum ChannelAct {
     Create(u8),
     Delete,
     CopyId,
+    Plugin(rencord::commands::CommandToken),
     /// Category: fold it in the channel list, or unfold it.
     Collapse,
     /// Category: fold every category of the server.
@@ -57,10 +58,14 @@ impl RustCord {
     /// Discord's channel context menu (called every frame).
     pub fn channel_menu_ui(&mut self, ctx: &egui::Context) {
         let Some((ch, at, opened)) = self.channel_menu else { return };
-        let Some(rows) = self.channel_menu_rows(ch) else {
+        let Some(mut rows) = self.channel_menu_rows(ch) else {
             self.channel_menu = None;
             return;
         };
+        let view = crate::plugin_host::View::new(&self.store, self.current_channel, self.current_guild);
+        let commands = self.rencord.menu_commands(rencord::commands::MenuTarget::Channel(ch), &view);
+        if !commands.is_empty() { rows.push(Row::Sep); }
+        rows.extend(commands.into_iter().map(|token| item(None, token.label(), ChannelAct::Plugin(token))));
         let t = self.theme.clone();
         let mut picked = None;
         let mut rects = Vec::new();
@@ -275,6 +280,7 @@ impl RustCord {
                 }
             }
             ChannelAct::Delete => self.server_dialog = Some(crate::features::ServerDialog::DeleteChannel { channel: ch, category }),
+            ChannelAct::Plugin(token) => self.run_plugin_menu_command(rencord::commands::MenuTarget::Channel(ch), token),
             ChannelAct::CopyId => {
                 self.ctx.copy_text(ch.to_string());
                 self.toast(if category { "Category ID copied." } else { "Channel ID copied." }, false);

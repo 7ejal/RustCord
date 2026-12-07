@@ -3011,6 +3011,15 @@ impl RustCord {
 
     fn plugins_tab(&mut self, ui: &mut Ui, t: &Theme) {
         heading(ui, t, "Rencord Plugins");
+        let target=rencord::commands::MenuTarget::Global;
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+        let commands=self.rencord.menu_commands(target,&view);
+        let mut picked=None;
+        if !commands.is_empty(){ui.menu_button("Plugin actions",|ui|{
+            for token in commands{if ui.button(token.label()).clicked(){picked=Some(token);ui.close_menu();}}
+        });}
+        if let Some(token)=picked{self.run_plugin_menu_command(target,token);}
+
         ui.label(
             RichText::new("RustCord's built-in mod system. Plugins tagged \"Vencord port\" have a declared native equivalent; full parity may not be verified.")
                 .color(t.text_muted),

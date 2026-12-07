@@ -61,6 +61,25 @@ pub struct Suggestion {
     pub command: String,
     pub description: &'static str,
 }
+/// Host-reserved Ctrl/Command+Shift+F6..F12 slots. Collisions are not
+/// resolved by registration order: both bindings are inactive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShortcutSpec {
+    pub function_key: u8,
+    pub path: &'static str,
+}
+pub(crate) fn valid_shortcuts(shortcuts: &[ShortcutSpec], commands: &[LocalCommand]) -> bool {
+    let mut keys = BTreeSet::new();
+    shortcuts.len() <= 7
+        && shortcuts.iter().all(|s| {
+            (6..=12).contains(&s.function_key)
+                && keys.insert(s.function_key)
+                && commands
+                    .iter()
+                    .any(|c| c.path == s.path && c.args.iter().all(|a| !a.required))
+        })
+}
+
 fn valid_word(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 32

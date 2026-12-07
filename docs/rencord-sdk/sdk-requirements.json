@@ -43,32 +43,42 @@
       "reference": "Commands \u2014 Commands/index.ts, types.ts, commandHelpers.ts",
       "baseline": "Partial: user/context commands; token binding",
       "target": "Native local slash commands with typed options, choices, subcommands, autocomplete, results and cancellable execution; keyboard shortcut dispatcher",
-      "status": "partial",
+      "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
       "verification_evidence": [
         {
           "environment": "main-server isolated SDK worktree",
           "result": "117 Rencord, 57 Discord, 8 actual Store adapter tests passed",
           "note": "Full desktop compile and UI tests remain outstanding."
+        },
+        {
+          "environment": "main-server SDK and actual Store harness",
+          "result": "121 SDK, 57 Discord, 10 adapter tests passed",
+          "note": "Native desktop compile in separate local build environment pending"
         }
       ],
-      "note": "Local typed commands, expanded context targets, transactional draft hooks and native source integration. Shortcut routing, remaining callsites and native UI verification still open."
+      "note": "Typed commands, local suggestions, subcommands, nonconflicting reserved shortcuts and current target menu groups; all 11 target families exercised on real Store adapter, actual app source integrations added. Full native UI verification open."
     },
     {
       "id": "SDK-04",
       "reference": "ContextMenu \u2014 ContextMenu.ts",
       "baseline": "Partial: guild/channel/message, separate member/friend path",
       "target": "Unified contextual targets and grouped native contributions across message, channel/category/DM, guild, role, user/profile/member, voice and attachment",
-      "status": "partial",
+      "status": "implemented_unverified",
       "acceptance_ref": "sdk-completion-plan.md#acceptance-test-matrix",
       "verification_evidence": [
         {
           "environment": "main-server isolated SDK worktree",
           "result": "117 Rencord, 57 Discord, 8 actual Store adapter tests passed",
           "note": "Full desktop compile and UI tests remain outstanding."
+        },
+        {
+          "environment": "main-server SDK and actual Store harness",
+          "result": "121 SDK, 57 Discord, 10 adapter tests passed",
+          "note": "Native desktop compile in separate local build environment pending"
         }
       ],
-      "note": "Local typed commands, expanded context targets, transactional draft hooks and native source integration. Shortcut routing, remaining callsites and native UI verification still open."
+      "note": "Typed commands, local suggestions, subcommands, nonconflicting reserved shortcuts and current target menu groups; all 11 target families exercised on real Store adapter, actual app source integrations added. Full native UI verification open."
     },
     {
       "id": "SDK-05",

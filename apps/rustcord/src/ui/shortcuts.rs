@@ -310,6 +310,10 @@ impl RustCord {
         let combos = self.shortcuts_open;
         let mut close_combos = false;
         let mut actions = Vec::new();
+        let mut plugin_commands=Vec::new();
+        let plugin_allowed=signed_in&&!combos&&!self.settings_open&&self.switcher.is_none()
+            &&!other_dialog_up(ctx)&&ctx.memory(|m|m.focused().is_none());
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
         ctx.input_mut(|i| {
             i.events.retain(|e| {
                 let egui::Event::Key { key, pressed, repeat, modifiers, .. } = e else {
@@ -320,6 +324,12 @@ impl RustCord {
                     return false;
                 }
                 let Some(act) = action(*key, *modifiers, MAC).filter(|a| signed_in || !a.signed_in_only()) else {
+                    if plugin_allowed&&*pressed&&!*repeat&&modifiers.command&&modifiers.shift&&!modifiers.alt {
+                        let f=match key {Key::F6=>6,Key::F7=>7,Key::F8=>8,Key::F9=>9,Key::F10=>10,Key::F11=>11,Key::F12=>12,_=>return true};
+                        if let Some(command)=self.rencord.shortcut_command(f,&view){
+                            plugin_commands.push(command);return false;
+                        }
+                    }
                     return true;
                 };
                 if *pressed && (!*repeat || act.repeats()) {
@@ -330,6 +340,9 @@ impl RustCord {
         });
         if close_combos {
             self.shortcuts_open = false;
+        }
+        if let Some(channel)=self.current_channel{
+            for command in plugin_commands {self.run_local_plugin_command(channel,&command);}
         }
         for act in actions {
             match act {

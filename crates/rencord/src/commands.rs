@@ -62,6 +62,15 @@ impl MenuTarget {
     }
 }
 
+/// Host-defined groups; plugin actions never insert into protected host groups.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MenuGroup {
+    Copy,
+    Display,
+    #[default]
+    General,
+    Tools,
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MenuCommand {
     pub id: &'static str,
@@ -90,8 +99,12 @@ pub struct CommandToken {
     pub(crate) generation: u64,
     pub(crate) target: MenuTarget,
     pub(crate) command: MenuCommand,
+    pub(crate) group: MenuGroup,
 }
 impl CommandToken {
+    pub fn group(self) -> MenuGroup {
+        self.group
+    }
     pub fn capability(self) -> Capability {
         self.command.capability
     }

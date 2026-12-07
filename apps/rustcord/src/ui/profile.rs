@@ -2401,7 +2401,11 @@ impl RustCord {
             Ignore(bool),
             Block(bool),
             Copy(String, &'static str),
+            Plugin(rencord::commands::CommandToken),
         }
+        let target=rencord::commands::MenuTarget::Profile{user:user.id,guild};
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_profiles(&self.profiles);
+        let commands=self.rencord.menu_commands(target,&view);
         let mut pick = None;
         let mut sub = was_sub;
         let mut plain_hovered = false;
@@ -2448,6 +2452,8 @@ impl RustCord {
                 }
                 super::ctx_separator(ui, &t);
                 row(ui, "Copy User Info", false, Some(MoreSub::Copy));
+                if !commands.is_empty(){super::ctx_separator(ui,&t);}
+                for token in &commands{if row(ui,token.label(),false,None){pick=Some(Pick::Plugin(*token));}}
             });
         });
         ctx.move_to_top(area.response.layer_id);
@@ -2506,6 +2512,7 @@ impl RustCord {
             m.sub = sub;
         }
         match pick {
+            Some(Pick::Plugin(token))=>self.run_plugin_menu_command(target,token),
             Some(Pick::View) => {
                 self.profile = None;
                 self.open_full_profile(user, guild);

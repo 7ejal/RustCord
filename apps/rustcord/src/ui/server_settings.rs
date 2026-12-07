@@ -2222,6 +2222,17 @@ impl RustCord {
             p.circle_filled(pen, 16.0, if resp.hovered() { overlay(0.2) } else { overlay(0.12) });
             p.text(pen, Align2::CENTER_CENTER, icon::EDIT, icon_font(13.0), t.interactive_normal);
             p.hline(row.x_range(), row.bottom(), Stroke::new(1.0_f32, t.border_subtle));
+            let target=rencord::commands::MenuTarget::Role{guild:g,role:r.id};
+            let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+            let commands=self.rencord.menu_commands(target,&view);
+            if !commands.is_empty(){
+                resp.context_menu(|ui|{
+                    for token in commands{if ui.button(token.label()).clicked(){
+                        acts.push(Act::Run(Box::new(move |app|app.run_plugin_menu_command(target,token))));
+                        ui.close_menu();
+                    }}
+                });
+            }
             if resp.clicked() {
                 st.role_sel = Some(r.id);
                 st.role_perms_tab = false;

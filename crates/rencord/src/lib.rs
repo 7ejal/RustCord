@@ -142,11 +142,13 @@ pub trait Plugin: Send {
         -> Option<(String, Option<String>)> { None }
 
     fn capabilities(&self) -> &'static [Capability] { &[] }
+    fn shortcuts(&self)->&'static [local_commands::ShortcutSpec]{&[]}
     fn local_commands(&self)->&'static [local_commands::LocalCommand]{&[]}
     fn run_local_command(&mut self,_cx:&ServiceContext<'_>,_path:&str,_args:&local_commands::Arguments)->local_commands::LocalResult{local_commands::LocalResult::Noop}
     fn user_commands(&self) -> &'static [UserCommand] { &[] }
     fn run_user_command(&mut self, _cx: &Cx, _command: &str, _target: UserTarget) -> Option<HostAction> { None }
     fn surface_items(&self, _cx: &Cx, _surface: Surface, _store: &dyn StoreView) -> Vec<SurfaceItem> { Vec::new() }
+    fn menu_group(&self,_cx:&Cx,_target:MenuTarget,_id:&str)->commands::MenuGroup{commands::MenuGroup::General}
     fn menu_commands(&self, _cx: &Cx, _target: MenuTarget) -> Vec<MenuCommand> { Vec::new() }
     fn run_menu_command(&mut self, _cx: &Cx, _target: MenuTarget, _command: &str) -> Option<HostAction> { None }
     fn image_tooltip(&self, _cx: &Cx, _url: &str) -> Option<String> { None }
@@ -222,6 +224,7 @@ pub struct Entry {
     pub capabilities: &'static [Capability],
     user_commands: &'static [UserCommand],
     local_commands: &'static [local_commands::LocalCommand],
+    shortcuts: &'static [local_commands::ShortcutSpec],
     hook_mask: HookMask,
     event_mask: EventMask,
     pub state: RuntimeState,
@@ -416,8 +419,8 @@ impl Rencord {
         let mut registration_errors = Vec::new();
         let mut migrated = false;
         for plugin in plugins {
-            let metadata = catch_unwind(AssertUnwindSafe(|| (plugin.meta(), plugin.descriptor(), plugin.settings(), plugin.requirements(),plugin.capabilities(),plugin.hook_mask(),plugin.event_mask(),plugin.user_commands(),plugin.local_commands())));
-            let Ok((meta, descriptor, defs, requirements,capabilities,hook_mask,event_mask,user_commands,local_commands)) = metadata else {
+            let metadata = catch_unwind(AssertUnwindSafe(|| (plugin.meta(), plugin.descriptor(), plugin.settings(), plugin.requirements(),plugin.capabilities(),plugin.hook_mask(),plugin.event_mask(),plugin.user_commands(),plugin.local_commands(),plugin.shortcuts())));
+            let Ok((meta, descriptor, defs, requirements,capabilities,hook_mask,event_mask,user_commands,local_commands,shortcuts)) = metadata else {
                 registration_errors.push("Plugin metadata panicked".into());
                 continue;
             };
@@ -443,7 +446,7 @@ impl Rencord {
                 registration_errors.push(format!("{}: Invalid user command declaration",meta.id));
                 continue;
             }
-            if !local_commands::valid_specs(local_commands,capabilities){
+            if !local_commands::valid_specs(local_commands,capabilities)||!local_commands::valid_shortcuts(shortcuts,local_commands){
                 registration_errors.push(format!("{}: Invalid local command declaration",meta.id));
                 continue;
             }
@@ -506,7 +509,7 @@ impl Rencord {
                 account_data.insert(meta.id.to_string(), saved.account_data);
             }
             by_id.insert(meta.id, entries.len());
-            entries.push(Entry { plugin, meta, enabled: false, desired_enabled: enabled, descriptor, requirements, capabilities, user_commands, local_commands, hook_mask, event_mask, state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, runtime_settings:settings.clone(), settings, config_extra:saved.extra, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
+            entries.push(Entry { plugin, meta, enabled: false, desired_enabled: enabled, descriptor, requirements, capabilities, user_commands, local_commands, shortcuts, hook_mask, event_mask, state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, runtime_settings:settings.clone(), settings, config_extra:saved.extra, grants, generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         }
         let mut r = Self {
             entries, by_id, unknown_plugins: file.plugins, account_data, config_read_error, registration_errors, config_extra:file.extra,
@@ -896,6 +899,7 @@ impl Rencord {
         self.tasks.cancel_invalid(|_| false);
         self.timers.cancel_invalid(|_| false);
         self.task_rejections.clear();
+        self.presentation.retain(|_|false);
         for i in self.active_order().into_iter().rev() {
             let _ = self.entries[i].deactivate(self.me);
         }
@@ -1034,6 +1038,24 @@ impl Rencord {
         out
     }
 
+    /// Return the one active, granted command bound to this function key.
+    /// A collision is deliberately unavailable instead of picking a winner.
+    pub fn shortcut_command(&self,key:u8,store:&dyn StoreView)->Option<String>{
+        if self.me.is_none()||store.current_user().map(|u|u.id)!=self.me{return None;}
+        store.channel(store.selected_channel()?)?;
+        let mut result=None;
+        for (i,e) in self.entries.iter().enumerate(){
+            if !e.active(){continue;}
+            for shortcut in e.shortcuts.iter().filter(|s|s.function_key==key){
+                let spec=e.local_commands.iter().find(|c|c.path==shortcut.path)?;
+                if spec.capability.is_some_and(|cap|!self.granted(i,cap)){continue;}
+                if result.is_some(){return None;}
+                result=Some(format!("/rencord {} {}",e.meta.id,spec.path));
+            }
+        }
+        result
+    }
+
     pub fn run_local_command(&mut self,input:&str,channel:Id,store:&dyn StoreView)->Result<local_commands::LocalResult,String>{
         use local_commands::LocalResult;
         self.drain_read_faults();
@@ -1067,16 +1089,20 @@ impl Rencord {
             return Vec::new();
         }
         let mut result = Vec::new();
-        for (index, entry) in self.entries.iter().enumerate() {
+        'plugins: for (index, entry) in self.entries.iter().enumerate() {
             if !entry.active() { continue; }
             let commands = entry.read(self.me, Vec::new(), |p,cx| p.menu_commands(cx,target));
             let mut seen = BTreeSet::new();
             for command in commands.into_iter().take(16) {
                 if !command.valid() || !seen.insert(command.id) || !self.granted(index, command.capability) { continue; }
-                result.push(CommandToken { index, account: self.account_generation, generation: entry.generation, target, command });
-                if result.len() == 32 { return result; }
+                let group=entry.read(self.me,commands::MenuGroup::General,|p,cx|p.menu_group(cx,target,command.id));
+                if !entry.active(){break;}
+                result.push(CommandToken { index, account: self.account_generation, generation: entry.generation, target, command,group });
+                if result.len() == 32 { break 'plugins; }
             }
         }
+        result.retain(|token|self.entries[token.index].active());
+        result.sort_by_key(|token|token.group);
         result
     }
 
@@ -1172,7 +1198,7 @@ impl Rencord {
                     SurfaceItem::Button { id, command } => {
                         let commands = entry.read(self.me, Vec::new(), |p,cx| p.menu_commands(cx,target));
                         if let Some(command) = commands.into_iter().take(16).find(|c| c.id == command && c.valid() && self.granted(index,c.capability)) {
-                            output.push(RenderedItem::Button { plugin:entry.meta.id,id,token:CommandToken { index,account:self.account_generation,generation:entry.generation,target,command } });
+                            output.push(RenderedItem::Button { plugin:entry.meta.id,id,token:CommandToken { index,account:self.account_generation,generation:entry.generation,target,command,group:commands::MenuGroup::General } });
                         }
                     }
                 }
@@ -1420,6 +1446,9 @@ impl Rencord {
     }
 
     pub fn prepare_send(&mut self,msg:&mut OutgoingMessage)->bool{
+        if !self.entries.iter().any(|e|e.active()&&(e.hook_mask.contains(HookMask::SEND)||e.hook_mask.contains(HookMask::DRAFT))){
+            return message_hooks::SendDraft::from_message(msg).valid(msg.uploads.len());
+        }
         let mut working=msg.clone();
         if !self.before_send(&mut working){return false;}
         // Legacy hooks may change only supported draft fields. Copy no bytes,
@@ -1686,7 +1715,7 @@ mod lifecycle_tests {
         let events = Arc::new(Mutex::new(Vec::new()));
         let p = Box::new(Probe { events: events.clone(), panic_start, panic_hook });
         let meta = p.meta();
-        r.entries.push(Entry { plugin: p, meta, enabled: false, desired_enabled: false, descriptor: Descriptor::default(), requirements:Requirements::default(),capabilities:&[],user_commands:&[],local_commands:&[],hook_mask:HookMask::ALL,event_mask:EventMask::NONE,state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, settings: PluginSettings::default(),runtime_settings:PluginSettings::default(), config_extra:BTreeMap::new(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
+        r.entries.push(Entry { plugin: p, meta, enabled: false, desired_enabled: false, descriptor: Descriptor::default(), requirements:Requirements::default(),capabilities:&[],user_commands:&[],local_commands:&[],shortcuts:&[],hook_mask:HookMask::ALL,event_mask:EventMask::NONE,state: RuntimeState::Disabled, settings_revision: 0, restart_pending:false, settings: PluginSettings::default(),runtime_settings:PluginSettings::default(), config_extra:BTreeMap::new(), grants: BTreeSet::new(), generation: 0, stats: HookStats::default(), last_service_error: None, read_fault: AtomicBool::new(false), crashed: None });
         r.by_id.insert("Probe", i);
         (r, i, events)
     }
@@ -3052,5 +3081,38 @@ mod annotation_integration_tests{
         r.dispatch(event,Some(&view));
         r.set_enabled(0,false).unwrap();
         assert!(r.message_annotations(Id(5),Id(9),&view).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod shortcut_tests{
+    use super::*;
+    use crate::{events::{UserView,ChannelView,GuildView,MessageView},local_commands::*};
+    struct Probe(&'static str);
+    impl Plugin for Probe{
+        fn meta(&self)->PluginMeta{PluginMeta{id:self.0,name:self.0,description:"",authors:&[],vencord_equivalent:None,default_enabled:true}}
+        fn local_commands(&self)->&'static [LocalCommand]{&[LocalCommand{path:"show",description:"Show fixture",args:&[],capability:None}]}
+        fn shortcuts(&self)->&'static [ShortcutSpec]{&[ShortcutSpec{function_key:6,path:"show"}]}
+    }
+    struct View(bool);
+    impl StoreView for View{
+        fn current_user(&self)->Option<UserView<'_>>{Some(UserView{id:Id(1),username:"me"})}
+        fn selected_channel(&self)->Option<Id>{self.0.then_some(Id(5))}
+        fn selected_guild(&self)->Option<Id>{None}
+        fn channel(&self,id:Id)->Option<ChannelView<'_>>{(self.0&&id==Id(5)).then_some(ChannelView{id,guild:None,name:None,kind:1})}
+        fn guild(&self,_:Id)->Option<GuildView<'_>>{None}
+        fn message(&self,_:Id,_:Id)->Option<MessageView<'_>>{None}
+    }
+    #[test]
+    fn conflicts_disable_both_shortcuts_and_visibility_is_required(){
+        let mut r=Rencord::load_with(None,vec![Box::new(Probe("One")),Box::new(Probe("Two"))]);
+        r.set_me(Some(Id(1)));
+        assert!(r.shortcut_command(6,&View(true)).is_none());
+        r.set_enabled(1,false).unwrap();
+        assert_eq!(r.shortcut_command(6,&View(true)).as_deref(),Some("/rencord One show"));
+        assert!(r.shortcut_command(6,&View(false)).is_none());
+        assert!(r.shortcut_command(7,&View(true)).is_none());
+        r.set_enabled(0,false).unwrap();
+        assert!(r.shortcut_command(6,&View(true)).is_none());
     }
 }

@@ -1055,6 +1055,101 @@ mod phase_b_tests {
         (store, guild, Id(10))
     }
     #[test]
+    fn contextual_command_families_resolve_only_real_store_targets() {
+        use rencord::{
+            commands::{MenuCommand, MenuTarget},
+            services::Capability,
+            Cx, Plugin, PluginMeta, Rencord,
+        };
+        struct Probe;
+        impl Plugin for Probe {
+            fn meta(&self) -> PluginMeta {
+                PluginMeta {
+                    id: "ContextFixture",
+                    name: "ContextFixture",
+                    description: "",
+                    authors: &[],
+                    vencord_equivalent: None,
+                    default_enabled: true,
+                }
+            }
+            fn capabilities(&self) -> &'static [Capability] {
+                &[Capability::LocalNotification]
+            }
+            fn menu_commands(&self, _: &Cx, _: MenuTarget) -> Vec<MenuCommand> {
+                vec![MenuCommand {
+                    id: "fixture",
+                    label: "Fixture",
+                    capability: Capability::LocalNotification,
+                }]
+            }
+        }
+        let (mut store, guild, channel) = fixture();
+        let mut r = Rencord::load_with(None, vec![Box::new(Probe)]);
+        r.set_me(Some(Id(1)));
+        r.set_grant(0, Capability::LocalNotification, true).unwrap();
+        let profiles = HashMap::from([(
+            (Id(2), None),
+            Ok(
+                serde_json::from_value(serde_json::json!({"user":{"id":"2","username":"peer"}}))
+                    .unwrap(),
+            ),
+        )]);
+        store.voice_state_update(
+            &serde_json::json!({"guild_id":"500","user_id":"2","channel_id":"12"}),
+        );
+        let view = View::new(&store, Some(channel), Some(guild)).with_profiles(&profiles);
+        for target in [
+            MenuTarget::Global,
+            MenuTarget::Channel(channel),
+            MenuTarget::Guild(guild),
+            MenuTarget::Composer(channel),
+            MenuTarget::User(Id(2)),
+            MenuTarget::Member { guild, user: Id(2) },
+            MenuTarget::Role { guild, role: guild },
+            MenuTarget::Message {
+                channel,
+                message: Id(20),
+            },
+            MenuTarget::Attachment {
+                channel,
+                message: Id(20),
+                attachment: Id(30),
+            },
+            MenuTarget::VoiceParticipant {
+                channel: Id(12),
+                user: Id(2),
+            },
+            MenuTarget::Profile {
+                user: Id(2),
+                guild: None,
+            },
+        ] {
+            assert_eq!(r.menu_commands(target, &view).len(), 1, "{target:?}");
+        }
+        for target in [
+            MenuTarget::Channel(Id(11)),
+            MenuTarget::Composer(Id(11)),
+            MenuTarget::User(Id(3)),
+            MenuTarget::Attachment {
+                channel,
+                message: Id(20),
+                attachment: Id(31),
+            },
+            MenuTarget::Profile {
+                user: Id(3),
+                guild: None,
+            },
+            MenuTarget::VoiceParticipant {
+                channel: Id(12),
+                user: Id(3),
+            },
+        ] {
+            assert!(r.menu_commands(target, &view).is_empty(), "{target:?}");
+        }
+    }
+
+    #[test]
     fn message_metadata_reuses_the_same_visibility_boundary() {
         let (mut store, guild, channel) = fixture();
         let view = View::new(&store, Some(channel), Some(guild));

@@ -3238,6 +3238,23 @@ impl RustCord {
         // Discord's thread spine starts where the accessories do.
         let accessories_top = ui.cursor().top();
         self.attachments_ui(ui, &m.attachments, actions);
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild);
+        for a in m.attachments.iter().take(10){
+            let target=rencord::commands::MenuTarget::Attachment{channel:m.channel_id,message:m.id,attachment:a.id};
+            let commands=self.rencord.menu_commands(target,&view);
+            if !commands.is_empty(){
+                ui.push_id(("plugin_attachment",m.id.0,a.id.0),|ui|{
+                    ui.menu_button(format!("Plugin actions · {}",a.filename.chars().take(40).collect::<String>()),|ui|{
+                        for token in commands{
+                            if ui.button(token.label()).clicked(){
+                                actions.push(UiAction::PluginSurfaceAction{target,token});
+                                ui.close_menu();
+                            }
+                        }
+                    });
+                });
+            }
+        }
 
         // Stickers.
         // Discord's "Play sticker animations": 0 always, 1 on hover, 2 never.
@@ -4434,6 +4451,10 @@ impl RustCord {
             .and_then(|s| s.cursor.char_range())
             .map_or((end, end), |r| (r.primary.index.min(r.secondary.index).min(end), r.primary.index.max(r.secondary.index).min(end)));
         let selected = a != b;
+        let target=rencord::commands::MenuTarget::Composer(ch);
+        let view=crate::plugin_host::View::new(&self.store,self.current_channel,self.current_guild).with_draft(Some(rencord::views::DraftView{channel:ch,text:draft,reply:self.reply.as_ref().filter(|r|r.channel==ch).map(|r|r.msg),upload_count:self.uploads.get(&ch).map_or(0,Vec::len)}));
+        let plugin_commands=self.rencord.menu_commands(target,&view);
+        let mut plugin_pick=None;
         let mut choice = None;
         // (The word must still be where it was when the menu opened.)
         let word = self.compose.text_menu_word.clone().filter(|(r, w)| draft.get(r.clone()) == Some(w.as_str()));
@@ -4495,8 +4516,18 @@ impl RustCord {
                         if row.clicked() {
                             choice = Some(4);
                         }
+                        if !plugin_commands.is_empty(){menu_separator(ui,&t);}
+                        for token in &plugin_commands{
+                            if text_menu_row(ui,&t,token.label(),true).clicked(){plugin_pick=Some(*token);}
+                        }
                     });
             });
+        if let Some(token)=plugin_pick{
+            self.compose.text_menu=None;
+            self.compose.text_menu_word=None;
+            self.run_plugin_menu_command(target,token);
+            return;
+        }
         let byte = |s: &str, ci: usize| s.char_indices().nth(ci).map_or(s.len(), |(i, _)| i);
         let (ba, bb) = (byte(draft, a), byte(draft, b));
         let mut caret = None;

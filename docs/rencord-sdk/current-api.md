@@ -163,3 +163,13 @@ per plugin and 256 total; no authoritative message mutation. Host reads
 message_annotations after authorization; annotation revisions invalidate
 cached chat measurements. Message edits/deletions, disablement and account
 changes invalidate relevant overlays. Native rendering identifies local origin.
+
+### Shortcuts and contextual grouping
+Plugin::shortcuts registers at most seven Ctrl/Command+Shift+F6..F12
+local command bindings. A shortcut cannot have required input arguments;
+host shortcuts take precedence and conflicting active plugin bindings are
+unavailable. Native dispatch skips focused widgets, dialogs and repeat keys.
+MenuGroup defines Copy, Display, General and Tools ordering. All 11
+MenuTarget variants have authorized adapter fixtures; actual source menu
+callsites include the composer, profile, role list, attachments, global
+plugin actions, friend/member/voice and existing guild/channel/message menus.
